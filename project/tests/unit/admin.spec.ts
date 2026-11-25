@@ -18,6 +18,7 @@ async function mountAdminAtAdmin() {
           { path: "erp", name: "erp", component: { template: "<div>erp</div>" } },
           { path: "mes", name: "mes", component: { template: "<div>mes</div>" } },
           { path: "plm", name: "plm", component: { template: "<div>plm</div>" } },
+          { path: "hrm", name: "hrm", component: { template: "<div>hrm</div>" } },
         ],
       },
     ],
@@ -34,6 +35,7 @@ describe("Admin", () => {
     expect(wrapper.text()).toContain("ERP");
     expect(wrapper.text()).toContain("MES");
     expect(wrapper.text()).toContain("PLM");
+    expect(wrapper.text()).toContain("HRM");
   });
 
   it("点击子模块入口跳转嵌套路径", async () => {

@@ -26,6 +26,11 @@ const routes = [
     desc: "产品生命周期管理",
     to: "/admin/plm",
   },
+  {
+    label: "HRM",
+    desc: "人力资源管理",
+    to: "/admin/hrm",
+  },
 ];
 </script>
 

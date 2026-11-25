@@ -20,6 +20,8 @@ describe("router", () => {
     expect(router.currentRoute.value.name).toBe("mes");
     await router.push("/admin/plm");
     expect(router.currentRoute.value.name).toBe("plm");
+    await router.push("/admin/hrm");
+    expect(router.currentRoute.value.name).toBe("hrm");
 
     // 未知路径应命中catch-all渲染404，而非无匹配
     await router.push("/foo");

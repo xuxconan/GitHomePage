@@ -5,8 +5,9 @@ import { collectSubRoutes, type SubRouter } from "@/router/subRouter";
 import erpRouter from "../modules/ERP/router";
 import mesRouter from "../modules/MES/router";
 import plmRouter from "../modules/PLM/router";
+import hrmRouter from "../modules/HRM/router";
 
-const subRouters = [erpRouter, mesRouter, plmRouter];
+const subRouters = [erpRouter, mesRouter, plmRouter, hrmRouter];
 
 const useRoutes = async () => {
   const children = await collectSubRoutes(subRouters);
