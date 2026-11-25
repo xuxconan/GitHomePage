@@ -1,0 +1,487 @@
+# 领域状态机定稿 · v1.1（已冻结）
+
+> 工厂模拟系统（ERP / MES / PLM）领域设计文档。本文档是写码前的唯一领域依据：
+> `Server/core` 引擎按第 3 节转移表实现，单测按第 5 节不变式编写，UI 按第 4 节联动展示。
+>
+> **状态：已冻结（v1.1，2026-11-26）。** D1~D16 裁决与全部定义已评审通过；此后领域变更必须先改本文档（变更记录登记）再改码。
+
+## 目录
+
+0. [范围与前提](#0-范围与前提)
+1. [实体关系总览](#1-实体关系总览)
+2. [实体定义与字段](#2-实体定义与字段)
+3. [状态机定义](#3-状态机定义)
+4. [跨系统联动规则](#4-跨系统联动规则)
+5. [全局不变式](#5-全局不变式)
+6. [初始种子数据](#6-初始种子数据)
+7. [裁决记录](#7-裁决记录)
+8. [明确不做（Scope 裁剪）](#8-明确不做scope-裁剪)
+9. [文档与代码映射](#9-文档与代码映射)
+
+---
+
+## 0. 范围与前提
+
+- 业务闭环：`采购 A/B → 原料库存 → 生产订单 → 工单（领料 → 开工 → 报工质检）→ 成品入库 → 销售发货`
+- 产品结构（BOM）：`AA = 2×A`，`AB = 1×A + 1×B`，`BB = 2×B`
+- 引擎形态：**事件驱动 + 按钮推进**。无实时时钟、无定时器，所有时间戳取操作发生的真实时间（D9）
+- 单一事实源：全部实体由 `Server/core` 统一持有并持久化（localStorage），ERP / MES / PLM 只是同一份数据的三种视图，禁止各系统私有副本
+- 使用前提：登录后进入系统。本次内置超级管理员 `admin`（D12/D13），普通账户与角色矩阵后续填充，但**权限校验框架本次落地**（§3.8：功能权限 + 数据权限 + 纵向/横向越权检查）
+- 一次完整演示链路（3 分钟脚本骨架，开发节奏第 7 天缓冲日润色用）：
+  0. 以 `admin` 登录
+  1. ERP 采购 A×100、B×100 → 确认 → 验收入库
+  2. ERP 创建生产订单 MO：AA×10 → 下达
+  3. MES 开 1 张工单 WO-0001（批量 10）→ 领料 A×20 → 开工（占 EQ-001）→ 报工（合格 10 / 报废 0）→ 成品入库
+  4. ERP 生产订单自动 completed；库存 AA=10
+  5. ERP 销售订单 SO：AA×6 → 确认 → 发货 AA×6（库存足够）→ completed
+  6. PLM 变更 AB 的 BOM（1A+1B → 2A+1B）→ 生效；新工单按新 BOM 领料
+
+## 1. 实体关系总览
+
+共 12 个实体：计划内 10 个（物料、BOM、库存、采购单、销售单、生产订单、工单、设备、变更单、用户）+ 库存流水（D10 增设，库存的审计载体）+ 角色（D13 增设，权限的配置载体）。权限点（Permission）不落库，为代码枚举清单（§2.11）。
+
+```mermaid
+flowchart LR
+    PO[采购单 PO] -->|收货入库| MV[(库存流水)]
+    SO[销售单 SO] -->|发货出库| MV
+    MO[生产订单 MO] -->|1:N| WO[工单 WO]
+    WO -->|创建时快照| BOM[BOM 版本]
+    WO -->|开工占用/完工释放| EQ[设备]
+    WO -->|领料/退料/成品入库| MV
+    ECO[变更单 ECO] -->|release 创建新版本| BOM
+    BOM -->|产品与明细| MAT[物料]
+    MV -->|聚合| STOCK[库存余量]
+    USER[用户] -. 操作人 .-> PO & SO & MO & WO & ECO
+```
+
+读法：**余量是流水的投影**。所有库存变化必须产生流水，余量冗余存储用于查询，单测用流水重放校验余量（I2）。
+
+## 2. 实体定义与字段
+
+> 约定：`id` 均为 string 主键；时间戳字段均为 `number`（`Date.now()`）；"审计字段"指 `createdAt / createdBy / updatedAt`，各单据默认携带，下表不再重复列。操作人 = 登录用户（§2.10，D12）。
+
+### 2.1 Material 物料
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `code` | `string` | 主键即编码：原料 `A`、`B`；成品 `AA`、`AB`、`BB` |
+| `name` | `string` | 中文名，如"原材料 A" |
+| `type` | `"raw" \| "finished"` | 原料 / 成品 |
+| `unit` | `string` | 计量单位，统一 `"件"`，不做换算 |
+| `safetyStock` | `number` | 安全库存，仅 Dashboard 展示级告警（低于标红），不做自动补货 |
+| `price` | `number` | 单价（元/件）。原料=基准价，采购确认时按区间随机出成交价（D16）；成品=固定售价 |
+
+### 2.2 Bom BOM 版本
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `id` | `string` | 形如 `BOM-AA-v1` |
+| `productCode` | `string` | 所属成品 |
+| `version` | `number` | 同产品内从 1 递增 |
+| `lines` | `{ materialCode: string; qty: number }[]` | 明细行 |
+| `status` | `"active" \| "superseded"` | 生效 / 被替代 |
+| `ecoId` | `string \| null` | 产生本版本的变更单；v1 种子为 `null` |
+| `createdAt` | `number` | |
+
+不变式：BOM 一旦 active **全字段不可变**（D7），唯一允许的状态变化是 `active → superseded`，且只能由 ECO.release 触发。
+
+### 2.3 InventoryItem 库存余量 / InventoryMovement 库存流水
+
+| InventoryItem | 类型 | 说明 |
+|---|---|---|
+| `materialCode` | `string` | 物料编码 |
+| `qty` | `number` | 余量，恒 ≥ 0 |
+
+| InventoryMovement | 类型 | 说明 |
+|---|---|---|
+| `id` | `string` | `MV-0001` 递增 |
+| `at` | `number` | 流水时间 |
+| `materialCode` | `string` | |
+| `qty` | `number` | 恒为正数 |
+| `direction` | `"in" \| "out"` | 方向 |
+| `refType` | `"init" \| "po_receiving" \| "so_shipping" \| "wo_picking" \| "wo_return" \| "wo_finished_in"` | 业务来源；`init` 为种子预置保留（本次种子全 0，不产生 init 流水） |
+| `refId` | `string` | 来源单据 id |
+
+### 2.4 PurchaseOrder 采购单
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `id` | `string` | `PO-0001` 递增短号（编号规则见 §7 末段） |
+| `supplier` | `string` | 供应商名（演示用固定两家） |
+| `lines` | `{ materialCode: string; qty: number; receivedQty: number; price: number }[]` | 多行，可一单同采 A 和 B；`price` 为成交单价，draft 期恒为 0，confirm 时按基准价 ±10% 随机生成（D16） |
+| `status` | `"draft" \| "confirmed" \| "completed" \| "cancelled"` | |
+
+### 2.5 SalesOrder 销售单
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `id` | `string` | `SO-0001` |
+| `customer` | `string` | 客户名 |
+| `lines` | `{ productCode: string; qty: number; shippedQty: number; price: number }[]` | `price` 取成品固定售价，confirm 成交即落账（D16） |
+| `status` | `"draft" \| "confirmed" \| "completed" \| "cancelled"` | |
+
+### 2.6 ProductionOrder 生产订单
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `id` | `string` | `MO-0001` |
+| `productCode` | `string` | 单一产品（D6） |
+| `qty` | `number` | 目标数量 |
+| `completedQty` | `number` | 累计合格入库数（由工单报工累加） |
+| `scrappedQty` | `number` | 累计报废数 |
+| `status` | `"draft" \| "released" \| "in_production" \| "completed" \| "cancelled"` | |
+
+两个工单口径定义（后续多处引用，勿混用）：
+
+- **活动工单**：状态为 `created / picked / in_progress` 的工单——用于"是否还有未了结工作"的判断（MO 取消守卫、完工条件 I8）。
+- **有效工单**：全部非 `cancelled` 的工单（**含 completed**）——用于补产配额（I4/D2）：已完成的工单同样占用配额，否则报废补产会超量生产。
+
+### 2.7 WorkOrder 工单
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `id` | `string` | `WO-0001` |
+| `productionOrderId` | `string` | 所属生产订单 |
+| `productCode` | `string` | 冗余自 MO，便于看板展示 |
+| `qty` | `number` | 本工单批量 |
+| `bomId` | `string` | **创建时快照**的 BOM 版本，此后领料校验只用它（D1） |
+| `pickedQty` | `Record<string, number>` | 领料占用：`物料编码 → 数量`，退料时清零 |
+| `completedQty` | `number` | 合格数（report 时一次落账） |
+| `scrappedQty` | `number` | 报废数 |
+| `equipmentId` | `string \| null` | 占用的设备 |
+| `status` | `"created" \| "picked" \| "in_progress" \| "completed" \| "cancelled"` | |
+
+### 2.8 Equipment 设备
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `id` | `string` | `EQ-001` |
+| `name` | `string` | 如 `CNC-01` |
+| `status` | `"idle" \| "occupied" \| "maintenance"` | |
+| `workOrderId` | `string \| null` | occupied 时指向加工中的工单 |
+
+所有设备通用、不分工艺路线（D8）：任何 idle 设备可加工任何产品。
+
+### 2.9 Eco 工程变更单
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `id` | `string` | `ECO-0001` |
+| `productCode` | `string` | 被变更的成品 |
+| `baseBomId` | `string` | 变更基线 = 提交时的 active 版本；draft 期为空串，submit 时落账 |
+| `newLines` | `{ materialCode: string; qty: number }[]` | 变更后的完整明细 |
+| `reason` | `string` | 变更原因（演示叙事用） |
+| `newBomId` | `string \| null` | release 后回填 |
+| `status` | `"draft" \| "submitted" \| "approved" \| "released" \| "rejected" \| "cancelled"` | |
+
+### 2.10 User 用户
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `id` | `string` | `U-001` 递增 |
+| `username` | `string` | 登录名，唯一。内置 `admin` |
+| `passwordHash` | `string` | SHA-256 摘要，登录时比对（D15） |
+| `displayName` | `string` | 展示名 |
+| `roleIds` | `string[]` | 挂载角色，权限取并集 |
+
+### 2.11 Role 角色 / Permission 权限点 / 数据权限
+
+**模型：RBAC**。权限点不落库，是代码枚举；Role 落库持有权限集合与数据范围；User 挂角色。
+
+| Role 字段 | 类型 | 说明 |
+|---|---|---|
+| `id` | `string` | 形如 `role-superadmin` |
+| `name` | `string` | 展示名 |
+| `permissions` | `string[]` | 权限点集合，`["*"]` 表示通配全部 |
+| `dataScope` | `"all" \| "department" \| "own"` | 数据权限范围（D14）；用户挂多角色时取最宽（`all > department > own`） |
+
+**权限点清单**（与 §3 命令面一一对应，新增命令必须同步新增权限点——零遗漏的关键）：
+
+| 资源 | 权限点 |
+|---|---|
+| 采购单 | `po:create` / `po:confirm` / `po:receive` / `po:cancel` |
+| 销售单 | `so:create` / `so:confirm` / `so:ship` / `so:cancel` |
+| 生产订单 | `mo:create` / `mo:release` / `mo:cancel` |
+| 工单 | `wo:create` / `wo:pick` / `wo:start` / `wo:report` / `wo:cancel` |
+| 变更单 | `eco:create` / `eco:submit` / `eco:approve` / `eco:reject` / `eco:release` / `eco:cancel` |
+| 设备 | `eq:maintain` / `eq:resume` |
+| 系统 | `sys:reset`（重置演示数据，仅 superadmin） |
+
+**越权检查语义**：
+
+- **纵向越权**（低权用户执行高权操作）→ 由**功能权限**拦截：命令的权限点不在用户角色权限并集内即拒绝。
+- **横向越权**（同级用户操作他人数据）→ 由**数据权限**拦截：`dataScope = all` 放行；`own` 要求目标单据 `createdBy` 为本人；`department` 预留（组织实体未引入，本次不生效，见 D14）。
+- 校验统一发生在 **core 命令入口**（§3.8），UI 隐藏/禁用按钮只是体验层第二道防线，不构成安全边界。
+
+**登录态**：登录成功后会话（用户 id + 角色快照）存 localStorage，路由守卫对未登录访问重定向登录页；登出清会话。
+
+---
+
+## 3. 状态机定义
+
+**设计原则**：状态只编码"行为差异"（能不能做什么），进度类信息（收货了多少、发了多少）一律用数量字段派生，**不设中间状态**。例如采购单没有 `partially_received` 态——"部分收货中"仍是 `confirmed`，进度看 `receivedQty vs qty`。看板上的"进行中"筛选均为派生视图。
+
+**引擎约定**：下列转移表是**白名单**。任何 `(实体, 当前状态, 事件)` 组合若未命中表中行，引擎一律拒绝并抛领域错误（I3），UI 按钮的禁用逻辑只是第二道防线。标注【自动】的转移由引擎在触发事件同一事务内检查执行，UI 无对应按钮。
+
+**create 约定**：各单据的 `create` 事件（无 → 初始态 `draft`；WO 为 `created`）不占转移表行，统一做字段级校验（引用存在、数量 > 0、行非空等；物料类型必须匹配：MO 的 `productCode` 须为成品，PO 行物料须为原料，SO 行物料须为成品——在 create 即拦截，不等到 confirm/release 才暴露）+ §3.8 权限校验后落入初始态；WO 的 `create` 因守卫复杂（配额、BOM 快照）在 §3.4 单列。**全部单据不设修改（update）类命令**，录入纠错 = 取消重建——避免编辑语义与状态机白名单的交互复杂度。**事务性**：任一层校验失败（权限 / 字段 / 状态守卫），本次命令零副作用。
+
+### 3.1 采购单
+
+```mermaid
+stateDiagram-v2
+    [*] --> draft: create
+    draft --> confirmed: confirm
+    draft --> cancelled: cancel
+    confirmed --> confirmed: receive(部分收货)
+    confirmed --> completed: receive(全部收满,自动)
+    confirmed --> cancelled: cancel(剩余作废)
+    completed --> [*]
+    cancelled --> [*]
+```
+
+| 当前状态 | 事件 | 守卫 | 副作用（同一事务） | 目标状态 |
+|---|---|---|---|---|
+| `draft` | `confirm` | 每行 `qty > 0` 且物料存在且为原料（采购单仅采原料） | 逐行生成成交单价落账 `price`：在该物料基准价 ±10% 区间随机（随机源可注入，D16） | `confirmed` |
+| `draft` | `cancel` | — | — | `cancelled` |
+| `confirmed` | `receive(materialCode, qty)` | `qty > 0` 且 `qty ≤ 行.qty − 行.receivedQty` | 行 `receivedQty += qty`；原料入库 + 流水(`po_receiving`)；若全部行收满 → 【自动】转 `completed` | `confirmed` / `completed` |
+| `confirmed` | `cancel` | — | 已收货部分**不冲回**（D5），剩余作废 | `cancelled` |
+| `completed` / `cancelled` | 任何 | 非法（I12） | — | — |
+
+### 3.2 销售单
+
+```mermaid
+stateDiagram-v2
+    [*] --> draft: create
+    draft --> confirmed: confirm
+    draft --> cancelled: cancel
+    confirmed --> confirmed: ship(部分发货)
+    confirmed --> completed: ship(全部发满,自动)
+    confirmed --> cancelled: cancel(剩余作废)
+    completed --> [*]
+    cancelled --> [*]
+```
+
+| 当前状态 | 事件 | 守卫 | 副作用 | 目标状态 |
+|---|---|---|---|---|
+| `draft` | `confirm` | 每行 `qty > 0` 且成品物料存在。**不校验库存**（不做预留，D4） | 逐行落账 `price` = 成品固定售价（D16） | `confirmed` |
+| `draft` | `cancel` | — | — | `cancelled` |
+| `confirmed` | `ship(materialCode, qty)` | `qty > 0` 且 `qty ≤ 行.qty − 行.shippedQty` 且 `qty ≤ 该成品当前库存` | 成品出库 + 流水(`so_shipping`)；若全部行发满 → 【自动】转 `completed` | `confirmed` / `completed` |
+| `confirmed` | `cancel` | — | 已发货部分**不回滚**（D5） | `cancelled` |
+| `completed` / `cancelled` | 任何 | 非法 | — | — |
+
+### 3.3 生产订单
+
+```mermaid
+stateDiagram-v2
+    [*] --> draft: create
+    draft --> released: release
+    draft --> cancelled: cancel
+    released --> in_production: 【自动】首个工单开工
+    released --> cancelled: cancel(无活动工单)
+    in_production --> completed: 【自动】合格入库≥qty 且无活动工单
+    in_production --> cancelled: cancel(无活动工单)
+    completed --> [*]
+    cancelled --> [*]
+```
+
+| 当前状态 | 事件 | 触发方 | 守卫 | 副作用 | 目标状态 |
+|---|---|---|---|---|---|
+| `draft` | `release` | 用户 | 该产品存在 `active` BOM | — | `released` |
+| `draft` / `released` / `in_production` | `cancel` | 用户 | 无活动工单（否则要求先逐一取消工单，级联取消不做） | 已入库合格品与其库存保留（D5） | `cancelled` |
+| `released` | — | 【自动】 | 某工单发生 `start` | — | `in_production` |
+| `in_production` | — | 【自动】 | `completedQty ≥ qty` 且无活动工单（I8） | — | `completed` |
+
+自动转移在工单 `start` / `report` / `cancel` 事件的事务尾部检查；一次事件最多触发一条自动转移。
+
+### 3.4 工单
+
+```mermaid
+stateDiagram-v2
+    [*] --> created: create(快照BOM版本)
+    created --> picked: pick(领料出库)
+    created --> cancelled: cancel
+    picked --> in_progress: start(占用设备)
+    picked --> cancelled: cancel(全额退料)
+    in_progress --> completed: report(成品入库+释放设备)
+    in_progress --> cancelled: cancel(退料+释放设备)
+    completed --> [*]
+    cancelled --> [*]
+```
+
+| 当前状态 | 事件 | 守卫 | 副作用 | 目标状态 |
+|---|---|---|---|---|
+| （无） | `create(productionOrderId, qty)` | MO 状态 ∈ {`released`, `in_production`}；`qty > 0`；该产品存在 `active` BOM；`Σ有效工单.qty + qty ≤ MO.qty + MO.scrappedQty`（D2 补产配额） | 按 D1 快照当前 active BOM 到 `bomId` | `created` |
+| `created` | `pick` | 按 `bomId` 明细 × `qty` 逐行校验原料库存充足 | 原料出库 + 流水(`wo_picking`)；落账 `pickedQty` | `picked` |
+| `created` | `cancel` | — | — | `cancelled` |
+| `picked` | `start` | ∃ `idle` 设备（自动分配 id 最小者，D8） | 设备 `idle → occupied`、回填 `workOrderId`；【自动】检查 MO → `in_production` | `in_progress` |
+| `picked` | `cancel` | — | **全额退料**：`pickedQty` 逐项入库 + 流水(`wo_return`)，`pickedQty` 清零（D3） | `cancelled` |
+| `in_progress` | `report(qualified, defective)` | `qualified ≥ 0`、`defective ≥ 0`、`qualified + defective = qty` | 合格数成品入库 + 流水(`wo_finished_in`)；落账 `completedQty / scrappedQty`；释放设备 → `idle`；`MO.completedQty += qualified`、`MO.scrappedQty += defective`；【自动】检查 MO → `completed` | `completed` |
+| `in_progress` | `cancel` | — | 全额退料（D3）+ 释放设备 | `cancelled` |
+| `completed` / `cancelled` | 任何 | 非法 | — | — |
+
+### 3.5 设备
+
+```mermaid
+stateDiagram-v2
+    [*] --> idle: seed
+    idle --> occupied: occupy(引擎)
+    occupied --> idle: release(引擎)
+    idle --> maintenance: maintain
+    maintenance --> idle: resume
+```
+
+| 当前状态 | 事件 | 触发方 | 守卫 | 副作用 | 目标状态 |
+|---|---|---|---|---|---|
+| `idle` | `occupy(workOrderId)` | 引擎（工单 `start`） | — | 落账 `workOrderId` | `occupied` |
+| `occupied` | `release` | 引擎（工单 `report` / `cancel`） | `workOrderId` 匹配 | `workOrderId = null` | `idle` |
+| `idle` | `maintain` | 用户 | — | — | `maintenance` |
+| `maintenance` | `resume` | 用户 | — | — | `idle` |
+| `occupied` | `maintain` | 用户 | **非法**（须先完成/取消工单） | — | — |
+
+### 3.6 变更单（ECO）
+
+```mermaid
+stateDiagram-v2
+    [*] --> draft: create
+    draft --> submitted: submit
+    draft --> cancelled: cancel
+    submitted --> approved: approve
+    submitted --> rejected: reject
+    approved --> released: release(创建新BOM版本并切换)
+    released --> [*]
+    rejected --> [*]
+    cancelled --> [*]
+```
+
+| 当前状态 | 事件 | 守卫 | 副作用 | 目标状态 |
+|---|---|---|---|---|
+| `draft` | `submit` | `newLines` 每行物料存在且 `qty > 0`；与该产品当前 active 版本明细不同（无实质变更不允许提交） | 落账 `baseBomId` = 该产品当前 active 版本 | `submitted` |
+| `draft` | `cancel` | — | — | `cancelled` |
+| `submitted` | `approve` | `baseBomId` 仍为该产品当前 active 版本（陈旧检测，防基线漂移） | — | `approved` |
+| `submitted` | `reject` | — | — | `rejected`（终态；重新变更走新 ECO） |
+| `approved` | `release` | — | 创建新 Bom：`version = max + 1`、`lines = newLines`、`status = active`、`ecoId` 回填；`baseBomId → superseded`；ECO 落账 `newBomId` | `released` |
+| `approved` | 长期挂起 | — | 允许，不设超时自动失效 | — |
+| `rejected` / `released` / `cancelled` | 任何 | 非法 | — | — |
+
+并发变更语义：`newLines` 是**完整明细**（非增量 diff），多个 `approved` ECO 先后 `release` 均合法——后 release 者生成更大版本号并切换 active，版本链保留全部历史（I6 恒成立）；`approve` 的陈旧检测保证提交基线不漂移。
+
+### 3.7 BOM
+
+无用户事件。`active → superseded` 仅由 ECO `release` 触发；创建新版本也仅由 ECO `release` 触发。其余字段全生命周期不可变（I7）。物料与初始 BOM 均为**种子只读**，无维护命令（BOM 演进仅经 ECO）。
+
+### 3.8 横切：命令入口权限校验（纵向/横向越权检查）
+
+引擎每个命令处理器的统一入口流程，在任何状态机守卫**之前**执行：
+
+1. **取操作者上下文**：命令必须携带 `ctx.user`（登录用户），缺失即拒绝（I13）——杜绝"无主"写操作，它同时也是各单据 `createdBy` 的来源。
+2. **功能权限校验（拦纵向越权）**：取用户角色权限并集，是否包含该命令的权限点（`superadmin` 的 `["*"]` 恒通过）。不包含 → 拒绝，返回 `FORBIDDEN` 类领域错误。
+3. **数据权限校验（拦横向越权）**：按目标资源校验 `dataScope`——`all` 放行；`own` 要求目标单据 `createdBy === ctx.user.id`；`department` 本次不生效（D14）。不满足 → 同样 `FORBIDDEN`。
+4. 通过后才进入 §3 各转移表的守卫与副作用。
+
+约定：校验失败是**领域错误**（与非法转移同类），引擎不产生任何部分状态修改；UI 侧按钮的隐藏/禁用只是体验层优化，不构成安全边界——安全边界唯一存在于 core 命令入口（模拟了服务端，就要模拟服务端的安全语义）。权限校验仅作用于**用户命令**；引擎内部事件（`occupy / release / supersede` 及各【自动】转移）在用户命令同一事务内执行、继承该事务已通过的合法性，不经权限校验。查询类命令同样受数据权限约束：按 `dataScope` 过滤结果集（`own` 仅返回本人单据）——本次 admin 为 `all` 无实际过滤，但过滤框架生效。
+
+---
+
+## 4. 跨系统联动规则
+
+联动是本项目的灵魂，全部由引擎在同一事务内完成，UI 只是展示结果。共 5 条：
+
+| # | 名称 | 触发 | 链路 | 各系统可见效果 |
+|---|---|---|---|---|
+| L1 | ERP → MES | 生产订单 `release` | MO 进入 MES 看板，"开工单"可用 | ERP：状态徽标变"已下达"；MES：看板出现新订单 |
+| L2 | MES → ERP | 工单 `report` | 合格数成品入库 + 流水；MO 累计落账；MO 自动转移（`in_production` / `completed`） | MES：工单 completed、设备释放；ERP：订单进度与状态更新、库存卡片增加、Dashboard 统计刷新 |
+| L3 | PLM → MES | ECO `release` | active BOM 切换到新版本；**此后新创建的工单**快照新版本、按新版领料；已存在工单不受影响（D1） | PLM：ECO released、版本列表更新；MES：新工单领料量按新 BOM |
+| L4 | ERP → 库存 | 采购 `receive` / 销售 `ship` | 原料入库 / 成品出库 + 流水 | ERP：库存页、Dashboard 即时反映 |
+| L5 | MES → 现场 | 工单 `start` / `report` / `cancel` | 设备占用 ↔ 释放 | MES：现场看板设备状态灯、工单进度即时刷新 |
+
+**演示 L3 的标准剧本**（承接主演示链路，单据号顺延）：创建并下达 MO-0002（AB×2）→ 开 WO-0002（批量 1）领料，出库 A×1、B×1（v1）→ PLM 变更 AB 为 2A+1B 并 release → 开 WO-0003（批量 1）领料，出库 A×2、B×1（v2）→ 面板对比两张工单的领料流水。这一幕同时验证 D1 与 L3（库存校验：主链路后 A 余 80 ≥ 3、B 余 100 ≥ 2，可行）。
+
+## 5. 全局不变式
+
+单测断言的直接来源（开发节奏第 2 天交付物：领域逻辑单测）。每条在任何操作后都必须成立：
+
+| # | 不变式 | 验证方式 |
+|---|---|---|
+| I1 | 任意时刻所有物料库存余量 ≥ 0 | 引擎守卫（出库类事件前置校验）+ 单测 |
+| I2 | 每个物料余量 = Σ 该物料全部流水（含 `init` 种子流水；`in` 计正、`out` 计负） | 单测：重放流水对账 |
+| I3 | 任何状态转移必须命中转移表白名单，否则引擎抛领域错误 | 单测：非法转移用例 |
+| I4 | `Σ有效工单.qty ≤ MO.qty + MO.scrappedQty`（补产配额，D2） | 引擎守卫 + 单测 |
+| I5 | 工单 `report`：`qualified + defective = qty` | 引擎守卫 + 单测 |
+| I6 | 同一 `productCode` 的 BOM 中 `active` 恰好一个 | 引擎守卫（release 事务内先替后切）+ 单测 |
+| I7 | BOM 一经 active，业务字段不可变，仅可 `active → superseded` | 类型设计（readonly）+ 单测 |
+| I8 | MO `completed` 当且仅当 `completedQty ≥ qty` 且无活动工单 | 引擎自动转移 + 单测 |
+| I9 | 设备 `occupied` ⟺ 其 `workOrderId` 指向的工单为 `in_progress`（引用双向一致） | 单测：一致性遍历 |
+| I10 | 行级数量守卫：`receivedQty ≤ qty`、`shippedQty ≤ qty`、发货 ≤ 现有库存 | 引擎守卫 + 单测 |
+| I11 | 全部实体 id 全局唯一；`WO.bomId` 必须指向已存在的 BOM | 引擎守卫 + 单测 |
+| I12 | 终态（`completed / cancelled / rejected`）不可再发生任何转移 | I3 的特例，单测覆盖 |
+| I13 | 所有**用户命令**必须携带操作者上下文并通过功能权限 + 数据权限校验（纵向/横向越权一律拒绝）；`superadmin` 恒通过；引擎内部事件豁免（§3.8） | 引擎入口拦截 + 单测：以构造的低权/他人身份上下文调用命令，断言 `FORBIDDEN` 且状态零变更 |
+| I14 | 采购成交单价 ∈ 基准价 × [0.9, 1.1)（半开区间，与随机源 [0,1) 语义一致），四舍五入至 2 位小数；随机源可注入，单测用固定序列断言区间边界 | 引擎生成逻辑 + 单测 |
+
+## 6. 初始种子数据
+
+| 实体 | 内容 |
+|---|---|
+| Material | `A` 原料 件 safety 50 基准价 ¥10；`B` 原料 件 safety 50 基准价 ¥25；`AA` 售价 ¥80；`AB` 售价 ¥70；`BB` 售价 ¥60 |
+| Bom | `BOM-AA-v1`(2A)、`BOM-AB-v1`(1A+1B)、`BOM-BB-v1`(2B)，全部 active、`ecoId = null` |
+| Equipment | `EQ-001 CNC-01`、`EQ-002 CNC-02`、`EQ-003 ASM-01`，全部 idle |
+| User | `admin` / `88888888`（SHA-256 落库，D15），挂内置角色 `superadmin`；普通账户本次不建 |
+| Role | `superadmin`：`permissions = ["*"]`、`dataScope = all`；`erp_clerk / mes_operator / plm_engineer` 仅预留命名（D13） |
+| Inventory | 全部 0 —— 从零起步，完整演示"采购→生产→销售"全链路 |
+| 单据 | 空。首单号从 `-0001` 起 |
+
+持久化：全部种子 + 运行数据整体序列化为一个 localStorage key；首次加载无数据时写入种子；提供"重置演示数据"入口（开发面板，开发节奏第 7 天决定去留）。
+
+## 7. 裁决记录
+
+每条含推荐结论与理由。本节已随 v1.1 冻结，领域实现以本文档为准；任何变更先改本文档并在变更记录登记，再改码。
+
+| # | 议题 | 结论 | 理由与备选 |
+|---|---|---|---|
+| D1 | BOM 版本绑定时机 | **工单创建时快照 `bomId`，领料校验永远用快照版本**；ECO 生效只影响此后新建工单 | 制造业按发布版次生产，保证可追溯（审计时能回答"这单用的是哪版 BOM"）。备选"领料时实时取 active"会把历史工单领料量悄悄改掉，破坏 I2 对账，否决 |
+| D2 | 报废与补产 | 质检产出合格+报废；报废不入库；补产配额 `Σ有效工单.qty ≤ MO.qty + MO.scrappedQty`；完工条件 `completedQty ≥ qty` | 让质检环节有真实业务意义，演示"报废→补产"闭环。备选"不合格即整单重做"过于粗糙 |
+| D3 | 取消已领料工单 | **全额退料入库**（流水 `wo_return`），已 `picked / in_progress` 的工单取消时退料，`in_progress` 同时释放设备 | 库存守恒（I1/I2）要求料必须有去处；真实 MES 亦有退料流程。备选"不允许取消已领料工单"演示卡死风险高 |
+| D4 | 销售库存预留 | **不做预留**。确认订单不锁库存，发货时按当时库存守卫，支持部分发货 | 预留引入"已预留/可用量"二阶库存概念，状态机复杂度翻倍，MVP 不值。列第 8 节"规划中" |
+| D5 | 取消后已发生的库存事实 | **不回滚**。部分收货后取消：已入库保留，剩余作废；部分发货后取消：已发货不退 | 与 D3 的退料不冲突——退料是"未消耗物料归还"，这里守卫的是"已完成的库存事实不凭空消失"。简化且自洽 |
+| D6 | 生产订单行结构 | **单产品单数量**（一行），多行生产订单不做 | 多行会让工单归属、完工判定全部按行展开，复杂度显著上升而演示收益为零。采购/销售保留多行（一单采 A+B、一单卖多成品，省操作步骤） |
+| D7 | ECO 生效语义 | **两步**：`approve`（批准）→ `release`（发布生效，切换 active BOM）；BOM 版本化不可变 | 演示节奏可控（批准了还可以先不生效，讲完 L3 再点 release）；版本不可变是可追溯性的根 |
+| D8 | 设备模型 | 所有设备**通用、不分工艺路线**；工单 `start` **自动分配** id 最小的 idle 设备 | 工艺路线（routing）是独立领域，砍掉；自动分配少一次交互。备选"手动选设备"留作润色项 |
+| D9 | 时间 | 时间戳一律取操作真实时间；**无模拟时钟**、无"快进一天" | 计划文档已定事件驱动。看板"今日"聚合在演示当天自然成立 |
+| D10 | 库存流水 | 增设 `InventoryMovement`：**任何库存变化必须产生流水**；余量冗余存储，单测重放对账（I2） | 成本一个实体，换来审计/追溯能力（面试亮点："每一颗料的来龙去脉可查"） |
+| D11 | 报工与质检 | 合一：`report(qualified, defective)` 一次动作完成报工+质检，合格自动入库；不设独立"质检中"状态 | 状态最小化原则；弹窗录数即可演示报废场景。备选独立质检岗+抽检，属第 8 节 |
+| D12 | 用户与操作人 | **登录制**：内置超级管理员 `admin / 88888888` 拥有全部权限；普通账户与角色矩阵系统搭好后填充，权限校验框架本次落地（D13）；各单据 `createdBy` = 登录用户 | 账户是权限与审计的前提；超管兜底保证演示全流程无阻。v1.1 修订（原为无登录固定操作人） |
+| D13 | 权限模型 | RBAC：权限点 `"资源:动作"` 枚举并与 §3 命令面一一对应；角色持权限集合 + `dataScope`；功能权限拦纵向越权、数据权限拦横向越权；校验统一在 core 命令入口（§3.8），UI 隐藏按钮不算安全边界 | 与命令面同构使权限清单零遗漏，新增命令自动获得权限点；校验收口在"服务端"（core）符合纵深防御。备选"页面级权限"粒度过粗，拦不住命令级滥用 |
+| D14 | 数据权限范围 | `dataScope ∈ all / department / own`；本次 `own` 规则落地并单测（构造第二用户上下文验证横向拦截），`department` 预留（组织实体未引入） | 数据权限的关键是规则引擎先于数据存在；用构造上下文单测可在无第二账户时验证越权拦截。今后若引入 HR/组织主数据，`department` 即有真实落点 |
+| D15 | 凭据存储 | 密码 SHA-256 摘要落库，登录比对摘要；文档注明演示级实现，生产应加盐慢哈希（bcrypt/argon2，属后端职责） | 前端 demo 也要展示安全意识；实现成本一个 `crypto.subtle.digest` |
+| D16 | 物料价格 | Material 增 `price`：原料为**基准价**，采购 `confirm` 时逐行按基准价 ±10% 随机生成成交价落账；成品为**固定售价**，销售 `confirm` 落账；随机源可注入（默认 `Math.random`，单测注入固定序列） | 每次采购价不同更真实，金额口径为 Dashboard 预留扩展；可注入随机源保证单测确定性。财务/成本核算仍不做（§8） |
+
+单据编号格式统一为 `前缀-0001` 递增短号（PO/SO/MO/WO/ECO/MV 各自独立序列）：演示可读优先，日期序列（`PO-20261125-001`）留作润色项。
+
+## 8. 明确不做（Scope 裁剪）
+
+**本周不做**（继承计划文档 + 新增裁决）：财务模块与成本核算（物料价格仅落单据行，D16）、多级审批流、随机设备故障、实时时钟、SQLite WASM（第二周）、库存预留（D4）、分次报工（一次报完工）、工艺路线与设备路由（D8）、单位换算、采购/销售退货、批次与序列号追溯、独立质检岗位、多行生产订单（D6）、级联取消（MO 取消需先手工清空工单）、普通账户与组织部门实体（权限框架已落地，账户数据后续填充，D12/D14）。
+
+**明确列为"规划中"展示项**（页面角落以角标呈现，体现产品思维但不实现）：普通用户体系与角色矩阵、组织部门与 `department` 数据权限、库存预留、SQLite WASM 持久化、设备工艺路线、消息通知中心。
+
+## 9. 文档与代码映射
+
+| 本文档章节 | 落点 |
+|---|---|
+| §2 实体字段 | `Server/core` 下领域类型定义（含 readonly 与枚举），供 dtos 层引用 |
+| §3 转移表 | 引擎命令处理器的守卫与副作用实现；命令面 = 全部用户事件 + 引擎事件（occupy/release/supersede/自动转移）；命令签名统一携带 `ctx.user` 操作者上下文 |
+| §3.8 权限校验 | core 命令入口统一拦截器（功能权限 + 数据权限）；登录态保持与未登录重定向属 UI 层（路由守卫 + 登录页） |
+| §4 联动 | 引擎事务内副作用，UI 零联动代码（views 只读数据） |
+| §5 不变式 | 领域单测（开发节奏第 2 天交付物）；**单测目录镜像 `src/` 目录结构**（如 `tests/unit/modules/Admin/...`、`tests/unit/components/Loading.spec.ts`），按类型平铺堆放一律不允许，现有 5 个扁平 spec 随首批领域测试一并迁移；越权用例以构造用户上下文驱动，不依赖多账户种子数据 |
+| §6 种子数据 | core 初始化模块（含 admin 凭据与 superadmin 角色） |
+| 层次约定 | `views →（仅经）controller → Server/core → localStorage`；views 禁止直触 core 与 localStorage |
+
+---
+
+## 变更记录
+
+| 日期 | 版本 | 说明 |
+|---|---|---|
+| 2026-11-25 | v1.0-draft | 初稿，待评审（评审重点：§7 D1~D12） |
+| 2026-11-26 | v1.1-draft | 评审意见纳入：①权限体系纳入本期——D12 修订为登录制（内置 admin），新增 D13~D14（RBAC + 功能/数据权限 + 纵向横向越权拦截，§3.8 横切校验，§2.11 Role/Permission 模型，不变式 I13，新增 Role 实体与种子账户）②物料价格机制——D16（Material.price 基准价/售价，采购成交价随机生成可注入随机源，落 §2.1/§2.4/§2.5，不变式 I14）③凭据哈希存储——D15 |
+| 2026-11-26 | v1.1-r2 | 三遍全文评审修订（21 处）：**领域逻辑**——补"有效工单"定义（配额口径防补产超量，D2 同步）、§3.2 confirm 补 price 落账、I2 重放公式消歧、清除 §3.1 误植的"成品取固定售价"且采购限原料、§2 前言 v1.0 残留"固定操作人"改登录制；**跨引用**——标题版本号补齐 v1.1、"D7/D2"与裁决编号命名空间冲突改"开发节奏第 N 天"（4 处）、演示主链路与 L3 剧本单据号冲突理顺（WO-0001 归主链路，剧本用 MO-0002/WO-0002/WO-0003 并附库存可行性）、price draft 期恒 0、init 流水保留说明；**完备性**——§3 前言补 create 与"无 update 命令"约定、引擎事件豁免权限校验、查询类命令受 dataScope 过滤、多角色 dataScope 取最宽、并发 ECO 后发者生效语义、物料种子只读、ECO submit 守卫改引"当前 active 版本"（原引用了尚未落账的 baseBomId）、守卫列落账项移副作用列、mermaid 虚线标签语法、§9 落实单测目录镜像 src 结构约定 |
+| 2026-11-26 | v1.1-r3 | 最后一轮三遍复查（换视角：A 全链路推演 / B 全量引用核对 / C 可实现性对抗），微调 5 处：I13"所有命令"限定为"用户命令"以与引擎事件豁免一致；I14 区间改半开 [0.9, 1.1) 并定 2 位小数精度（与随机源 [0,1) 语义吻合、边界可断言）；§3 create 约定补物料类型匹配（create 即拦截）与三层校验事务性零副作用；§3.3 MO cancel 补"已入库合格品保留（D5）"；§2.9 baseBomId 补 draft 期空串。推演验证：主链路 18 步、报废补产防超产、取消退料、设备分配、ECO 并发后发者生效、纵向横向越权拦截全部通过；配额约束下"completedQty ≥ qty 且存在活动工单"数学上不可达，cancel 尾部自动检查为防御性冗余（无害保留）；D/I/L/§ 编号 60+ 处引用全部核对无误 |
+| 2026-11-26 | v1.1（冻结） | 评审通过，正式冻结。此后的领域变更：先改本文档并登记变更记录，再改码 |
