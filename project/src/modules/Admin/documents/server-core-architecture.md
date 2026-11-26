@@ -116,7 +116,7 @@ type BusinessResult<T> = { code: 0; data: T } | { code: BusinessErrorCode };
 // 传输层走名：业务命令 + 免权限命令（auth.* / sms.*，分级见 §4.7 免权限清单）
 type TransportMethod =
   | CommandType
-  | "auth.login" | "auth.loginBySms" | "auth.logout" | "auth.currentUser"
+  | "auth.login" | "auth.logout" | "auth.currentUser"
   | "sms.send"
   | "query.list";   // 查询路由（C10：查询同样走加密信封，免权限点但需登录态）
 ```
@@ -239,7 +239,7 @@ interface MemoryKv { set(key, value, ttlMs?): void; get(key): unknown | undefine
 
 两条精确化：①**localStorage 被清空 ≠ 500**——下次 `load()` 见空 key 自动重建种子（200 语义）；②**启动时数据损坏无法解析 ≠ 500**——`console.warn` 后重建种子自愈（损坏数据已不可读，重建是唯一出路且不构成"丢失可读数据"）。真正触发 500 的是"想写写不进"（运行期写入灾难）。想现场演示 500：浏览器设置里禁用站点存储再操作即可观察到写入失败。未登记的传输方法名 → 业务码 1005（防御性兜底，正常不可达）。提示词文件兼收 status 层文案（如 500 → "模拟服务端未知错误，请重置演示数据"），保持提示词只在一处。
 
-**免权限三级清单**（与领域文档 §2.11 对应）：①免登录——handshake、auth.login、auth.loginBySms、sms.send；②免权限点但需登录态——auth.logout、auth.currentUser、query.list（无会话时 auth.currentUser 幂等返回 `code 0, data: null`）；③业务命令（CommandType 全集）——功能权限 + 数据权限全查。
+**免权限三级清单**（与领域文档 §2.11 对应）：①免登录——handshake、auth.login（四要素：账号+密码+手机号+验证码）、sms.send；②免权限点但需登录态——auth.logout、auth.currentUser、query.list（无会话时 auth.currentUser 幂等返回 `code 0, data: null`）；③业务命令（CommandType 全集）——功能权限 + 数据权限全查。
 
 ## 5. 数据与持久化
 
@@ -268,7 +268,7 @@ Admin/views/login/...                                  # 登录页（Phase B）
 
 - **controller.ts**：模块逻辑 = 经 transportStub 调命令 + 查询 + 映射视图模型；不碰 localStorage、不深导入 core、拿不到裸 core 实例。
 - **model.ts**：Pinia store——state 为查询缓存 + loading/error；actions = 命令后**重新拉取查询**（pull 同步）；跨系统联动（L1~L5）零代码——所有视图读同一份 core 数据。
-- **登录页（Phase B）**：双通道 Tab（账密 / 手机验证码）；验证码通道点击"发送"→ `sms.send` → 响应中的验证码以醒目横幅回显并标注"模拟发送，5 分钟内有效"；60s 倒计时按钮（UX 层，服务端冷却为准）。登录成功 → 写会话 → 跳转首页。路由守卫：未登录访问业务页 → 重定向登录页；transport 收到业务码 1001（FORBIDDEN）→ toast 提示，会话缺失/过期时同时重定向登录页（越权测试的返回落点）；收到 401 → 透明重握手；收到 500 → 读 error-codes.ts 的 status 文案提示（建议重置演示数据）。
+- **登录页（Phase B，v1.2-r3 交互定稿）**：**四要素登录**（账号+密码+手机号+短信验证码同表单提交）。"使用测试账号"按钮一键预填 admin 账号/密码/手机号（不以明文文字直接展示凭据）；点击"发送验证码"**前置校验手机号格式**（本地拦截提示"请输入正确的手机号"，不发请求），发送成功后提示文字显示在**验证码输入框上方**（"验证码已发送（模拟短信）…"，含回显验证码）；**登录失败清空该提示**（避免误导下次输入）；60s 倒计时（UX 层，服务端冷却为准）。登录成功 → 跳转 /admin。路由守卫：未登录访问 /admin 子树 → 重定向登录页；业务码 1001（FORBIDDEN）→ 会话缺失/过期时回登录页；401 → 透明重握手；500 → status 文案提示（建议重置演示数据）。
 
 ## 7. 服务端组成对照表
 
@@ -350,5 +350,6 @@ MQ/领域事件流（pull 同步替代，列为可选后续）、HTTPS/真实证
 | 2026-11-26 | v1.1-draft | 需求增补：登录页提前实施（双通道 + 短信验证码假通道回显，C8）、可替换加密算法与动态密钥传输层（C9/C10）、容量越界压缩策略（C11，openingBalance 保 I2）、内存 KV 与服务端组成对照表（C12，§7）；依赖注入扩为五项（storage/eviction/algorithm/random/now）；实施切分 Phase A/B；领域文档同步 v1.2（User.phone、§2.12 运行时对象、I2 口径、D17/D18） |
 | 2026-11-26 | v1.2-draft | 需求增补：①算法二分类——新增不可逆 `HashAlgorithm`（security/hash.ts，默认 SHA-256，凭据只比对不还原），与可逆 `CryptoAlgorithm` 分属两个接口两份文件（C13，领域文档 D15 同步 v1.3）②错误码体系——error-codes.ts 单文件存业务码 + 提示词，0=成功、错误自 1001 起（C14，§4.7 全表），服务端只回码；网络状态码分层 200/401/500，401 明文信封触发重握手重放、500 限基础设施错误（清空 storage 自动种子非 500）；依赖注入扩为六项（+hash）；烟测扩为 9 个（+error-codes.spec）。同轮两文档三遍联审修订 18 处（含终检 2 处命名残留）：真 bug 3 处（§2 mermaid 与目录的 errors/error-codes 不一致、§4.1 免权限引用错指 §4.6、领域文档 §2.12 传输密钥裁决号 D18→C9）；设计缺口 13 处（新增 1009 登录失败码、解密失败/密文篡改归入 401、重放加一次上限防死循环、启动损坏自愈非 500 且 500 收敛为写入灾难、响应信封 ExchangeResponse 类型、HashAlgorithm 接口显式化、sms 回显字段改名 smsCode 防与业务码混淆、未知方法兜底 1005、淘汰排序稳定性、强关联闭包定义、§11 烟测数 8→9、C11 口径引用、免权限三级清单补会话工具方法） |
 | 2026-11-26 | v1.2（冻结） | 评审通过，正式冻结。此后架构变更先改本文档并登记变更记录，再改码；实施按 §11 Phase A/B 切分 |
+| 2026-11-26 | v1.2-r3 | 登录交互定稿（领域文档 v1.4 同步）：登录改为**四要素合一**（账号+密码+手机号+验证码同表单），TransportMethod 去掉 auth.loginBySms、免权限①清单同步；登录校验顺序=字段完整性 → 手机号格式 → 验证码（先验后消费）→ 账密匹配；UI 规则："使用测试账号"按钮预填、验证码提示置于输入框上方、登录失败清空提示、发送前置手机号格式本地拦截 |
 | 2026-11-26 | v1.2-r1 | 冻结后修订（用户确认）：①客户端桩更名 `Admin/transport` → `Admin/stub`（stub 语义更准），导出实例名 `transportStub` ②meta-test 行数口径修正为白名单 28 行 + 自动 2 条 = 30（原 34 行口径未区分双目标行拆分/非法行不进表/MO 自动转移单列）③TransportMethod 补 `query.list` 查询路由、免权限二级清单补 query.* ④§11 增补 Phase C：演示数据生成器（经 core 命令面造数，服务端搭好后执行） |
 | 2026-11-26 | v1.2-r2 | ①§1 残留 `Admin/transport` 同步为 `Admin/stub`（用户指出的遗漏）②Phase B 落地补充：Core 装配增加 `session.read()/clear()` 访问器（§4.4 装配草图中本就有 session 位，stub 据此同步会话缓存供路由守卫同步判定）；ESLint 深导入禁令豁免 `core/index.ts` 与 `core/domain/error-codes.ts`（后者为 C14 单文件前后端共用，前端读提示词必须直接引用） |
