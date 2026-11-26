@@ -1,0 +1,86 @@
+// 短信验证码烟测（D17 全语义）：回显、60s 冷却（服务端强制）、一次性、5 次尝试作废、TTL 过期、未注册手机号。
+import { beforeAll, describe, expect, it } from "vitest";
+
+import { STORAGE_KEYS } from "@/modules/Admin/modules/Server/core/data/storage";
+
+import { call, createTestCore, type TestHarness } from "./harness";
+
+const ADMIN_PHONE = "18500000000";
+
+interface SmsData {
+  smsCode: string;
+  expiresAt: number;
+  cooldownSeconds: number;
+  simulated: boolean;
+}
+
+describe("sms 验证码（模拟通道）", () => {
+  let h: TestHarness;
+  beforeAll(async () => {
+    h = createTestCore();
+  });
+
+  it("未注册手机号 → 1005（真实系统应静默防枚举，demo 明确报错）", async () => {
+    const r = await call(h.core, "sms.send", { phone: "13000000000" });
+    expect(r.body?.code).toBe(1005);
+  });
+
+  it("发送 → 回显 6 位验证码 + simulated 标记；冷却期内重发 → 1006", async () => {
+    const r1 = await call(h.core, "sms.send", { phone: ADMIN_PHONE });
+    expect(r1.body?.code).toBe(0);
+    const data = r1.body?.data as SmsData;
+    expect(data.smsCode).toMatch(/^\d{6}$/);
+    expect(data.simulated).toBe(true);
+    expect(data.cooldownSeconds).toBe(60);
+    const r2 = await call(h.core, "sms.send", { phone: ADMIN_PHONE });
+    expect(r2.body?.code).toBe(1006);
+  });
+
+  it("冷却过期（注入时钟 +61s）后可再次发送", async () => {
+    h.clock.advance(61_000);
+    const r = await call(h.core, "sms.send", { phone: ADMIN_PHONE });
+    expect(r.body?.code).toBe(0);
+  });
+
+  it("验证码 TTL 5 分钟（注入时钟）过期 → 1007", async () => {
+    h.clock.advance(61_000); // 重新发一码避开冷却
+    const send = await call(h.core, "sms.send", { phone: ADMIN_PHONE });
+    const smsCode = (send.body?.data as SmsData).smsCode;
+    h.clock.advance(5 * 60_000 + 1_000);
+    const r = await call(h.core, "auth.loginBySms", { phone: ADMIN_PHONE, smsCode });
+    expect(r.body?.code).toBe(1007);
+  });
+
+  it("一次性 + 5 次尝试作废：连错 5 次后正确码也失效；重发后正确码登录成功", async () => {
+    h.clock.advance(61_000);
+    const send = await call(h.core, "sms.send", { phone: ADMIN_PHONE });
+    const smsCode = (send.body?.data as SmsData).smsCode;
+    for (let i = 0; i < 5; i += 1) {
+      const wrong = await call(h.core, "auth.loginBySms", { phone: ADMIN_PHONE, smsCode: "000000" });
+      expect(wrong.body?.code).toBe(1007);
+    }
+    const afterInvalid = await call(h.core, "auth.loginBySms", { phone: ADMIN_PHONE, smsCode });
+    expect(afterInvalid.body?.code).toBe(1007); // 已作废
+    h.clock.advance(61_000);
+    const resend = await call(h.core, "sms.send", { phone: ADMIN_PHONE });
+    const freshCode = (resend.body?.data as SmsData).smsCode;
+    const okLogin = await call(h.core, "auth.loginBySms", { phone: ADMIN_PHONE, smsCode: freshCode });
+    expect(okLogin.body?.code).toBe(0);
+    // 一次性：同码再次登录 → 1007
+    const replay = await call(h.core, "auth.loginBySms", { phone: ADMIN_PHONE, smsCode: freshCode });
+    expect(replay.body?.code).toBe(1007);
+  });
+
+  it("短信登录成功后会话落盘，可执行业务查询（免权限分级②打通）", async () => {
+    const { core, storage, clock } = createTestCore();
+    const send = await call(core, "sms.send", { phone: ADMIN_PHONE });
+    const smsCode = (send.body?.data as SmsData).smsCode;
+    const login = await call(core, "auth.loginBySms", { phone: ADMIN_PHONE, smsCode });
+    expect(login.body?.code).toBe(0);
+    expect(storage.get(STORAGE_KEYS.session)).not.toBeNull();
+    const list = await call(core, "query.list", { resource: "materials" });
+    expect(list.body?.code).toBe(0);
+    expect(list.body?.data).toHaveLength(5);
+    clock.advance(0);
+  });
+});
