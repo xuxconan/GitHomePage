@@ -75,7 +75,7 @@ Server/core/
 │   ├── sms.service.ts        # 验证码：生成/TTL 5min/一次性/5 次尝试/60s 冷却（D17）
 │   └── transport.service.ts  # 动态密钥握手 + Envelope 加解密路由（§4.5）
 ├── controllers/              # API 面：按资源分文件，薄壳（参数绑定 → dispatch）
-│   ├── auth.controller.ts    # login / loginBySms / logout / currentUser（免权限点）
+│   ├── auth.controller.ts    # login（四要素）/ logout / currentUser（免权限点）
 │   ├── po.controller.ts      # 采购单命令入口（本步 po:create 端到端样例）
 │   ├── so / mo / wo / eco / eq / sys.controller.ts   # 骨架空壳（TODO：引擎行为阶段补全守卫/副作用）
 │   └── index.ts              # 汇总导出 api 对象
@@ -208,7 +208,7 @@ interface MemoryKv { set(key, value, ttlMs?): void; get(key): unknown | undefine
 ```
 
 - **惰性过期**：读取时判 TTL，到期即视为不存在（事件驱动系统无时钟，惰性清理是正统做法，不是妥协）。
-- `sms.service` 基于内存 KV 实现 D17 全语义：`send(phone)` → 60s 冷却检查（业务码 1006）→ 生成 6 位码（注入随机）→ 存 `sms:code:{phone}`（TTL 5 分钟，附尝试计数）→ **响应 data 直接回显验证码**：`{ smsCode: "123456", expiresAt, cooldownSeconds, simulated: true }`，客户端界面标注"模拟发送"；`loginBySms(phone, code)` → 校验存在/未过期/未消费/匹配（业务码 1007），失败 5 次作废，成功即消费并创建会话。
+- `sms.service` 基于内存 KV 实现 D17 全语义：`send(phone)` → 60s 冷却检查（业务码 1006）→ 生成 6 位码（注入随机）→ 存 `sms:code:{phone}`（TTL 5 分钟，附尝试计数）→ **响应 data 直接回显验证码**：`{ smsCode: "123456", expiresAt, cooldownSeconds, simulated: true }`，客户端界面标注"模拟发送"；`verify(phone, smsCode)`（由四要素 auth.login 调用）→ 校验存在/未过期/未消费/匹配（业务码 1007），失败 5 次作废，通过即消费——每次登录尝试消耗一个新码，防爆破复用。
 - 手机号未注册：demo 直接报 `VALIDATION "手机号未绑定账户"`；真实系统应"返回成功但静默不发"防枚举——话术要点写进演示脚本。
 - 内存态重启即失效（验证码/密钥/冷却全清）——与 Redis 重启丢数据同语义，是特性不是缺陷。
 
