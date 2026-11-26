@@ -71,7 +71,7 @@
     }
   }
 
-  &__banner {
+  &__sms-hint {
     margin: 0;
     padding: 8px 10px;
     border-radius: 4px;
@@ -94,6 +94,21 @@
     background: #4dba87;
     color: #fff;
     font-size: 15px;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  }
+
+  &__demo {
+    padding: 8px 0;
+    border: 1px dashed #4dba87;
+    border-radius: 4px;
+    background: transparent;
+    color: #2f8f66;
+    font-size: 13px;
     cursor: pointer;
 
     &:disabled {

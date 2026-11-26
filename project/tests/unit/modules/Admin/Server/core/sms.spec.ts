@@ -42,45 +42,61 @@ describe("sms 验证码（模拟通道）", () => {
     expect(r.body?.code).toBe(0);
   });
 
-  it("验证码 TTL 5 分钟（注入时钟）过期 → 1007", async () => {
+  it("验证码 TTL 5 分钟（注入时钟）过期 → 登录 1007", async () => {
     h.clock.advance(61_000); // 重新发一码避开冷却
     const send = await call(h.core, "sms.send", { phone: ADMIN_PHONE });
     const smsCode = (send.body?.data as SmsData).smsCode;
     h.clock.advance(5 * 60_000 + 1_000);
-    const r = await call(h.core, "auth.loginBySms", { phone: ADMIN_PHONE, smsCode });
+    const r = await call(h.core, "auth.login", {
+      username: "admin",
+      password: "88888888",
+      phone: ADMIN_PHONE,
+      smsCode,
+    });
     expect(r.body?.code).toBe(1007);
   });
 
-  it("一次性 + 5 次尝试作废：连错 5 次后正确码也失效；重发后正确码登录成功", async () => {
+  it("一次性 + 5 次尝试作废：连错 5 次后正确码也失效；重发后四要素登录成功", async () => {
     h.clock.advance(61_000);
     const send = await call(h.core, "sms.send", { phone: ADMIN_PHONE });
     const smsCode = (send.body?.data as SmsData).smsCode;
+    const wrongLogin = (code: string) =>
+      call(h.core, "auth.login", {
+        username: "admin",
+        password: "88888888",
+        phone: ADMIN_PHONE,
+        smsCode: code,
+      });
     for (let i = 0; i < 5; i += 1) {
-      const wrong = await call(h.core, "auth.loginBySms", { phone: ADMIN_PHONE, smsCode: "000000" });
+      const wrong = await wrongLogin("000000");
       expect(wrong.body?.code).toBe(1007);
     }
-    const afterInvalid = await call(h.core, "auth.loginBySms", { phone: ADMIN_PHONE, smsCode });
+    const afterInvalid = await wrongLogin(smsCode);
     expect(afterInvalid.body?.code).toBe(1007); // 已作废
     h.clock.advance(61_000);
     const resend = await call(h.core, "sms.send", { phone: ADMIN_PHONE });
     const freshCode = (resend.body?.data as SmsData).smsCode;
-    const okLogin = await call(h.core, "auth.loginBySms", { phone: ADMIN_PHONE, smsCode: freshCode });
+    const okLogin = await wrongLogin(freshCode);
     expect(okLogin.body?.code).toBe(0);
     // 一次性：同码再次登录 → 1007
-    const replay = await call(h.core, "auth.loginBySms", { phone: ADMIN_PHONE, smsCode: freshCode });
+    const replay = await wrongLogin(freshCode);
     expect(replay.body?.code).toBe(1007);
   });
 
-  it("短信登录成功后会话落盘，可执行业务查询（免权限分级②打通）", async () => {
-    const { core, storage, clock } = createTestCore();
+  it("四要素登录成功后会话落盘，可执行业务查询（免权限分级②打通）", async () => {
+    const { core, storage } = createTestCore();
     const send = await call(core, "sms.send", { phone: ADMIN_PHONE });
     const smsCode = (send.body?.data as SmsData).smsCode;
-    const login = await call(core, "auth.loginBySms", { phone: ADMIN_PHONE, smsCode });
+    const login = await call(core, "auth.login", {
+      username: "admin",
+      password: "88888888",
+      phone: ADMIN_PHONE,
+      smsCode,
+    });
     expect(login.body?.code).toBe(0);
     expect(storage.get(STORAGE_KEYS.session)).not.toBeNull();
     const list = await call(core, "query.list", { resource: "materials" });
     expect(list.body?.code).toBe(0);
     expect(list.body?.data).toHaveLength(5);
-    clock.advance(0);
   });
 });

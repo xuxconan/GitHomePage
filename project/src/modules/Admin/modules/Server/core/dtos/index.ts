@@ -28,7 +28,6 @@ export type CommandType =
 export type TransportMethod =
   | CommandType
   | "auth.login"
-  | "auth.loginBySms"
   | "auth.logout"
   | "auth.currentUser"
   | "sms.send"

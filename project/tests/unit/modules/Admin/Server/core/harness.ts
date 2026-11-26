@@ -62,9 +62,18 @@ export async function call(core: Core, method: string, args?: unknown): Promise<
   return { status: 200, body };
 }
 
+/** 四要素登录（领域文档 D17 v1.4）：短信通道取码 → 账密+手机号+验证码登录 */
 export async function loginAdmin(core: Core): Promise<void> {
-  const result = await call(core, "auth.login", { username: "admin", password: "88888888" });
-  if (result.status !== 200 || result.body?.code !== 0) throw new Error("admin 登录失败");
+  const send = await call(core, "sms.send", { phone: "18500000000" });
+  if (send.status !== 200 || send.body?.code !== 0) throw new Error("发送验证码失败");
+  const smsCode = (send.body!.data as { smsCode: string }).smsCode;
+  const login = await call(core, "auth.login", {
+    username: "admin",
+    password: "88888888",
+    phone: "18500000000",
+    smsCode,
+  });
+  if (login.status !== 200 || login.body?.code !== 0) throw new Error("admin 登录失败");
 }
 
 export function readDataDb(storage: StorageAdapter): Record<string, unknown> {

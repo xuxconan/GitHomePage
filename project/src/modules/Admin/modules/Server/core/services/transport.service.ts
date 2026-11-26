@@ -54,9 +54,12 @@ export function createTransportService(deps: {
   async function route(method: TransportMethod, args: unknown): Promise<BusinessResult<unknown>> {
     switch (method) {
       case "auth.login":
-        return deps.auth.login(args as { username?: unknown; password?: unknown });
-      case "auth.loginBySms":
-        return deps.auth.loginBySms(args as { phone?: unknown; smsCode?: unknown });
+        return deps.auth.login(args as {
+          username?: unknown;
+          password?: unknown;
+          phone?: unknown;
+          smsCode?: unknown;
+        });
       case "auth.logout":
         return deps.auth.logout();
       case "auth.currentUser":

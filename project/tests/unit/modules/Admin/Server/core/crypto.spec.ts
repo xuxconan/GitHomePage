@@ -8,7 +8,7 @@ import {
   xorDemoAlgorithm,
 } from "@/modules/Admin/modules/Server/core/security/algorithm";
 import { sha256Hash } from "@/modules/Admin/modules/Server/core/security/hash";
-import { call, createTestCore, seqRandom } from "./harness";
+import { call, createTestCore, loginAdmin, seqRandom } from "./harness";
 
 describe("crypto 可逆传输加密（AES-GCM 默认 + XOR 演示）", () => {
   const random = seqRandom(7);
@@ -54,7 +54,7 @@ describe("crypto 可逆传输加密（AES-GCM 默认 + XOR 演示）", () => {
 
   it("C10 全覆盖：查询也走加密信封", async () => {
     const { core } = createTestCore();
-    await call(core, "auth.login", { username: "admin", password: "88888888" });
+    await loginAdmin(core); // 四要素登录（短信通道取码）
     const r = await call(core, "query.list", { resource: "equipments" });
     expect(r.body?.code).toBe(0);
     expect(r.body?.data).toHaveLength(3);

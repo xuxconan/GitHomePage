@@ -45,7 +45,7 @@ export const COMMAND_PERMISSION = {
 } as const satisfies Record<CommandType, Permission>;
 
 /** 免登录方法（未登录语义，领域文档 §2.11；handshake 属传输层不在命令面） */
-export const UNAUTHENTICATED_METHODS = ["auth.login", "auth.loginBySms", "sms.send"] as const;
+export const UNAUTHENTICATED_METHODS = ["auth.login", "sms.send"] as const;
 /** 免权限点但需登录态（无会话时 auth.currentUser 幂等返回成功） */
 export const SESSION_METHODS = ["auth.logout", "auth.currentUser", "query.list"] as const;
 

@@ -30,7 +30,7 @@ export const ERROR_MESSAGES: Readonly<Record<ErrorCodeValue, string>> = {
   [ERROR_CODE.SMS_COOLDOWN]: "验证码发送过于频繁，请稍后再试",
   [ERROR_CODE.SMS_INVALID]: "验证码错误或已失效",
   [ERROR_CODE.INVALID_KEY]: "安全连接已失效",
-  [ERROR_CODE.AUTH_FAILED]: "用户名或密码错误",
+  [ERROR_CODE.AUTH_FAILED]: "账号、密码或手机号不匹配",
 };
 
 /** 网络状态层提示词（基础设施级，正常不可见；语义见架构文档 §4.7） */

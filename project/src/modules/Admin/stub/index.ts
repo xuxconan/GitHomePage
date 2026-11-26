@@ -15,6 +15,12 @@ import {
 import { aesGcmAlgorithm } from "../modules/Server/core/security/algorithm";
 import { STATUS_MESSAGES } from "../modules/Server/core/domain/error-codes";
 
+/**
+ * 组件注入键：测试/嵌入场景可替换单例（provide 此键注入替身 stub）。
+ * 用字符串而非 Symbol——VTU 的 global.provide 按字符串键遍历，Symbol 键会被丢弃。
+ */
+export const TRANSPORT_STUB_KEY = "transportStub";
+
 export class StubTransportError extends Error {
   readonly status: 401 | 500;
 
@@ -34,8 +40,8 @@ export interface TransportStub {
   /** 同步会话判定（路由守卫用）；页面刷新后由 refreshSession 从服务端会话存储恢复 */
   hasSession(): boolean;
   refreshSession(): SessionUser | null;
-  login(username: string, password: string): Promise<BusinessResult<SessionUser>>;
-  loginBySms(phone: string, smsCode: string): Promise<BusinessResult<SessionUser>>;
+  /** 四要素登录（领域文档 D17 v1.4）：账号+密码+手机号+短信验证码同时验证 */
+  login(args: { username: string; password: string; phone: string; smsCode: string }): Promise<BusinessResult<SessionUser>>;
   logout(): Promise<BusinessResult<null>>;
   currentUser(): Promise<BusinessResult<SessionUser | null>>;
   smsSend(phone: string): Promise<BusinessResult<SmsSendData>>;
@@ -82,12 +88,8 @@ export function createTransportStub(core: Core = createCore()): TransportStub {
       return cachedSession;
     },
 
-    async login(username, password) {
-      return wrapSessionResult(await request<SessionUser>("auth.login", { username, password }));
-    },
-
-    async loginBySms(phone, smsCode) {
-      return wrapSessionResult(await request<SessionUser>("auth.loginBySms", { phone, smsCode }));
+    async login(args) {
+      return wrapSessionResult(await request<SessionUser>("auth.login", args));
     },
 
     /** 登出走服务端路由（auth.logout 清理会话存储），桩同步清缓存 */
