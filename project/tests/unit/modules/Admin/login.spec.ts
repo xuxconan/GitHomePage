@@ -99,6 +99,21 @@ describe("login 登录页（四要素）", () => {
     wrapper.unmount();
   });
 
+  it("改错账号（验证码正确）→ 提示登录信息错误（1009 文案），而非验证码错误", async () => {
+    const { wrapper } = await mountLogin(freshStub());
+    await wrapper.find('input[placeholder="手机号"]').setValue("18500000000");
+    await wrapper.find(".login__send").trigger("click");
+    await settle();
+    const smsCode = (wrapper.find(".login__sms-hint").text().match(/\d{6}/) ?? [""])[0];
+    await wrapper.find('input[placeholder="账号"]').setValue("nope"); // 改错账号
+    await wrapper.find('input[placeholder="密码"]').setValue("88888888");
+    await wrapper.find('input[placeholder="短信验证码"]').setValue(smsCode);
+    await wrapper.find("form").trigger("submit");
+    await settle();
+    expect(wrapper.find(".login__error").text()).toBe("账号、密码或手机号不匹配"); // 非"验证码错误"
+    wrapper.unmount();
+  });
+
   it("四要素登录失败 → 清空验证码提示并显示 1009 文案", async () => {
     const { wrapper } = await mountLogin(freshStub());
     await wrapper.find('input[placeholder="账号"]').setValue("admin");

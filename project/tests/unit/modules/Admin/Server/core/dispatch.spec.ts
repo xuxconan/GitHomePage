@@ -24,34 +24,61 @@ describe("dispatch 命令总线（po:create 端到端）", () => {
     expect(readDataDb(h.storage).purchaseOrders).toEqual([]);
   });
 
-  it("四要素登录：字段缺 1005 → 验证码错 1007 → 错密 1009 → 正确 0 且会话落盘", async () => {
+  it("四要素登录：字段缺 1005 → 错码 1007 → 错 uuid 1007 → 错账号/错密 1009（登录错误不消费验证码）→ 正确 0 且会话落盘", async () => {
     const incomplete = await call(h.core, "auth.login", { username: "admin", password: "88888888" });
     expect(incomplete.body?.code).toBe(1005);
     const send = await call(h.core, "sms.send", { phone: "18500000000" });
     expect(send.body?.code).toBe(0);
-    const smsCode = (send.body!.data as { smsCode: string }).smsCode;
+    const { smsCode, uuid } = send.body!.data as { smsCode: string; uuid: string };
     const wrongCode = await call(h.core, "auth.login", {
       username: "admin",
       password: "88888888",
       phone: "18500000000",
       smsCode: "000000",
+      uuid,
     });
     expect(wrongCode.body?.code).toBe(1007);
+    const wrongUuid = await call(h.core, "auth.login", {
+      username: "admin",
+      password: "88888888",
+      phone: "18500000000",
+      smsCode,
+      uuid: "uuid-from-other-page", // 他人页面 uuid → 验证码错误（D17 v1.5）
+    });
+    expect(wrongUuid.body?.code).toBe(1007);
+    // 登录信息错误（1009）：不消费验证码、不计尝试次数——同码同 uuid 可继续尝试
+    const wrongUser = await call(h.core, "auth.login", {
+      username: "nope",
+      password: "88888888",
+      phone: "18500000000",
+      smsCode,
+      uuid,
+    });
+    expect(wrongUser.body?.code).toBe(1009);
     const wrongPwd = await call(h.core, "auth.login", {
       username: "admin",
       password: "wrong",
       phone: "18500000000",
-      smsCode, // 错密尝试已消费验证码（一次性，防爆破复用）
+      smsCode,
+      uuid,
     });
     expect(wrongPwd.body?.code).toBe(1009);
-    h.clock.advance(61_000); // 避开发送冷却重发
-    const resend = await call(h.core, "sms.send", { phone: "18500000000" });
-    const freshCode = (resend.body!.data as { smsCode: string }).smsCode;
+    // 两类皆错 → 优先提示验证码错误（1007 先验，D17 v1.5）
+    const bothWrong = await call(h.core, "auth.login", {
+      username: "nope",
+      password: "wrong",
+      phone: "18500000000",
+      smsCode: "999999",
+      uuid,
+    });
+    expect(bothWrong.body?.code).toBe(1007);
+    // 全部正确（同码同 uuid 仍有效）→ 0 且会话落盘
     const good = await call(h.core, "auth.login", {
       username: "admin",
       password: "88888888",
       phone: "18500000000",
-      smsCode: freshCode,
+      smsCode,
+      uuid,
     });
     expect(good.body?.code).toBe(0);
     expect(h.storage.get(STORAGE_KEYS.session)).not.toBeNull();

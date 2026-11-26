@@ -53,6 +53,7 @@ export interface TransportStub {
 export function createTransportStub(core: Core = createCore()): TransportStub {
   let current: HandshakeKey | null = null;
   let cachedSession: SessionUser | null = core.session.read(); // 刷新页面后恢复登录态缓存
+  let pendingUuid = ""; // 验证码绑定发送会话（D17 v1.5）：页面内存持有，不落盘——刷新即失效须重新获取
 
   /** 加密调用：401 → 清密钥重握手并重放一次（重放安全：失败发生在 dispatch 前，服务端零副作用）；
    *  仍 401/500 → 抛 StubTransportError（提示词来自 STATUS_MESSAGES，UI 直接展示） */
@@ -89,13 +90,15 @@ export function createTransportStub(core: Core = createCore()): TransportStub {
     },
 
     async login(args) {
-      return wrapSessionResult(await request<SessionUser>("auth.login", args));
+      // 自动携带本页 pendingUuid（D17 v1.5）：无 uuid/不匹配由服务端判验证码错误（1007）
+      return wrapSessionResult(await request<SessionUser>("auth.login", { ...args, uuid: pendingUuid }));
     },
 
-    /** 登出走服务端路由（auth.logout 清理会话存储），桩同步清缓存 */
+    /** 登出走服务端路由（auth.logout 清理会话存储），桩同步清缓存与验证码绑定 */
     async logout() {
       const result = await request<null>("auth.logout");
       cachedSession = null;
+      pendingUuid = "";
       return result;
     },
 
@@ -104,7 +107,9 @@ export function createTransportStub(core: Core = createCore()): TransportStub {
     },
 
     async smsSend(phone) {
-      return request<SmsSendData>("sms.send", { phone });
+      const result = await request<SmsSendData>("sms.send", { phone });
+      if (result.code === 0) pendingUuid = (result.data as SmsSendData).uuid; // 记录本页验证码会话
+      return result;
     },
 
     async queryList<T = Record<string, unknown>>(resource: QueryListArgs["resource"]) {

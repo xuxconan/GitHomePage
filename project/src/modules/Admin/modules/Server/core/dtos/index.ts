@@ -59,9 +59,10 @@ export type ExchangeResponse =
   | { status: 401 }
   | { status: 500 };
 
-/** sms.send 成功数据：验证码直接回显（模拟短信通道，界面须标注"模拟发送"） */
+/** sms.send 成功数据：验证码与绑定 uuid 一并回显（模拟短信通道，界面须标注"模拟发送"） */
 export interface SmsSendData {
   smsCode: string;
+  uuid: string;
   expiresAt: number;
   cooldownSeconds: number;
   simulated: true;

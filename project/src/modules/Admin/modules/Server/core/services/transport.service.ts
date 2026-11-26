@@ -59,6 +59,7 @@ export function createTransportService(deps: {
           password?: unknown;
           phone?: unknown;
           smsCode?: unknown;
+          uuid?: unknown;
         });
       case "auth.logout":
         return deps.auth.logout();

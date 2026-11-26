@@ -40,6 +40,20 @@ describe("transportStub 客户端桩", () => {
     expect(stub.hasSession()).toBe(true);
   });
 
+  it("uuid 绑定发送会话：他人页面（无 uuid）用截获的验证码登录 → 1007；发起页面 → 0", async () => {
+    const core = createCore({ storage: createMemoryStorage(), random: seqRandom(), now: createClock().now });
+    const pageA = createTransportStub(core); // 发起发送的页面（持 uuid）
+    const pageB = createTransportStub(core); // 截获验证码的他人页面（无 uuid）
+    const send = await pageA.smsSend(ADMIN_PHONE);
+    const smsCode = (send.data as { smsCode: string }).smsCode;
+    const hijack = await pageB.login({ username: "admin", password: "88888888", phone: ADMIN_PHONE, smsCode });
+    expect(hijack.code).toBe(1007); // 无 uuid → 验证码错误（D17 v1.5）
+    expect(pageB.hasSession()).toBe(false);
+    const okLogin = await pageA.login({ username: "admin", password: "88888888", phone: ADMIN_PHONE, smsCode });
+    expect(okLogin.code).toBe(0); // 发起页面 uuid 匹配 → 成功
+    expect(pageA.hasSession()).toBe(true);
+  });
+
   it("透明重握手：密钥 TTL 过期后业务命令仍成功（401 → 重握手重放一次，对调用方透明）", async () => {
     const { stub, clock } = freshStub();
     await loginViaSms(stub);
