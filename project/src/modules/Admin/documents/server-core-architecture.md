@@ -33,7 +33,7 @@
 ```mermaid
 flowchart TD
     V[views<br>modules/*/views + 登录页] --> C[Admin/controller/*<br>编排 + Pinia model]
-    C --> T[Admin/transport<br>客户端桩：持密钥加解密]
+    C --> T[Admin/stub<br>客户端桩：持密钥加解密]
     T -->|"Envelope 加密报文"| API[core 传输层<br>handshake / send]
     API --> E[core/services<br>engine 总线 / inventory / query / sms / kv]
     E --> D[core/domain<br>types / transitions / permissions / error-codes]
@@ -46,7 +46,7 @@ flowchart TD
 1. **依赖只许向内**：传输层 → services → domain/data；domain 零依赖（纯数据与纯函数，零 Vue/Pinia/DOM）。
 2. **core 是框架无关的普通 TS**：不 import vue、pinia、vue-router——领域可被 vitest 裸测，这是"模拟服务端"的正当性（服务端本就不该知道 UI 框架）。
 3. **加密/散列算法只有一份**：`core/security/`（`algorithm.ts` 可逆传输加密 + `hash.ts` 不可逆凭据散列）同时被服务端传输层与客户端桩 import——"前端引用一个前端文件，该文件引用加密文件来中转"（同进程模拟，天然免维护两套实现）。
-4. **唯一出口**：外部只允许 `import { createCore } from ".../core"` 与 `import { transport } from "@/modules/Admin/transport"`；core 实例只交给 transport 桩一次，controller 拿不到裸 core——加密边界由构造保证。ESLint `no-restricted-imports` 固化禁深导入（C2）。
+4. **唯一出口**：外部只允许 `import { createCore } from ".../core"` 与 `import { transportStub } from "@/modules/Admin/stub"`；core 实例只交给客户端桩（stub）一次，controller 拿不到裸 core——加密边界由构造保证。ESLint `no-restricted-imports` 固化禁深导入（C2）。
 
 ## 3. 目录结构与职责
 
@@ -77,13 +77,13 @@ Server/core/
 ├── controllers/              # API 面：按资源分文件，薄壳（参数绑定 → dispatch）
 │   ├── auth.controller.ts    # login / loginBySms / logout / currentUser（免权限点）
 │   ├── po.controller.ts      # 采购单命令入口（本步 po:create 端到端样例）
-│   ├── so / mo / wo / eco / eq / sys.controller.ts   # 骨架空壳（TODO 指路 D2）
+│   ├── so / mo / wo / eco / eq / sys.controller.ts   # 骨架空壳（TODO：引擎行为阶段补全守卫/副作用）
 │   └── index.ts              # 汇总导出 api 对象
 └── dtos/
     └── index.ts              # CommandContext / BusinessResult / CommandType / TransportMethod / Envelope / ExchangeResponse / 查询参数
 
 Admin/
-├── transport/
+├── stub/
 │   └── index.ts              # 客户端桩（Phase B）：持密钥、加解密中转、handshake 重试
 └── views/login/...           # 登录页（Phase B）
 ```
@@ -117,7 +117,8 @@ type BusinessResult<T> = { code: 0; data: T } | { code: BusinessErrorCode };
 type TransportMethod =
   | CommandType
   | "auth.login" | "auth.loginBySms" | "auth.logout" | "auth.currentUser"
-  | "sms.send";
+  | "sms.send"
+  | "query.list";   // 查询路由（C10：查询同样走加密信封，免权限点但需登录态）
 ```
 
 ### 4.2 命令总线（engine.service.dispatch）
@@ -146,7 +147,7 @@ export const TRANSITIONS: readonly TransitionRule[] = [ /* 与冻结文档 §3.1
 ```
 
 - I3/I12 由总线查表结构性保证，不靠各命令自觉。
-- **meta-test**：断言每实体行数与冻结文档一致（PO 5 / SO 5 / MO 4 / WO 8 / EQ 5 / ECO 7 = 34 行）且无重复键——文档与代码脱节会直接红。
+- **meta-test**：断言白名单 **28 行 + 自动转移 2 条 = 30**，与冻结文档逐行对应（PO 5 / SO 5 / MO 2+2自动 / WO 7 / EQ 4 / ECO 5）且无重复键。计数口径：领域文档中"双目标行"（receive/ship 的部分与收满）拆为两条规则；"非法"行与"长期挂起"不是规则，不进表；MO 的两条【自动】转移单独放在 `AUTO_TRANSITIONS`。
 
 ### 4.4 依赖注入（可测试性的根）
 
@@ -238,7 +239,7 @@ interface MemoryKv { set(key, value, ttlMs?): void; get(key): unknown | undefine
 
 两条精确化：①**localStorage 被清空 ≠ 500**——下次 `load()` 见空 key 自动重建种子（200 语义）；②**启动时数据损坏无法解析 ≠ 500**——`console.warn` 后重建种子自愈（损坏数据已不可读，重建是唯一出路且不构成"丢失可读数据"）。真正触发 500 的是"想写写不进"（运行期写入灾难）。想现场演示 500：浏览器设置里禁用站点存储再操作即可观察到写入失败。未登记的传输方法名 → 业务码 1005（防御性兜底，正常不可达）。提示词文件兼收 status 层文案（如 500 → "模拟服务端未知错误，请重置演示数据"），保持提示词只在一处。
 
-**免权限三级清单**（与领域文档 §2.11 对应）：①免登录——handshake、auth.login、auth.loginBySms、sms.send；②免权限点但需登录态——auth.logout、auth.currentUser（无会话时幂等返回 `code 0, data: null`）；③业务命令（CommandType 全集）——功能权限 + 数据权限全查。
+**免权限三级清单**（与领域文档 §2.11 对应）：①免登录——handshake、auth.login、auth.loginBySms、sms.send；②免权限点但需登录态——auth.logout、auth.currentUser、query.list（无会话时 auth.currentUser 幂等返回 `code 0, data: null`）；③业务命令（CommandType 全集）——功能权限 + 数据权限全查。
 
 ## 5. 数据与持久化
 
@@ -261,11 +262,11 @@ interface EvictionPolicy {
 
 ```
 Admin/controller/<Module>/{controller.ts, model.ts}    # ERP/MES/PLM/HRM 同构
-Admin/transport/index.ts                               # 客户端桩（唯一持有 core 实例的模块）
+Admin/stub/index.ts                                    # 客户端桩（唯一持有 core 实例的模块）
 Admin/views/login/...                                  # 登录页（Phase B）
 ```
 
-- **controller.ts**：模块逻辑 = 经 transport 调命令 + 查询 + 映射视图模型；不碰 localStorage、不深导入 core、拿不到裸 core 实例。
+- **controller.ts**：模块逻辑 = 经 transportStub 调命令 + 查询 + 映射视图模型；不碰 localStorage、不深导入 core、拿不到裸 core 实例。
 - **model.ts**：Pinia store——state 为查询缓存 + loading/error；actions = 命令后**重新拉取查询**（pull 同步）；跨系统联动（L1~L5）零代码——所有视图读同一份 core 数据。
 - **登录页（Phase B）**：双通道 Tab（账密 / 手机验证码）；验证码通道点击"发送"→ `sms.send` → 响应中的验证码以醒目横幅回显并标注"模拟发送，5 分钟内有效"；60s 倒计时按钮（UX 层，服务端冷却为准）。登录成功 → 写会话 → 跳转首页。路由守卫：未登录访问业务页 → 重定向登录页；transport 收到业务码 1001（FORBIDDEN）→ toast 提示，会话缺失/过期时同时重定向登录页（越权测试的返回落点）；收到 401 → 透明重握手；收到 500 → 读 error-codes.ts 的 status 文案提示（建议重置演示数据）。
 
@@ -303,14 +304,14 @@ Admin/views/login/...                                  # 登录页（Phase B）
 | `core/crypto.spec.ts` | AES-GCM roundtrip、错误密钥解密失败、换 XOR 算法仍 roundtrip（替换性验证）、密钥 TTL 过期 → 401 → 重握手；SHA-256 散列不可逆（无解密接口）、种子 hash 常量与默认散列一致 |
 | `core/eviction.spec.ts` | 注入小阈值触发压缩、openingBalance 折算后 I2 重放对账、进行中单据不被删、强关联闭包（子工单/流水）同删、循环到底仍超阈值时降级保存（边界①） |
 
-Phase B：`transport.spec.ts`（handshake→加密往返、透明重握手）+ 登录页组件测试（双通道、倒计时、回显标注）。
+Phase B：`stub.spec.ts`（handshake→加密往返、透明重握手）+ 登录页组件测试（双通道、倒计时、回显标注）。
 
 ## 9. 裁决记录
 
 | # | 议题 | 结论 | 理由与备选 |
 |---|---|---|---|
 | C1 | 错误传递风格 | **Result 判别联合**（不 throw） | views 无需 try/catch 包裹一切，单测断言直观；错误 code 与领域文档 §3.8"领域错误"对应。备选 throw 贴近真实后端，但异常控制流在前端编排里噪音大 |
-| C2 | core 封装边界 | 顶层 `index.ts` 唯一出口禁深导入 + **core 实例只交给 transport 桩**，ESLint 固化 | 加密边界由构造保证（controller 拿不到裸 core），比纯约定可靠 |
+| C2 | core 封装边界 | 顶层 `index.ts` 唯一出口禁深导入 + **core 实例只交给客户端桩（Admin/stub）**，ESLint 固化 | 加密边界由构造保证（controller 拿不到裸 core），比纯约定可靠 |
 | C3 | 转移表形态 | **纯数据表 + 总线查表**，meta-test 与冻结文档行数对齐 | I3/I12 结构性成立；文档↔代码一致性有测试兜底（作品集亮点） |
 | C4 | id 类型 | 普通 string + 引擎统一发号，branded type 不做 | 本规模下转型噪音大于收益；发号器集中保证前缀。可选项，如需要可加 |
 | C5 | 占位文件处置 | 删除空占位 `controllers/model.ts`，数据模型归 `domain/types.ts` | 冻结文档 §9 权威；用户三目录 controllers/dtos/services 全保留扩展 |
@@ -336,7 +337,8 @@ MQ/领域事件流（pull 同步替代，列为可选后续）、HTTPS/真实证
 | A1 | `domain/`（types/error-codes/permissions/transitions）+ `data/`（storage/eviction/seed）+ `security/`（algorithm/hash）+ `dtos/` | 与 A2 合并 |
 | A2 | `services/`（engine 七步管线含 po:create 样例 / inventory / query / kv / sms / transport）+ `controllers/` 八件 + `index.ts` 装配 | `feat: Server/core 骨架与领域类型定义` |
 | A3 | §8 的 9 个烟测 spec + `npm run test` + `type-check` 全绿 | 并入 A2 提交 |
-| B1 | `Admin/transport` 桩 + 登录页 + 路由守卫 + controller 目录骨架 + ESLint 边界规则 | `feat: 登录页与加密传输接线` |
+| B1 | `Admin/stub` 桩 + 登录页 + 路由守卫 + controller 目录骨架 + ESLint 边界规则 | `feat: 登录页与加密传输接线` |
+| C1 | 演示数据生成器（服务端搭好后）：`Admin/documents/` 同级的开发脚本经 core 命令面（admin 上下文）批量执行"采购→生产→销售→ECO"链路生成假数据集，供页面演示；入口随开发面板（开发节奏第 7 天定 UI 形态） | 与 Phase B 合并提交或单独 `chore:` 提交 |
 
 ---
 
@@ -348,3 +350,4 @@ MQ/领域事件流（pull 同步替代，列为可选后续）、HTTPS/真实证
 | 2026-11-26 | v1.1-draft | 需求增补：登录页提前实施（双通道 + 短信验证码假通道回显，C8）、可替换加密算法与动态密钥传输层（C9/C10）、容量越界压缩策略（C11，openingBalance 保 I2）、内存 KV 与服务端组成对照表（C12，§7）；依赖注入扩为五项（storage/eviction/algorithm/random/now）；实施切分 Phase A/B；领域文档同步 v1.2（User.phone、§2.12 运行时对象、I2 口径、D17/D18） |
 | 2026-11-26 | v1.2-draft | 需求增补：①算法二分类——新增不可逆 `HashAlgorithm`（security/hash.ts，默认 SHA-256，凭据只比对不还原），与可逆 `CryptoAlgorithm` 分属两个接口两份文件（C13，领域文档 D15 同步 v1.3）②错误码体系——error-codes.ts 单文件存业务码 + 提示词，0=成功、错误自 1001 起（C14，§4.7 全表），服务端只回码；网络状态码分层 200/401/500，401 明文信封触发重握手重放、500 限基础设施错误（清空 storage 自动种子非 500）；依赖注入扩为六项（+hash）；烟测扩为 9 个（+error-codes.spec）。同轮两文档三遍联审修订 18 处（含终检 2 处命名残留）：真 bug 3 处（§2 mermaid 与目录的 errors/error-codes 不一致、§4.1 免权限引用错指 §4.6、领域文档 §2.12 传输密钥裁决号 D18→C9）；设计缺口 13 处（新增 1009 登录失败码、解密失败/密文篡改归入 401、重放加一次上限防死循环、启动损坏自愈非 500 且 500 收敛为写入灾难、响应信封 ExchangeResponse 类型、HashAlgorithm 接口显式化、sms 回显字段改名 smsCode 防与业务码混淆、未知方法兜底 1005、淘汰排序稳定性、强关联闭包定义、§11 烟测数 8→9、C11 口径引用、免权限三级清单补会话工具方法） |
 | 2026-11-26 | v1.2（冻结） | 评审通过，正式冻结。此后架构变更先改本文档并登记变更记录，再改码；实施按 §11 Phase A/B 切分 |
+| 2026-11-26 | v1.2-r1 | 冻结后修订（用户确认）：①客户端桩更名 `Admin/transport` → `Admin/stub`（stub 语义更准），导出实例名 `transportStub` ②meta-test 行数口径修正为白名单 28 行 + 自动 2 条 = 30（原 34 行口径未区分双目标行拆分/非法行不进表/MO 自动转移单列）③TransportMethod 补 `query.list` 查询路由、免权限二级清单补 query.* ④§11 增补 Phase C：演示数据生成器（经 core 命令面造数，服务端搭好后执行） |
