@@ -1,27 +1,24 @@
+// 顶层路由聚合集成行为：动态注册、未登录守卫重定向登录页（Phase B）、未知路径兜底 404。
+// 注意：本文件运行在真实 localStorage 之上（stub/core 单例），不预置会话——守卫必然重定向。
 import { describe, expect, it } from "vitest";
 
 import router, { initRoutes } from "@/router";
 
-// 顶层路由聚合的集成行为：动态注册的模块路由可导航，未知路径兜底到404
 describe("router", () => {
-  it("initRoutes后模块路由与404兜底均可用", async () => {
+  it("initRoutes 后：模块路由注册、/admin 未登录重定向 /login、未知路径兜底 404", async () => {
     await initRoutes();
+    for (const name of ["login", "admin", "erp", "mes", "plm", "hrm"]) {
+      expect(router.hasRoute(name)).toBe(true);
+    }
 
     await router.push("/");
     expect(router.currentRoute.value.name).toBe("home");
 
+    // 未登录访问 /admin 子树：守卫重定向登录页（Phase B 路由守卫）
     await router.push("/admin");
-    expect(router.currentRoute.value.name).toBe("admin");
-
-    // 子模块路由应为/admin的嵌套路径而非顶层绝对路径
+    expect(router.currentRoute.value.name).toBe("login");
     await router.push("/admin/erp");
-    expect(router.currentRoute.value.name).toBe("erp");
-    await router.push("/admin/mes");
-    expect(router.currentRoute.value.name).toBe("mes");
-    await router.push("/admin/plm");
-    expect(router.currentRoute.value.name).toBe("plm");
-    await router.push("/admin/hrm");
-    expect(router.currentRoute.value.name).toBe("hrm");
+    expect(router.currentRoute.value.name).toBe("login");
 
     // 未知路径应命中catch-all渲染404，而非无匹配
     await router.push("/foo");

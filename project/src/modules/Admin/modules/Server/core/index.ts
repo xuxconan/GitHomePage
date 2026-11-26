@@ -5,7 +5,7 @@ import type { Envelope, ExchangeResponse } from "./dtos";
 import { createOldestHistoryPolicy, type EvictionPolicy } from "./data/eviction";
 import { buildSeedDb } from "./data/seed";
 import { localStorageAdapter, STORAGE_KEYS, type StorageAdapter } from "./data/storage";
-import type { FactoryDb } from "./domain/types";
+import type { FactoryDb, SessionUser } from "./domain/types";
 import { createAuthController } from "./controllers/auth.controller";
 import { createEngineService } from "./services/engine.service";
 import { createInventoryService } from "./services/inventory.service";
@@ -29,6 +29,11 @@ export interface Core {
   readonly exchange: {
     handshake(): Promise<{ keyId: string; material: string }>;
     send(envelope: Envelope): Promise<ExchangeResponse>;
+  };
+  /** 服务端会话访问器（§4.4 装配草图中的 session 位）：供客户端桩同步会话缓存与登出清理 */
+  readonly session: {
+    read(): SessionUser | null;
+    clear(): void;
   };
 }
 
@@ -104,11 +109,27 @@ export function createCore(deps: CoreDeps = {}): Core {
     query,
   });
 
+  const session = {
+    read(): SessionUser | null {
+      const raw = d.storage.get(STORAGE_KEYS.session);
+      if (raw === null) return null;
+      try {
+        return JSON.parse(raw) as SessionUser;
+      } catch {
+        return null; // 会话损坏视为未登录
+      }
+    },
+    clear(): void {
+      d.storage.remove(STORAGE_KEYS.session);
+    },
+  };
+
   return {
     exchange: {
       handshake: () => transport.handshake(),
       send: (envelope: Envelope): Promise<ExchangeResponse> => transport.send(envelope),
     },
+    session,
   };
 }
 

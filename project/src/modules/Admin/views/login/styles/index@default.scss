@@ -1,0 +1,111 @@
+// 登录页样式（默认档）：居中卡片式表单，配色跟随全局主色。
+.login {
+  max-width: 360px;
+  margin: 48px auto;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+  background: #fff;
+
+  &__title {
+    margin: 0 0 8px;
+    font-size: 18px;
+    text-align: center;
+    color: #303133;
+  }
+
+  &__tabs {
+    display: flex;
+    gap: 8px;
+  }
+
+  &__tab {
+    flex: 1;
+    padding: 8px 0;
+    border: 1px solid #dcdfe6;
+    border-radius: 4px;
+    background: #f5f7fa;
+    color: #606266;
+    cursor: pointer;
+
+    &--active {
+      background: #4dba87;
+      border-color: #4dba87;
+      color: #fff;
+    }
+  }
+
+  &__form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  &__sms-row {
+    display: flex;
+    gap: 8px;
+  }
+
+  &__input {
+    flex: 1;
+    padding: 8px 10px;
+    border: 1px solid #dcdfe6;
+    border-radius: 4px;
+    font-size: 14px;
+  }
+
+  &__send {
+    padding: 8px 12px;
+    border: 1px solid #4dba87;
+    border-radius: 4px;
+    background: #ecf8f2;
+    color: #2f8f66;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  }
+
+  &__banner {
+    margin: 0;
+    padding: 8px 10px;
+    border-radius: 4px;
+    background: #fdf6ec;
+    color: #b8860b;
+    font-size: 13px;
+    word-break: break-all;
+  }
+
+  &__error {
+    margin: 0;
+    color: #f56c6c;
+    font-size: 13px;
+  }
+
+  &__submit {
+    padding: 10px 0;
+    border: none;
+    border-radius: 4px;
+    background: #4dba87;
+    color: #fff;
+    font-size: 15px;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  }
+
+  &__hint {
+    margin: 8px 0 0;
+    color: #909399;
+    font-size: 12px;
+    text-align: center;
+  }
+}

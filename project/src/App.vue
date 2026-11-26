@@ -8,8 +8,8 @@ import NavBar from "@/components/NavBar/index.vue";
 const route = useRoute();
 const router = useRouter();
 
-// 除封面(home)外的页面显示全局导航栏（面包屑）
-const showNavBar = computed(() => route.name !== "home");
+// 除封面(home)与登录页外的页面显示全局导航栏（面包屑）
+const showNavBar = computed(() => route.name !== "home" && route.name !== "login");
 
 // 路由切换loading：静默超过1s或用户再次点击才显示，快速加载不闪显
 const loadingRef = ref<InstanceType<typeof Loading>>();
