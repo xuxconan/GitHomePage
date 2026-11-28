@@ -1,0 +1,112 @@
+import Model from "./model";
+import * as Const from "./const";
+
+import {
+  SendSmsCode,
+  Login,
+  Logout,
+  HasSession,
+  ClearSession,
+} from "../apis";
+
+class Controller {
+  static Inst: Controller;
+  static inst: Controller;
+
+  USERNAME = Const.USERNAME;
+  PASSWORD = Const.PASSWORD;
+  PHONE = Const.PHONE;
+
+  Username = Model.Inst.Username;
+  Password = Model.Inst.Password;
+  Phone = Model.Inst.Phone;
+  SmsCountdown = Model.Inst.SmsCountdown;
+  SmsCDTimer = Model.Inst.SmsCDTimer;
+  SmsCode = Model.Inst.SmsCode;
+  SmsUuid = Model.Inst.SmsUuid;
+
+  constructor() {
+    const self: any = this;
+    const model: any = Model.Inst;
+    const cnst: any = Const;
+    Object.getOwnPropertyNames(this).forEach((key) => {
+      if (!key) return;
+      const isConst = !!cnst[key];
+      const descriptor: PropertyDescriptor = {};
+      descriptor.get = () => { return isConst ? cnst[key] : model[key]; };
+      descriptor.set = isConst ? undefined : (val) => { model[key] = val; };
+      Object.defineProperty(self, key, descriptor)
+    });
+  }
+
+  FillDemoAccount() {
+    this.Username = this.USERNAME;
+    this.Password = this.PASSWORD;
+    this.Phone = this.PHONE;
+  }
+
+  // 发送前置校验：手机号本地拦截（不发请求），服务端另有兜底
+  ValidatePhone() {
+    if (this.Phone.trim() === "") {
+      return "请输入手机号";
+    }
+    const PHONE_PATTERN = /^1[3-9]\d{9}$/;
+    if (!PHONE_PATTERN.test(this.Phone.trim())) {
+      return "请输入正确的手机号";
+    }
+    return "";
+  }
+
+  async SendSmsCode() {
+    const result = await SendSmsCode(this.Phone.trim());
+    if (result.code === 0) {
+      this.SmsUuid = result.data.uuid;
+    }
+    return result;
+  }
+
+  CooldownSms(seconds: number) {
+    this.SmsCountdown = seconds;
+    if (this.SmsCDTimer) clearInterval(this.SmsCDTimer);
+    const self = this;
+    this.SmsCDTimer = setInterval(() => {
+      self.SmsCountdown -= 1;
+      if (self.SmsCountdown <= 0 && self.SmsCDTimer) 
+        window.clearInterval(self.SmsCDTimer);
+    }, 1000);
+  }
+
+  async Login() {
+    return Login({
+      username: this.Username,
+      password: this.Password,
+      phone: this.Phone,
+      uuid: this.SmsUuid,
+      smsCode: this.SmsCode,
+    });
+  }
+
+  async Logout() {
+    const result = await Logout();
+    this.SmsUuid = ""; // 验证码绑定会话一并清理（一次性语义）
+    ClearSession();
+    return result;
+  }
+
+  /** 会话判定（路由守卫复用）：读服务端签发的会话凭证，同步无 Pinia 依赖 */
+  HasSession() {
+    return HasSession();
+  }
+}
+
+Object.defineProperties(Controller, {
+  Inst: {
+    get() {
+      if (Controller.inst) return Controller.inst;
+      Controller.inst = new Controller();
+      return Controller.inst;
+    }
+  }
+});
+
+export default Controller;

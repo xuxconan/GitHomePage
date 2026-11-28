@@ -32,10 +32,10 @@ function makeUuid(random: () => number): string {
 export function createSmsService(kv: MemoryKv, random: () => number, now: () => number) {
   function send(db: FactoryDb, phone: string): SmsSendData {
     if (!db.users.some((u) => u.phone === phone)) {
-      fail(ERROR_CODE.VALIDATION, `手机号未绑定账户：${phone}`);
+      fail(ERROR_CODE.VALIDATION, `phone not bound: ${phone}`);
     }
     if (kv.get(`sms:cooldown:${phone}`) !== undefined) {
-      fail(ERROR_CODE.SMS_COOLDOWN, "验证码发送冷却中，请稍后再试");
+      fail(ERROR_CODE.SMS_COOLDOWN);
     }
     const smsCode = Array.from({ length: 6 }, () => String(Math.floor(random() * 10))).join("");
     const uuid = makeUuid(random);
@@ -52,17 +52,17 @@ export function createSmsService(kv: MemoryKv, random: () => number, now: () => 
   function checkCode(db: FactoryDb, phone: string, smsCode: string, uuid: string): User {
     const record = kv.get(`sms:code:${phone}`) as SmsCodeRecord | undefined;
     if (!record || record.consumed) {
-      fail(ERROR_CODE.SMS_INVALID, "验证码无效或已过期");
+      fail(ERROR_CODE.SMS_INVALID, "code missing, expired or consumed");
     }
     const reject = (): never => {
       record.attempts += 1;
       if (record.attempts >= MAX_ATTEMPTS) kv.delete(`sms:code:${phone}`);
-      fail(ERROR_CODE.SMS_INVALID, "验证码错误或已失效");
+      fail(ERROR_CODE.SMS_INVALID, "uuid/code mismatch");
     };
     if (record.uuid !== uuid) return reject(); // 非发起发送的页面 / uuid 丢失
     if (record.smsCode !== smsCode) return reject();
     const user = db.users.find((u) => u.phone === phone);
-    if (!user) fail(ERROR_CODE.VALIDATION, "手机号未绑定账户"); // 理论不可达：send 已校验绑定
+    if (!user) fail(ERROR_CODE.VALIDATION, `phone not bound: ${phone}`); // 理论不可达：send 已校验绑定
     return user;
   }
 

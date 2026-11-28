@@ -19,14 +19,14 @@ export type ErrorCodeValue = (typeof ERROR_CODE)[keyof typeof ERROR_CODE];
 /** 业务错误码（不含成功码 0） */
 export type BusinessErrorCode = Exclude<ErrorCodeValue, (typeof ERROR_CODE)["OK"]>;
 
-/** 提示词表：错误码 → 中文提示词（前端直接展示，服务端不回提示词） */
+/** 提示词表：错误码 → 中文提示词（前端直接展示，服务端不回提示词）——提示词只在此一处（C14） */
 export const ERROR_MESSAGES: Readonly<Record<ErrorCodeValue, string>> = {
   [ERROR_CODE.OK]: "操作成功",
-  [ERROR_CODE.FORBIDDEN]: "无权限执行该操作",
+  [ERROR_CODE.FORBIDDEN]: "登录已失效或无权限",
   [ERROR_CODE.INVALID_TRANSITION]: "当前状态不允许该操作",
   [ERROR_CODE.GUARD_FAILED]: "业务规则校验未通过",
   [ERROR_CODE.NOT_FOUND]: "目标单据或数据不存在",
-  [ERROR_CODE.VALIDATION]: "输入校验未通过",
+  [ERROR_CODE.VALIDATION]: "输入信息有误，请检查后重试",
   [ERROR_CODE.SMS_COOLDOWN]: "验证码发送过于频繁，请稍后再试",
   [ERROR_CODE.SMS_INVALID]: "验证码错误或已失效",
   [ERROR_CODE.INVALID_KEY]: "安全连接已失效",
@@ -41,16 +41,19 @@ export const STATUS_MESSAGES: Readonly<Record<number, string>> = {
 
 /**
  * 领域错误：core 内部用异常做短路控制流，总线统一捕获转 BusinessResult（C1 的内部实现）。
- * 穿出 core 边界的只有错误码——提示词永远不出服务端。
+ * 用户提示词自动取自 ERROR_MESSAGES[code]（C14 v1.2-r5：服务端禁止提示词字符串字面量）；
+ * `detail` 是动态调试上下文（英文，日志/单测用），不出服务端边界。
  */
 export class DomainError extends Error {
   readonly code: BusinessErrorCode;
+  readonly detail: string | undefined;
   readonly refId: string | undefined;
 
-  constructor(code: BusinessErrorCode, message: string, refId?: string) {
-    super(message);
+  constructor(code: BusinessErrorCode, detail?: string, refId?: string) {
+    super(ERROR_MESSAGES[code]);
     this.name = "DomainError";
     this.code = code;
+    this.detail = detail;
     this.refId = refId;
   }
 }
@@ -59,7 +62,7 @@ export function isDomainError(e: unknown): e is DomainError {
   return e instanceof DomainError;
 }
 
-/** 便捷短路：抛领域错误（永不返回）——只接受错误码，成功走 ok() 构造器 */
-export function fail(code: BusinessErrorCode, message: string, refId?: string): never {
-  throw new DomainError(code, message, refId);
+/** 便捷短路：抛领域错误（永不返回）——提示词由错误码决定，成功走 ok() 构造器 */
+export function fail(code: BusinessErrorCode, detail?: string, refId?: string): never {
+  throw new DomainError(code, detail, refId);
 }

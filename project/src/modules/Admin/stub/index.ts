@@ -1,19 +1,28 @@
-// Admin/stub —— 客户端桩（架构文档 §2 规则④）：全应用唯一持有 core 实例的模块。
-// 职责：动态密钥握手与透明重握手（401 → 重握手并重放原请求一次，仍 401 则抛错防死循环）、
-// 会话缓存（hasSession 供路由守卫同步判定）、类型化调用面（views/controller 只经此访问服务端）。
-// 算法引用遵循 §2 规则③：客户端桩直接 import core/security 单文件——加密文件只维护一份。
+// Admin/stub —— 客户端桩，纯连接层（架构文档 §2 规则⑤ / C15）。
+// 定位 = 真实项目的传输层（HTTP client + 加密通道）：只提供
+//   ① 通用加密请求 request(method, args)——动态密钥握手、信封加解密、401 透明重握手重放一次；
+//   ② 会话存储透传 session.read()/clear()——会话凭证由服务端签发落盘，客户端经此通道读取
+//     （core 实例仅在 stub，此透传是客户端读会话的唯一合法路径）。
+// 业务语义封装（login/smsSend/queryList 等）归客户端各模块 apis 层；客户端状态（uuid/会话判定/表单态）
+// 归模块 controller/model（MVC）——真实项目中 stub 相当于不存在，故此处不得出现任何业务逻辑。
+// 算法引用遵循 §2 规则③：直接 import core/security 单文件——加密文件只维护一份。
+// re-export ERROR_MESSAGES/STATUS_MESSAGES：模拟"前后端共用的错误码对照文件"（controller/error-codes 经此桥接）。
+
 import {
   createCore,
   type BusinessResult,
-  type CommandType,
   type Core,
-  type QueryListArgs,
   type SessionUser,
-  type SmsSendData,
   type TransportMethod,
 } from "../modules/Server/core";
 import { aesGcmAlgorithm } from "../modules/Server/core/security/algorithm";
-import { STATUS_MESSAGES } from "../modules/Server/core/domain/error-codes";
+import {
+  ERROR_MESSAGES,
+  STATUS_MESSAGES,
+  type BusinessErrorCode,
+} from "../modules/Server/core/domain/error-codes";
+
+export { ERROR_MESSAGES, STATUS_MESSAGES, type BusinessErrorCode };
 
 /**
  * 组件注入键：测试/嵌入场景可替换单例（provide 此键注入替身 stub）。
@@ -37,26 +46,18 @@ interface HandshakeKey {
 }
 
 export interface TransportStub {
-  /** 同步会话判定（路由守卫用）；页面刷新后由 refreshSession 从服务端会话存储恢复 */
-  hasSession(): boolean;
-  refreshSession(): SessionUser | null;
-  /** 四要素登录（领域文档 D17 v1.4）：账号+密码+手机号+短信验证码同时验证 */
-  login(args: { username: string; password: string; phone: string; smsCode: string }): Promise<BusinessResult<SessionUser>>;
-  logout(): Promise<BusinessResult<null>>;
-  currentUser(): Promise<BusinessResult<SessionUser | null>>;
-  smsSend(phone: string): Promise<BusinessResult<SmsSendData>>;
-  queryList<T = Record<string, unknown>>(resource: QueryListArgs["resource"]): Promise<BusinessResult<T[]>>;
-  /** 业务命令统一入口（登录后调用；未登录由服务端 1001 拒绝） */
-  command<T = unknown>(method: CommandType, args?: unknown): Promise<BusinessResult<T>>;
+  /** 通用加密请求（含 401 透明重握手重放一次；仍失败抛 StubTransportError 防死循环） */
+  request<T>(method: TransportMethod, args?: unknown): Promise<BusinessResult<T>>;
+  /** 会话存储透传：read = 服务端签发的会话凭证（无/损坏返回 null）；clear = 登出清理 */
+  session: {
+    read(): SessionUser | null;
+    clear(): void;
+  };
 }
 
 export function createTransportStub(core: Core = createCore()): TransportStub {
   let current: HandshakeKey | null = null;
-  let cachedSession: SessionUser | null = core.session.read(); // 刷新页面后恢复登录态缓存
-  let pendingUuid = ""; // 验证码绑定发送会话（D17 v1.5）：页面内存持有，不落盘——刷新即失效须重新获取
 
-  /** 加密调用：401 → 清密钥重握手并重放一次（重放安全：失败发生在 dispatch 前，服务端零副作用）；
-   *  仍 401/500 → 抛 StubTransportError（提示词来自 STATUS_MESSAGES，UI 直接展示） */
   async function request<T>(method: TransportMethod, args?: unknown): Promise<BusinessResult<T>> {
     let lastError: StubTransportError | undefined;
     for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -70,57 +71,20 @@ export function createTransportStub(core: Core = createCore()): TransportStub {
           material: current.material,
         })) as BusinessResult<T>;
       }
-      current = null;
+      current = null; // 密钥失效/服务端异常：重建密钥后重放一次（重放安全：失败发生在 dispatch 前）
       lastError = new StubTransportError(response.status);
     }
     throw lastError!;
   }
 
-  function wrapSessionResult(result: BusinessResult<SessionUser>): BusinessResult<SessionUser> {
-    if (result.code === 0) cachedSession = result.data; // 会话缓存随登录更新
-    return result;
-  }
-
   return {
-    hasSession: () => cachedSession !== null,
-
-    refreshSession() {
-      cachedSession = core.session.read();
-      return cachedSession;
-    },
-
-    async login(args) {
-      // 自动携带本页 pendingUuid（D17 v1.5）：无 uuid/不匹配由服务端判验证码错误（1007）
-      return wrapSessionResult(await request<SessionUser>("auth.login", { ...args, uuid: pendingUuid }));
-    },
-
-    /** 登出走服务端路由（auth.logout 清理会话存储），桩同步清缓存与验证码绑定 */
-    async logout() {
-      const result = await request<null>("auth.logout");
-      cachedSession = null;
-      pendingUuid = "";
-      return result;
-    },
-
-    currentUser() {
-      return request<SessionUser | null>("auth.currentUser");
-    },
-
-    async smsSend(phone) {
-      const result = await request<SmsSendData>("sms.send", { phone });
-      if (result.code === 0) pendingUuid = (result.data as SmsSendData).uuid; // 记录本页验证码会话
-      return result;
-    },
-
-    async queryList<T = Record<string, unknown>>(resource: QueryListArgs["resource"]) {
-      return request<T[]>("query.list", { resource } satisfies QueryListArgs);
-    },
-
-    async command<T>(method: CommandType, args?: unknown) {
-      return request<T>(method, args);
+    request,
+    session: {
+      read: () => core.session.read(),
+      clear: () => core.session.clear(),
     },
   };
 }
 
-/** 全应用单例：views/controller 唯一的服务端访问面（ESLint 边界规则的豁免锚点） */
+/** 全应用单例：客户端唯一的"网络出口"（ESLint 边界规则的豁免锚点） */
 export const transportStub = createTransportStub();

@@ -40,7 +40,7 @@ export function createInventoryService(now: () => number) {
         if (available < line.qty) {
           fail(
             ERROR_CODE.GUARD_FAILED,
-            `库存不足：${line.materialCode} 需要 ${line.qty}，现有 ${available}`,
+            `insufficient stock: ${line.materialCode} need ${line.qty}, have ${available}`,
             line.materialCode,
           );
         }
@@ -65,7 +65,7 @@ export function createInventoryService(now: () => number) {
     /** I1 终检：持久化前的负库存断言（防御性兜底，正常路径守卫已拦） */
     assertNoNegativeStock(db: FactoryDb): void {
       for (const item of db.inventoryItems) {
-        if (item.qty < 0) fail(ERROR_CODE.GUARD_FAILED, `负库存断言失败：${item.materialCode}`, item.materialCode);
+        if (item.qty < 0) fail(ERROR_CODE.GUARD_FAILED, `negative stock: ${item.materialCode}`, item.materialCode);
       }
     },
   };

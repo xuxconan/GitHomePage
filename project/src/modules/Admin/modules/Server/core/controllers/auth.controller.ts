@@ -62,10 +62,10 @@ export function createAuthController(deps: {
         typeof phone !== "string" || phone === "" ||
         typeof smsCode !== "string" || smsCode === ""
       ) {
-        fail(ERROR_CODE.VALIDATION, "请完整输入账号、密码、手机号和验证码");
+        fail(ERROR_CODE.VALIDATION, "login fields incomplete"); // 服务端兜底（前端有本地必填提示位）
       }
       if (!PHONE_PATTERN.test(phone)) {
-        fail(ERROR_CODE.VALIDATION, "手机号格式不正确"); // 服务端兜底（前端发送前已本地拦截）
+        fail(ERROR_CODE.VALIDATION, `bad phone format: ${phone}`); // 服务端兜底（前端发送前已本地拦截）
       }
       // 登录信息结算（先解析不结算失败）：账号+密码(hash)+手机号指向同一用户？
       const user = deps.getDb().users.find((u) => u.username === username) ?? null;
@@ -77,7 +77,7 @@ export function createAuthController(deps: {
       // 验证码校验（uuid+码，1007 计数）——**两类皆错时优先提示验证码错误**（校验先于登录结算失败，D17 v1.5）
       deps.sms.checkCode(deps.getDb(), phone, smsCode, typeof uuid === "string" ? uuid : "");
       // 验证码通过后结算登录信息（1009）——此时不消费验证码不计尝试
-      if (!loginOk || !user) fail(ERROR_CODE.AUTH_FAILED, "账号、密码或手机号不匹配");
+      if (!loginOk || !user) fail(ERROR_CODE.AUTH_FAILED, "username/password/phone mismatch");
       // 登录成功才消费验证码（一次性）
       deps.sms.consume(phone);
       return ok(openSession(user));

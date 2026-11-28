@@ -4,74 +4,76 @@
 // 交互规则：发送验证码前置手机号格式校验（本地拦截，不发请求）；验证码提示显示在验证码输入框上方；
 // 登录失败清空该提示。"使用测试账号"按钮一键预填 admin 凭据（不以明文文字直接展示）。
 // 错误提示一律读 error-codes 单文件（C14：服务端只回码，文案在前端）。
-import { computed, inject, onBeforeUnmount, ref } from "vue";
+import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 
-import {
-  ERROR_MESSAGES,
-  STATUS_MESSAGES,
-  type BusinessErrorCode,
-} from "../../modules/Server/core/domain/error-codes";
-import type { SmsSendData } from "../../modules/Server/core/dtos";
-import { TRANSPORT_STUB_KEY, transportStub, type TransportStub } from "../../stub";
+import type { SmsSendData } from "../../../modules/Server/core";
+
+import AdminController, { type BusinessErrorCode } from "../../../controller";
+import LoginController from "../controller";
 
 const router = useRouter();
-// 注入键允许测试/嵌入场景替换单例（默认用全应用单例）
-const stub = inject<TransportStub>(TRANSPORT_STUB_KEY, transportStub);
 
-const username = ref("");
-const password = ref("");
-const phone = ref("");
-const smsCode = ref("");
+const username = computed({
+  get() { return LoginController.Inst.Username; },
+  set(val) { LoginController.Inst.Username = val; },
+});
+const password = computed({
+  get() { return LoginController.Inst.Password; },
+  set(val) { LoginController.Inst.Password = val; },
+});
+const phone = computed({
+  get() { return LoginController.Inst.Phone; },
+  set(val) { LoginController.Inst.Phone = val; },
+});
+const smsCode = computed({
+  get() { return LoginController.Inst.SmsCode; },
+  set(val) { LoginController.Inst.SmsCode = val; },
+});
+const countdown = computed({
+  get() { return LoginController.Inst.SmsCountdown ?? 0; },
+  set(val) { LoginController.Inst.SmsCountdown = val; },
+});
+const countdownText = computed(() => (
+  countdown.value > 0 
+    ? `${countdown.value}s 后重发` 
+    : "发送验证码"
+));
+
 const smsHint = ref(""); // 验证码提示：显示在验证码输入框上方，登录失败时清空
-const countdown = ref(0);
 const errorText = ref("");
 const busy = ref(false);
-let timer: number | undefined;
 
-const countdownText = computed(() => (countdown.value > 0 ? `${countdown.value}s 后重发` : "发送验证码"));
 
-const PHONE_PATTERN = /^1[3-9]\d{9}$/;
 
 function showError(message: string): void {
   errorText.value = message;
 }
 
 function showCodeError(code: BusinessErrorCode): void {
-  showError(ERROR_MESSAGES[code] ?? STATUS_MESSAGES[500] ?? "未知错误");
+  showError(AdminController.Inst.ERROR_MESSAGES[code] ?? AdminController.Inst.STATUS_MESSAGES[500] ?? "未知错误");
 }
 
 /** 一键预填演示凭据（账号/密码/手机号；验证码需真实走通道获取） */
 function fillDemo(): void {
-  username.value = "admin";
-  password.value = "88888888";
-  phone.value = "18500000000";
+  LoginController.Inst.FillDemoAccount();
 }
 
 async function sendSms(): Promise<void> {
   if (busy.value || countdown.value > 0) return;
-  errorText.value = "";
-  // 发送前置校验：手机号本地拦截（不发请求），服务端另有兜底
-  if (phone.value.trim() === "") {
-    showError("请输入手机号");
-    return;
-  }
-  if (!PHONE_PATTERN.test(phone.value.trim())) {
-    showError("请输入正确的手机号");
+  errorText.value = LoginController.Inst.ValidatePhone();
+  if (!!errorText.value) {
+    showError(errorText.value);
     return;
   }
   busy.value = true;
   try {
-    const result = await stub.smsSend(phone.value.trim());
+    const result = await LoginController.Inst.SendSmsCode();
     if (result.code === 0) {
       const data = result.data as SmsSendData;
       // 模拟短信通道：服务端直接回显验证码（领域文档 D17）
       smsHint.value = `验证码已发送（模拟短信，未接入真实通道）：${data.smsCode}，5 分钟内有效`;
-      countdown.value = data.cooldownSeconds;
-      timer = window.setInterval(() => {
-        countdown.value -= 1;
-        if (countdown.value <= 0 && timer !== undefined) window.clearInterval(timer);
-      }, 1000);
+      LoginController.Inst.CooldownSms(data.cooldownSeconds);
     } else {
       showCodeError(result.code);
     }
@@ -88,12 +90,7 @@ async function submit(): Promise<void> {
   errorText.value = "";
   smsHint.value = ""; // 登录失败/提交开始即清掉验证码提示，避免误导下次输入
   try {
-    const result = await stub.login({
-      username: username.value,
-      password: password.value,
-      phone: phone.value,
-      smsCode: smsCode.value,
-    });
+    const result = await LoginController.Inst.Login();
     if (result.code === 0) {
       router.push("/admin");
     } else {
@@ -105,10 +102,6 @@ async function submit(): Promise<void> {
     busy.value = false;
   }
 }
-
-onBeforeUnmount(() => {
-  if (timer !== undefined) window.clearInterval(timer);
-});
 </script>
 
 <template>
@@ -139,7 +132,6 @@ onBeforeUnmount(() => {
     </form>
 
     <button type="button" class="login__demo" :disabled="busy" @click="fillDemo">使用测试账号</button>
-    <p class="login__hint">验证码为模拟短信通道，发送后回显在验证码框上方</p>
   </main>
 </template>
 
