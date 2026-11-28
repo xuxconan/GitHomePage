@@ -47,6 +47,7 @@ flowchart TD
 2. **core 是框架无关的普通 TS**：不 import vue、pinia、vue-router——领域可被 vitest 裸测，这是"模拟服务端"的正当性（服务端本就不该知道 UI 框架）。
 3. **加密/散列算法只有一份**：`core/security/`（`algorithm.ts` 可逆传输加密 + `hash.ts` 不可逆凭据散列）同时被服务端传输层与客户端桩 import——"前端引用一个前端文件，该文件引用加密文件来中转"（同进程模拟，天然免维护两套实现）。
 4. **唯一出口**：外部只允许 `import { createCore } from ".../core"` 与 `import { transportStub } from "@/modules/Admin/stub"`；core 实例只交给客户端桩（stub）一次，controller 拿不到裸 core——加密边界由构造保证。ESLint `no-restricted-imports` 固化禁深导入（C2）。
+5. **stub 只做连接**（C15，v1.2-r5）：stub 是传输层的模拟（= 真实项目的 HTTP client + 加密通道），只提供**通用加密请求** `request(method, args)`（含透明重握手重放）与**会话存储透传** `session.read()/clear()`（会话凭证由服务端签发落盘、客户端经此通道读取——core 实例仅在 stub，此透传是客户端读会话的唯一合法路径）。**业务语义封装（login/smsSend/queryList 等）归客户端各模块 apis 层，uuid/登录态等客户端状态归模块 controller/model（MVC）**——真实项目中 stub 相当于不存在，故 stub 内不得出现任何客户端或服务端业务逻辑。
 
 ## 3. 目录结构与职责
 
@@ -84,8 +85,17 @@ Server/core/
 
 Admin/
 ├── stub/
-│   └── index.ts              # 客户端桩（Phase B）：持密钥、加解密中转、handshake 重试
-└── views/login/...           # 登录页（Phase B）
+│   └── index.ts              # 客户端桩=纯连接层（C15）：通用加密 request（重握手重放）+ 会话存储透传 + 错误类型；无业务语义
+├── controller/
+│   ├── index.ts              # Controller 基类（defineProperty 转发：常量只读/模型可写）
+│   └── error-codes.ts        # "客户端也存在的错误码对照文件"：re-export 自 stub（服务端同名单文件，免双维护）
+├── modules/Login/            # 登录域（标准模块结构，登录路由 /admin/login 为 Admin 子路由）
+│   ├── apis/index.ts         # 业务 API 封装：经 transportStub.request 调 auth.login（四要素+uuid）/sms.send/auth.logout
+│   ├── controller/index.ts   # C：预填/手机号前置校验/发送验证码（uuid 落 model）/倒计时/登录/登出清 uuid/会话判定
+│   ├── controller/model.ts   # M：reactive 表单态 + smsUuid（验证码绑定发送会话，内存态刷新失效）
+│   ├── router/index.ts       # /admin/login 子路由
+│   └── views/index.vue       # 登录页 V：只经 controller 读写
+└── utils/Request/            # 预留：通用请求封装位
 ```
 
 ## 4. 核心抽象
@@ -270,7 +280,7 @@ Admin/views/login/...                                  # 登录页（Phase B）
 
 - **controller.ts**：模块逻辑 = 经 transportStub 调命令 + 查询 + 映射视图模型；不碰 localStorage、不深导入 core、拿不到裸 core 实例。
 - **model.ts**：Pinia store——state 为查询缓存 + loading/error；actions = 命令后**重新拉取查询**（pull 同步）；跨系统联动（L1~L5）零代码——所有视图读同一份 core 数据。
-- **登录页（Phase B，v1.2-r3 交互定稿）**：**四要素登录**（账号+密码+手机号+短信验证码同表单提交）。"使用测试账号"按钮一键预填 admin 账号/密码/手机号（不以明文文字直接展示凭据）；点击"发送验证码"**前置校验手机号格式**（本地拦截提示"请输入正确的手机号"，不发请求），发送成功后提示文字显示在**验证码输入框上方**（"验证码已发送（模拟短信）…"，含回显验证码）；**登录失败清空该提示**（避免误导下次输入）；60s 倒计时（UX 层，服务端冷却为准）。登录成功 → 跳转 /admin。路由守卫：未登录访问 /admin 子树 → 重定向登录页；业务码 1001（FORBIDDEN）→ 会话缺失/过期时回登录页；401 → 透明重握手；500 → status 文案提示（建议重置演示数据）。
+- **登录页（Phase B，v1.2-r3 交互定稿；v1.2-r5 模块化落地）**：登录域独立为 `modules/Login/`（标准模块结构，`/admin/login` 为 Admin 子路由）。分层：**views 只经 LoginController 读写**（表单态 reactive 于 model，smsUuid 存 model——验证码绑定发送会话、内存态刷新失效）；**apis 经 transportStub.request 调服务端**（连接层一般化请求，无业务封装）；会话判定 `HasSession()` 在 Login controller（读 session 透传，守卫复用）。交互规则不变："使用测试账号"一键预填；发送前置手机号格式本地拦截（不发请求）；验证码提示置于输入框上方；登录失败清空提示；60s 倒计时（UX 层，服务端冷却为准）。登录成功 → 跳转 /admin。路由守卫：未登录访问 /admin 子树（除 /admin/login）→ 重定向登录页；401 → 透明重握手；500 → status 文案提示。
 
 ## 7. 服务端组成对照表
 
@@ -325,7 +335,8 @@ Phase B：`stub.spec.ts`（handshake→加密往返、透明重握手）+ 登录
 | C11 | 容量越界策略 | 接口 `EvictionPolicy` 可注入；默认 `OldestHistoryPolicy` 阈值 4MB 写死：删最旧终态单据 + 强关联（子工单/流水），净额折 `openingBalance` 保 I2；进行中单据与主数据永不删 | 你的需求原文落地；openingBalance 折算是"删审计流水不破坏对账"的正统解（领域文档 I2 已同步 openingBalance 口径） |
 | C12 | Redis 语义模拟范围 | 模拟**语义**：TTL 内存 KV（验证码/密钥/冷却）+ 惰性过期；不模拟部署属性（独立实例/共享/持久化）；MQ 暂不做（pull 同步替代） | 见 §7 对照表；"无时钟下惰性过期是正统做法"是可讲的设计点 |
 | C13 | 算法二分类（可逆/不可逆） | **凭据散列独立为 `HashAlgorithm`**（`security/hash.ts`，默认 SHA-256）：密码只落摘要、只比对、从不还原，与可逆传输加密分属两个接口两份文件——即使可逆算法被破译也不泄露密码；种子 hash 常量与默认散列强耦合，更换 `hash` 注入须同步重算（单测把守） | 你的需求原文落地；领域文档 D15 已同步修订（v1.3）。备选"一个接口带 optional decrypt"在类型上不诚实，否决 |
-| C14 | 错误码体系 | **单文件** `core/domain/error-codes.ts` 存业务码 + 提示词；`0 = 业务成功`、错误自 **1001** 起算（1001 FORBIDDEN / 1002 INVALID_TRANSITION / 1003 GUARD_FAILED / 1004 NOT_FOUND / 1005 VALIDATION / 1006 SMS_COOLDOWN / 1007 SMS_INVALID / 1008 INVALID_KEY / 1009 AUTH_FAILED）；服务端只回码不回提示词，前端读同文件显示；与网络状态码**分层**（200 业务信封 / 401 密钥失效明文 / 500 基础设施未知错误），提示词文件兼收 status 层文案 | 你的需求原文落地；提示词只维护一处；500 语义精确化——清空 localStorage 与启动时损坏均自愈重建种子，仅**运行期写入灾难**（配额满/存储禁用）触发 500 |
+| C14 | 错误码体系 | **单文件** `core/domain/error-codes.ts` 存业务码 + 提示词；`0 = 业务成功`、错误自 **1001** 起算（1001 FORBIDDEN / 1002 INVALID_TRANSITION / 1003 GUARD_FAILED / 1004 NOT_FOUND / 1005 VALIDATION / 1006 SMS_COOLDOWN / 1007 SMS_INVALID / 1008 INVALID_KEY / 1009 AUTH_FAILED）；服务端只回码不回提示词，前端读同文件显示；与网络状态码**分层**（200 业务信封 / 401 密钥失效明文 / 500 基础设施未知错误），提示词文件兼收 status 层文案。**v1.2-r5 结构化强化**：服务端 `fail(code, detail?, refId?)` 的用户提示词**自动取自 ERROR_MESSAGES[code]**——服务端代码禁止出现面向用户的提示词字符串字面量（结构上保证"提示词只在一处"）；动态上下文走 `detail`（调试/日志/单测用，不出服务端边界） | 你的需求原文落地；提示词只维护一处；500 语义精确化——清空 localStorage 与启动时损坏均自愈重建种子，仅**运行期写入灾难**（配额满/存储禁用）触发 500 |
+| C15 | stub 分层纪律（v1.2-r5，用户裁决） | **stub 只做连接**：= 真实项目的传输层（HTTP client + 加密通道），仅提供通用加密 `request(method, args)`（透明重握手重放）与会话存储透传 `session.read()/clear()`；**业务语义封装（login/smsSend/queryList 等）归客户端各模块 apis 层**（经 request 调服务端）；**客户端状态（uuid/会话判定/表单态）归模块 controller/model（MVC）**——真实项目中 stub 相当于不存在，stub 内不得出现任何客户端或服务端业务逻辑；服务端逻辑一律留 Server/core。登录域示范落地：`modules/Login/{apis,controller,views,router}` + `Admin/controller`（Controller 基类 + error-codes 客户端桥） | 三条用户意见的结构化：①服务端/客户端逻辑不进 stub ②uuid 归客户端 MVC（Login model）③真实项目心智模型（删掉 stub 系统仍成立）。备选"stub 保留便捷方法当 SDK"会让业务渗入传输层，否决 |
 
 ## 10. 明确不做
 
@@ -354,5 +365,6 @@ MQ/领域事件流（pull 同步替代，列为可选后续）、HTTPS/真实证
 | 2026-11-26 | v1.2（冻结） | 评审通过，正式冻结。此后架构变更先改本文档并登记变更记录，再改码；实施按 §11 Phase A/B 切分 |
 | 2026-11-26 | v1.2-r3 | 登录交互定稿（领域文档 v1.4 同步）：登录改为**四要素合一**（账号+密码+手机号+验证码同表单），TransportMethod 去掉 auth.loginBySms、免权限①清单同步；登录校验顺序=字段完整性 → 手机号格式 → 验证码（先验后消费）→ 账密匹配；UI 规则："使用测试账号"按钮预填、验证码提示置于输入框上方、登录失败清空提示、发送前置手机号格式本地拦截 |
 | 2026-11-26 | v1.2-r4 | 安全修订（领域文档 v1.5 同步）：①验证码**绑定发送会话 uuid**——send 生成码+随机 uuid 一并回显，登录须回传匹配 uuid（页面内存持有不落盘），无/不匹配判 1007，防截获验证码异地登录（§4.6）②**登录错误分离与优先级**：登录信息错 → 1009（不消费验证码不计尝试），验证码错 → 1007（计数）；两类皆错先报 1007（§4.7/领域文档 D17 v1.5） |
+| 2026-11-29 | v1.2-r5 | 分层纪律修正（C15，用户裁决）：①**stub 只做连接**——业务语义封装（login/smsSend/queryList/command）上移模块 apis 层、会话缓存与判定上移 Login controller、uuid 归 Login model（用户已完成 Login 模块化：/admin/login 子路由、apis/controller/model 分层、Admin/controller 基类与 error-codes 客户端桥）②**服务端提示词结构化**（C14 强化）——fail(code, detail?, refId?) 自动取 ERROR_MESSAGES[code]，服务端禁止面向用户的提示词字符串字面量，动态上下文走 detail（不出服务端边界）③登录路由改为 /admin/login 子路由，App.vue NavBar 按 /admin/login 隐藏 |
 | 2026-11-26 | v1.2-r1 | 冻结后修订（用户确认）：①客户端桩更名 `Admin/transport` → `Admin/stub`（stub 语义更准），导出实例名 `transportStub` ②meta-test 行数口径修正为白名单 28 行 + 自动 2 条 = 30（原 34 行口径未区分双目标行拆分/非法行不进表/MO 自动转移单列）③TransportMethod 补 `query.list` 查询路由、免权限二级清单补 query.* ④§11 增补 Phase C：演示数据生成器（经 core 命令面造数，服务端搭好后执行） |
 | 2026-11-26 | v1.2-r2 | ①§1 残留 `Admin/transport` 同步为 `Admin/stub`（用户指出的遗漏）②Phase B 落地补充：Core 装配增加 `session.read()/clear()` 访问器（§4.4 装配草图中本就有 session 位，stub 据此同步会话缓存供路由守卫同步判定）；ESLint 深导入禁令豁免 `core/index.ts` 与 `core/domain/error-codes.ts`（后者为 C14 单文件前后端共用，前端读提示词必须直接引用） |
