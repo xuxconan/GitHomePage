@@ -1,4 +1,8 @@
 // 全局基础样式
+// 子系统主题色板（同基调异色相）见 themes.scss——页面根元素挂 .theme-erp 等类即可整页换色
+@use "./themes.module.scss";
+@use "sass:color";
+
 :root {
   // 全局导航栏高度：NavBar自身与页面的ButtonLayout公式共用（无导航栏的页面在自身样式中覆盖为0）
   --navbar-h: 48px;
@@ -12,6 +16,8 @@
   --color-text: #e6edf3;
   --color-text-dim: #9aa7b4;
   --color-accent: #4dba87;
+  --color-accent-soft: #{color.change(#4dba87, $alpha: 0.14)};
+  --color-accent-strong: #8aadd0; // hsl(150, 43%, 68%)：强调文字亮变体（themes.scss 同规则）
   --color-mask: rgba(15, 20, 25, 0.65);
   --shadow-accent: 0 8px 24px rgba(77, 186, 135, 0.18);
 }

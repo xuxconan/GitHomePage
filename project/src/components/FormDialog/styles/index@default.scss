@@ -72,8 +72,8 @@
     }
 
     &--primary {
-      background: #4dba87;
-      border-color: #4dba87;
+      background: var(--color-accent);
+      border-color: var(--color-accent);
       color: #fff;
     }
   }

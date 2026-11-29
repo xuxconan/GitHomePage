@@ -32,8 +32,8 @@
     cursor: pointer;
 
     &--active {
-      background: #4dba87;
-      border-color: #4dba87;
+      background: var(--color-accent);
+      border-color: var(--color-accent);
       color: #fff;
     }
   }
@@ -59,10 +59,10 @@
 
   &__send {
     padding: 8px 12px;
-    border: 1px solid #4dba87;
+    border: 1px solid var(--color-accent);
     border-radius: 4px;
-    background: #ecf8f2;
-    color: #2f8f66;
+    background: var(--color-accent-soft);
+    color: var(--color-accent-strong);
     cursor: pointer;
 
     &:disabled {
@@ -91,7 +91,7 @@
     padding: 10px 0;
     border: none;
     border-radius: 4px;
-    background: #4dba87;
+    background: var(--color-accent);
     color: #fff;
     font-size: 15px;
     cursor: pointer;
@@ -104,10 +104,10 @@
 
   &__demo {
     padding: 8px 0;
-    border: 1px dashed #4dba87;
+    border: 1px dashed var(--color-accent);
     border-radius: 4px;
     background: transparent;
-    color: #2f8f66;
+    color: var(--color-accent-strong);
     font-size: 13px;
     cursor: pointer;
 

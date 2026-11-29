@@ -73,6 +73,7 @@ export default defineConfig(({ mode }) => {
     },
     test: {
       environment: "jsdom",
+      css: true, // CSS Modules（themes.module.scss 的 :export）在测试中可导入
     },
   };
 });

@@ -23,8 +23,8 @@
   }
 
   &.is-primary {
-    background: #ecf5ff;
-    color: #409eff;
+    background: var(--color-accent-soft);
+    color: var(--color-accent);
   }
 
   &.is-info {

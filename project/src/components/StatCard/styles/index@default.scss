@@ -32,7 +32,7 @@
     color: #909399;
 
     &.is-up {
-      color: #2f8f66;
+      color: var(--color-accent-strong);
     }
 
     &.is-down {

@@ -1,0 +1,42 @@
+// 子系统主题色板（架构文档 tokens 机制扩展）：
+// 四子系统与主界面**同基调**——完全相同的饱和度（43%）与明度（52%），仅色相旋转：
+//   主界面绿 150°（:root 默认，权威定义在 index.scss）→ ERP 蓝 205° / MES 橙 30° / PLM 紫 262° / HRM 玫红 335°
+// 彼此色相距离均 ≥ 40°，保证可辨识（themes.spec 数学断言把守）。
+// 使用约定：子系统页面根元素挂 `theme-erp` / `theme-mes` / `theme-plm` / `theme-hrm` class，
+// 组件内一律消费 var(--color-accent / -soft / -strong / -border-accent) 与 var(--shadow-accent)。
+// :export 供 JS 侧取值（如 BaseChart 使用方组装 option 的图表色），与 CSS 变量同源。
+@use "sass:map";
+@use "sass:color";
+
+$themes: (
+  erp: (accent: #508db9, strong: #8ab3d0), // 蓝   hsl(205, 43%, 52%)
+  mes: (accent: #b98550, strong: #d1ad8a), // 橙   hsl(30, 43%, 52%)
+  plm: (accent: #7750b9, strong: #a48ad0), // 紫   hsl(262, 43%, 52%)
+  hrm: (accent: #b9507c, strong: #d18aa8), // 玫红 hsl(335, 43%, 52%)
+);
+
+@each $name, $colors in $themes {
+  $accent: map.get($colors, "accent");
+  $strong: map.get($colors, "strong");
+
+  .theme-#{$name} {
+    --color-accent: #{$accent};
+    --color-accent-soft: #{color.change($accent, $alpha: 0.14)};
+    --color-accent-strong: #{$strong};
+    --color-border-accent: #{color.change($accent, $alpha: 0.55)};
+    --color-card-hover: #{color.change($accent, $alpha: 0.12)};
+    --shadow-accent: 0 8px 24px #{color.change($accent, $alpha: 0.18)};
+  }
+}
+
+// JS 侧单一事实源（与上方 CSS 变量同源同步）
+:export {
+  erp-accent: map.get(map.get($themes, "erp"), "accent");
+  erp-strong: map.get(map.get($themes, "erp"), "strong");
+  mes-accent: map.get(map.get($themes, "mes"), "accent");
+  mes-strong: map.get(map.get($themes, "mes"), "strong");
+  plm-accent: map.get(map.get($themes, "plm"), "accent");
+  plm-strong: map.get(map.get($themes, "plm"), "strong");
+  hrm-accent: map.get(map.get($themes, "hrm"), "accent");
+  hrm-strong: map.get(map.get($themes, "hrm"), "strong");
+}
