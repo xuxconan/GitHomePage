@@ -361,7 +361,7 @@ MQ/领域事件流（pull 同步替代，列为可选后续）、HTTPS/真实证
 | A2 | `services/`（engine 七步管线含 po:create 样例 / inventory / query / kv / sms / transport）+ `controllers/` 八件 + `index.ts` 装配 | `feat: Server/core 骨架与领域类型定义` |
 | A3 | §8 的 9 个烟测 spec + `npm run test` + `type-check` 全绿 | 并入 A2 提交 |
 | B1 | `Admin/stub` 桩 + 登录页 + 路由守卫 + controller 目录骨架 + ESLint 边界规则 | `feat: 登录页与加密传输接线` |
-| C1 | 演示数据生成器（服务端搭好后）：`Admin/documents/` 同级的开发脚本经 core 命令面（admin 上下文）批量执行"采购→生产→销售→ECO"链路生成假数据集，供页面演示；入口随开发面板（开发节奏第 7 天定 UI 形态） | 与 Phase B 合并提交或单独 `chore:` 提交 |
+| C1 | 演示数据生成器（v1.2-r7 定稿）：`core/services/demo.service.ts` 经引擎命令面（登录用户上下文）按主链路串联 24 步命令生成演示数据集；**ensure 语义**——无单据 → 生成；有单据但最新时间早于一个月前 → 清除（就地重建种子）后重新生成；有单据且月内 → 跳过。**触发时机 = 登录成功后服务端同步执行**（auth.login 成功 → ensureDemoData → 返回会话，生成结束才返回登录成功）；生成失败仅 `console.error` 不阻断登录 | 用户需求落地；经命令面保证状态机/流水/配额合法（数据可直接重放对账）；时间用**预算制虚拟时钟**（core 内部 `clockOverride`）保证后流程时间不早于前流程 |
 
 ---
 
@@ -377,5 +377,6 @@ MQ/领域事件流（pull 同步替代，列为可选后续）、HTTPS/真实证
 | 2026-11-26 | v1.2-r4 | 安全修订（领域文档 v1.5 同步）：①验证码**绑定发送会话 uuid**——send 生成码+随机 uuid 一并回显，登录须回传匹配 uuid（页面内存持有不落盘），无/不匹配判 1007，防截获验证码异地登录（§4.6）②**登录错误分离与优先级**：登录信息错 → 1009（不消费验证码不计尝试），验证码错 → 1007（计数）；两类皆错先报 1007（§4.7/领域文档 D17 v1.5） |
 | 2026-11-29 | v1.2-r5 | 分层纪律修正（C15，用户裁决）：①**stub 只做连接**——业务语义封装（login/smsSend/queryList/command）上移模块 apis 层、会话缓存与判定上移 Login controller、uuid 归 Login model（用户已完成 Login 模块化：/admin/login 子路由、apis/controller/model 分层、Admin/controller 基类与 error-codes 客户端桥）②**服务端提示词结构化**（C14 强化）——fail(code, detail?, refId?) 自动取 ERROR_MESSAGES[code]，服务端禁止面向用户的提示词字符串字面量，动态上下文走 detail（不出服务端边界）③登录路由改为 /admin/login 子路由，App.vue NavBar 按 /admin/login 隐藏 |
 | 2026-11-29 | v1.2-r6 | 错误码**分段制**（领域文档 v1.6 同步，用户裁决）：四位码千位=业务域（1 通用引擎 / 2 采购 / 3 销售 / 4 生产 / 5 工单 / 6 变更 / 7 设备 / 8 认证会话 / 9 短信），段内 001 递增每域至多 999；新业务错误必须新码禁复用；§4.7 全表按域重排（1009→8001、1006→9001、1007→9002，VALIDATION 特例拆分为 8002/8003/8004/8005/9003/9004/1006/1007，采购域 2001~2005 留 D2） |
+| 2026-11-29 | v1.2-r7 | Phase C + D2 命令全量设计：①**引擎命令面补全**——按冻结转移表实现全部业务命令 handler（po.confirm/receive/cancel、so.create/confirm/ship/cancel、mo.create/release/cancel、wo.create/pick/start/report/cancel、eco.create/submit/approve/release/reject/cancel、eq.maintain/resume、sys.reset 就地重建种子），横向数据权限（own 按目标单据 createdBy 校验，主数据无归属跳过）在 dispatch 定位目标时执行 ②**demo.service（C1 定稿）**——ensure 三态检查 + 预算制虚拟时钟（core 内部 clockOverride，每命令消耗剩余预算 8%~15%，跨度约一个月、时序单调、最新数据落在月内）+ 登录成功后同步触发 ③**stub 网络波动**——每次请求先等 200~500ms 随机，5% 概率再叠加 800~1000ms（连接层职责，C15）；delay/random 可注入，测试零延迟 |
 | 2026-11-26 | v1.2-r1 | 冻结后修订（用户确认）：①客户端桩更名 `Admin/transport` → `Admin/stub`（stub 语义更准），导出实例名 `transportStub` ②meta-test 行数口径修正为白名单 28 行 + 自动 2 条 = 30（原 34 行口径未区分双目标行拆分/非法行不进表/MO 自动转移单列）③TransportMethod 补 `query.list` 查询路由、免权限二级清单补 query.* ④§11 增补 Phase C：演示数据生成器（经 core 命令面造数，服务端搭好后执行） |
 | 2026-11-26 | v1.2-r2 | ①§1 残留 `Admin/transport` 同步为 `Admin/stub`（用户指出的遗漏）②Phase B 落地补充：Core 装配增加 `session.read()/clear()` 访问器（§4.4 装配草图中本就有 session 位，stub 据此同步会话缓存供路由守卫同步判定）；ESLint 深导入禁令豁免 `core/index.ts` 与 `core/domain/error-codes.ts`（后者为 C14 单文件前后端共用，前端读提示词必须直接引用） |
