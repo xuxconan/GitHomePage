@@ -84,6 +84,10 @@ describe("dispatch 命令总线（po:create 端到端）", () => {
     });
     expect(good.body?.code).toBe(0);
     expect(h.storage.get(STORAGE_KEYS.session)).not.toBeNull();
+    // 登录成功已触发演示数据生成（Phase C/C1）——重置回种子态，保证后续用例在纯种子下验证命令行为
+    const reset = await call(h.core, "sys.reset", {});
+    expect(reset.body?.code).toBe(0);
+    expect(readDataDb(h.storage).purchaseOrders).toEqual([]);
   });
 
   it("字段校验（2xxx 采购域）：空行 2002 / 未知物料 2004 / 成品物料 2005", async () => {
@@ -135,10 +139,9 @@ describe("dispatch 命令总线（po:create 端到端）", () => {
     expect(db.purchaseOrders).toHaveLength(2);
   });
 
-  it("已登记未实现命令 → 1007 NOT_IMPLEMENTED；未知命令 → 1006 UNKNOWN_COMMAND（分层语义）", async () => {
-    // so.create 已在权限映射登记（权限点存在）但 handler 未实现 → NOT_IMPLEMENTED
-    const pending = await call(h.core, "so.create", {});
-    expect(pending.body?.code).toBe(ERROR_CODE.NOT_IMPLEMENTED);
+  it("未知命令 → 1006 UNKNOWN_COMMAND 兜底（防御性，正常不可达）", async () => {
+    const r = await call(h.core, "nope.nope", {});
+    expect(r.body?.code).toBe(ERROR_CODE.UNKNOWN_COMMAND);
   });
 
   it("query.list（免权限点需登录态）：已登录可查到采购单；非法资源 → 8005", async () => {

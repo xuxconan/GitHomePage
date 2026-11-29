@@ -55,10 +55,31 @@ export interface TransportStub {
   };
 }
 
-export function createTransportStub(core: Core = createCore()): TransportStub {
+export interface StubTransportDeps {
+  /** 波动随机源（默认 Math.random；测试注入确定性序列） */
+  random?: () => number;
+  /** 延迟执行（默认 setTimeout；测试注入即时 resolve 实现零延迟） */
+  delay?: (ms: number) => Promise<void>;
+}
+
+/** 网络波动参数（v1.2-r7）：基础延迟 200~500ms；5% 概率叠加 800~1000ms 高延迟尖峰 */
+const JITTER_MIN_MS = 200;
+const JITTER_RANGE_MS = 300;
+const SPIKE_CHANCE = 0.05;
+const SPIKE_MIN_MS = 800;
+const SPIKE_RANGE_MS = 200;
+
+export function createTransportStub(core: Core = createCore(), deps: StubTransportDeps = {}): TransportStub {
+  const random = deps.random ?? Math.random;
+  const delay = deps.delay ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
   let current: HandshakeKey | null = null;
 
   async function request<T>(method: TransportMethod, args?: unknown): Promise<BusinessResult<T>> {
+    // 网络波动模拟（连接层职责，C15）：先等基础抖动，5% 概率叠加高延迟尖峰
+    let wait = JITTER_MIN_MS + random() * JITTER_RANGE_MS;
+    if (random() < SPIKE_CHANCE) wait += SPIKE_MIN_MS + random() * SPIKE_RANGE_MS;
+    await delay(Math.round(wait));
+
     let lastError: StubTransportError | undefined;
     for (let attempt = 0; attempt < 2; attempt += 1) {
       if (!current) current = await core.exchange.handshake();

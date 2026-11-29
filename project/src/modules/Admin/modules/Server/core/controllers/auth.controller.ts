@@ -10,9 +10,11 @@ import { ERROR_CODE, fail } from "../domain/error-codes";
 import { ok, type BusinessResult } from "../dtos";
 import type { FactoryDb, Role, SessionUser, User } from "../domain/types";
 import type { HashAlgorithm } from "../security/hash";
+import type { createDemoService } from "../services/demo.service";
 import type { createSmsService } from "../services/sms.service";
 
 type SmsService = ReturnType<typeof createSmsService>;
+type DemoService = ReturnType<typeof createDemoService>;
 
 export interface LoginArgs {
   username?: unknown;
@@ -35,6 +37,7 @@ export function createAuthController(deps: {
   storage: StorageAdapter;
   hash: HashAlgorithm;
   sms: SmsService;
+  demo: DemoService;
 }): AuthController {
   function rolesOf(db: FactoryDb, user: User): Role[] {
     const roles: Role[] = [];
@@ -80,7 +83,10 @@ export function createAuthController(deps: {
       if (!loginOk || !user) fail(ERROR_CODE.AUTH_FAILED, "username/password/phone mismatch");
       // 登录成功才消费验证码（一次性）
       deps.sms.consume(phone);
-      return ok(openSession(user));
+      const session = openSession(user);
+      // 演示数据 ensure（Phase C/C1）：登录成功后同步执行（三态检查，必要时生成），结束后才返回登录成功
+      deps.demo.ensureDemoData(session);
+      return ok(session);
     },
 
     /** 幂等：无会话也返回成功 */

@@ -53,14 +53,18 @@ export function createTransportService(deps: {
   /** 按方法路由（三级清单 §4.7）：①免登录 ②免权限点需登录态 ③业务命令全查 */
   async function route(method: TransportMethod, args: unknown): Promise<BusinessResult<unknown>> {
     switch (method) {
-      case "auth.login":
-        return deps.auth.login(args as {
+      case "auth.login": {
+        const result = await deps.auth.login(args as {
           username?: unknown;
           password?: unknown;
           phone?: unknown;
           smsCode?: unknown;
           uuid?: unknown;
         });
+        // 登录成功即持久化：demo ensure（C1）可能已改写数据，须随登录落盘
+        if (result.code === ERROR_CODE.OK) deps.persistDb();
+        return result;
+      }
       case "auth.logout":
         return deps.auth.logout();
       case "auth.currentUser":

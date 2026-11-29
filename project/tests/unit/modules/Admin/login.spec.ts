@@ -8,9 +8,12 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import Login from "@/modules/Admin/modules/Login/views/index.vue";
 import LoginController from "@/modules/Admin/modules/Login/controller";
 
-async function settle(): Promise<void> {
-  // 加密链路是多层真实 WebCrypto 异步（线程池回包跨宏任务），用真实时间间隔轮询等待状态稳定
-  for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+/** 加密链路含真实网络波动延迟（200~1500ms）与多层 WebCrypto 异步——轮询等待条件成立（上限 5s） */
+async function settleFor(cond: () => boolean): Promise<void> {
+  const deadline = Date.now() + 5000;
+  while (!cond() && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
 }
 
 async function mountLogin() {
@@ -63,11 +66,11 @@ describe("login 登录页（四要素 MVC 化）", () => {
   it("手机号缺失/格式错误 → 本地拦截提示（不发请求）", async () => {
     const { wrapper } = await mountLogin();
     await wrapper.find(".login__send").trigger("click"); // 未填手机号
-    await settle();
+    await settleFor(() => wrapper.find(".login__error").exists());
     expect(wrapper.find(".login__error").text()).toBe("请输入手机号");
     await wrapper.find('input[placeholder="手机号"]').setValue("12345");
     await wrapper.find(".login__send").trigger("click"); // 格式错误
-    await settle();
+    await settleFor(() => wrapper.find(".login__error").text() === "请输入正确的手机号");
     expect(wrapper.find(".login__error").text()).toBe("请输入正确的手机号");
     expect(wrapper.find(".login__send").text()).toBe("发送验证码"); // 未进入冷却 = 未发送
     wrapper.unmount();
@@ -77,7 +80,7 @@ describe("login 登录页（四要素 MVC 化）", () => {
     const { wrapper } = await mountLogin();
     await wrapper.find('input[placeholder="手机号"]').setValue("18500000000");
     await wrapper.find(".login__send").trigger("click");
-    await settle();
+    await settleFor(() => wrapper.find(".login__sms-hint").exists());
     const hint = wrapper.find(".login__sms-hint");
     expect(hint.exists()).toBe(true);
     expect(hint.text()).toContain("验证码已发送");
@@ -97,7 +100,7 @@ describe("login 登录页（四要素 MVC 化）", () => {
     await wrapper.find('input[placeholder="手机号"]').setValue("18500000000"); // 仅账号错（其余要素正确）
     await wrapper.find('input[placeholder="短信验证码"]').setValue(sentSmsCode);
     await wrapper.find("form").trigger("submit");
-    await settle();
+    await settleFor(() => wrapper.find(".login__error").exists());
     expect(wrapper.find(".login__error").text()).toBe("账号、密码或手机号不匹配"); // 非"验证码错误"
     expect(wrapper.find(".login__sms-hint").exists()).toBe(false); // 提交开始即清掉提示
     wrapper.unmount();
@@ -108,7 +111,7 @@ describe("login 登录页（四要素 MVC 化）", () => {
     await wrapper.find(".login__demo").trigger("click"); // 预填正确账号/密码/手机号
     await wrapper.find('input[placeholder="短信验证码"]').setValue(sentSmsCode);
     await wrapper.find("form").trigger("submit");
-    await settle();
+    await settleFor(() => router.currentRoute.value.path === "/admin");
     expect(router.currentRoute.value.path).toBe("/admin");
     wrapper.unmount();
   });

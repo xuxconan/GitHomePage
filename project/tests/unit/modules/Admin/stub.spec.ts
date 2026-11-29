@@ -1,6 +1,5 @@
 // 客户端桩烟测（C15：stub 只做连接）：通用加密 request 往返、业务码透传、透明重握手重放、
-// 会话存储透传 read/clear。业务语义（login 封装/uuid/会话判定）已上移 Login apis/controller，
-// 其行为由 login.spec 与 sms.spec（服务端语义）覆盖。
+// 会话存储透传 read/clear、网络波动（v1.2-r7：200~500ms + 5% 尖峰，测试注入零延迟）。
 import { describe, expect, it } from "vitest";
 
 import { createCore } from "@/modules/Admin/modules/Server/core";
@@ -13,8 +12,13 @@ const ADMIN_PHONE = "18500000000";
 function freshStub() {
   const clock = createClock();
   const storage = createMemoryStorage();
-  const stub = createTransportStub(createCore({ storage, random: seqRandom(), now: clock.now }));
-  return { stub, clock, storage };
+  const waits: number[] = [];
+  // 注入确定性随机与零延迟（连接层网络波动默认开启，测试关闭以保持确定性）
+  const stub = createTransportStub(
+    createCore({ storage, random: seqRandom(), now: clock.now }),
+    { delay: async (ms) => void waits.push(ms) },
+  );
+  return { stub, clock, storage, waits };
 }
 
 /** 四要素登录辅助：短信通道取码+uuid → 经通用 request 登录 */
@@ -53,7 +57,7 @@ describe("transportStub 连接层（C15）", () => {
       lines: [{ materialCode: "A", qty: 100 }],
     });
     expect(r.code).toBe(0);
-    expect(r.data!.id).toBe("PO-0001"); // 重放成功且仅落一单
+    expect(r.data!.id).toBe("PO-0002"); // 登录时 demo 已生成 PO-0001（C1），重放成功且仅落一单
   });
 
   it("会话存储透传：登录后 read 返回会话、clear 后返回 null", async () => {
@@ -75,6 +79,18 @@ describe("transportStub 连接层（C15）", () => {
       lines: [{ materialCode: "A", qty: 100 }],
     });
     expect(storage.get("factory-sim:data:v1")).not.toBeNull();
+  });
+
+  it("网络波动：每次请求等待 200~500ms，5% 概率叠加 800~1000ms 尖峰（v1.2-r7）", async () => {
+    const { stub, waits } = freshStub();
+    await loginViaRequest(stub); // sms.send + auth.login = 2 次 request（握手为独立明文端点，不经波动）
+    expect(waits.length).toBe(2);
+    for (const ms of waits) {
+      // 注入 seqRandom 的首值 < 0.05 会触发尖峰——两种合法形态：纯基础（200~500）或含尖峰（1000~1500）
+      const isBase = ms >= 200 && ms <= 500;
+      const isSpike = ms >= 1000 && ms <= 1500;
+      expect(isBase || isSpike).toBe(true);
+    }
   });
 
   it("StubTransportError：携带网络状态与用户可读文案（读自 STATUS_MESSAGES）", () => {

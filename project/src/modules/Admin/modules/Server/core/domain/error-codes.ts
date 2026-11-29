@@ -22,7 +22,36 @@ export const ERROR_CODE = {
   PO_LINE_INVALID: 2003, // 采购行必须包含物料编码与正数量
   PO_MATERIAL_NOT_FOUND: 2004, // 采购物料不存在
   PO_MATERIAL_NOT_RAW: 2005, // 采购单仅支持原材料
-  // ── 3xxx 销售 / 4xxx 生产 / 5xxx 工单 / 6xxx 变更 / 7xxx 设备（预留）──
+  PO_LINE_NOT_FOUND: 2006, // 收货物料不在采购单行内
+  PO_RECEIVE_EXCEEDS: 2007, // 收货数量超出该行剩余量
+  // ── 3xxx 销售 ──
+  SO_PRODUCT_NOT_FOUND: 3001, // 销售物料不存在
+  SO_PRODUCT_NOT_FINISHED: 3002, // 销售单仅售成品
+  SO_QTY_INVALID: 3003, // 销售行数量必须为正
+  SO_SHIP_EXCEEDS: 3004, // 发货数量超出该行剩余量
+  SO_SHIP_STOCK_SHORT: 3005, // 发货时成品库存不足
+  SO_LINE_NOT_FOUND: 3006, // 发货物料不在销售单行内
+  SO_SHIP_QTY_INVALID: 3007, // 发货数量必须为正
+  // ── 4xxx 生产 ──
+  MO_PRODUCT_NOT_FOUND: 4001, // 生产物料不存在
+  MO_PRODUCT_NOT_FINISHED: 4002, // 生产订单仅产成品
+  MO_QTY_INVALID: 4003, // 生产数量必须为正
+  MO_NO_ACTIVE_BOM: 4004, // 该产品无生效 BOM，不可下达
+  MO_HAS_ACTIVE_WO: 4005, // 存在未了结工单，须先逐一取消
+  // ── 5xxx 工单 ──
+  WO_QTY_INVALID: 5001, // 工单批量必须为正
+  WO_MO_NOT_RELEASED: 5002, // 生产订单未下达（或已完工/取消），不可开工单
+  WO_QUOTA_EXCEEDED: 5003, // 超出补产配额（Σ有效工单 ≤ MO.qty + 报废数）
+  WO_NO_IDLE_EQUIPMENT: 5004, // 无空闲设备可分配
+  WO_REPORT_MISMATCH: 5005, // 合格数 + 报废数必须等于工单批量
+  WO_PICK_STOCK_SHORT: 5006, // 领料时原料库存不足
+  WO_MO_NOT_FOUND: 5007, // 所属生产订单不存在
+  WO_NO_ACTIVE_BOM: 5008, // 该产品无生效 BOM，不可开工单
+  // ── 6xxx 变更 ──
+  ECO_PRODUCT_INVALID: 6001, // 被变更产品必须是已存在的成品
+  ECO_LINE_INVALID: 6002, // 变更明细行物料必须存在且数量为正
+  ECO_NO_CHANGE: 6003, // 与当前生效 BOM 相同，无实质变更
+  ECO_BASELINE_DRIFT: 6004, // 变更基线已漂移（生效版本已变化），须重新提交
   // ── 3xxx 销售 / 4xxx 生产 / 5xxx 工单 / 6xxx 变更 / 7xxx 设备（预留）──
   // ── 8xxx 认证与会话 ──
   AUTH_FAILED: 8001, // 登录信息不匹配（账号/密码/手机号，统一文案防枚举）
@@ -57,6 +86,32 @@ export const ERROR_MESSAGES: Readonly<Record<ErrorCodeValue, string>> = {
   [ERROR_CODE.PO_LINE_INVALID]: "采购行数量不合法",
   [ERROR_CODE.PO_MATERIAL_NOT_FOUND]: "采购物料不存在",
   [ERROR_CODE.PO_MATERIAL_NOT_RAW]: "采购单仅支持原材料",
+  [ERROR_CODE.PO_LINE_NOT_FOUND]: "收货物料不在采购单行内",
+  [ERROR_CODE.PO_RECEIVE_EXCEEDS]: "收货数量超出该行剩余量",
+  [ERROR_CODE.SO_PRODUCT_NOT_FOUND]: "销售物料不存在",
+  [ERROR_CODE.SO_PRODUCT_NOT_FINISHED]: "销售单仅售成品",
+  [ERROR_CODE.SO_QTY_INVALID]: "销售行数量必须为正",
+  [ERROR_CODE.SO_SHIP_EXCEEDS]: "发货数量超出该行剩余量",
+  [ERROR_CODE.SO_SHIP_STOCK_SHORT]: "成品库存不足，无法发货",
+  [ERROR_CODE.SO_LINE_NOT_FOUND]: "发货物料不在销售单行内",
+  [ERROR_CODE.SO_SHIP_QTY_INVALID]: "发货数量必须为正",
+  [ERROR_CODE.MO_PRODUCT_NOT_FOUND]: "生产物料不存在",
+  [ERROR_CODE.MO_PRODUCT_NOT_FINISHED]: "生产订单仅产成品",
+  [ERROR_CODE.MO_QTY_INVALID]: "生产数量必须为正",
+  [ERROR_CODE.MO_NO_ACTIVE_BOM]: "该产品无生效 BOM，不可下达",
+  [ERROR_CODE.MO_HAS_ACTIVE_WO]: "存在未了结工单，须先逐一取消",
+  [ERROR_CODE.WO_QTY_INVALID]: "工单批量必须为正",
+  [ERROR_CODE.WO_MO_NOT_RELEASED]: "生产订单未下达，不可开工单",
+  [ERROR_CODE.WO_QUOTA_EXCEEDED]: "超出补产配额",
+  [ERROR_CODE.WO_NO_IDLE_EQUIPMENT]: "无空闲设备可分配",
+  [ERROR_CODE.WO_REPORT_MISMATCH]: "合格数与报废数之和必须等于工单批量",
+  [ERROR_CODE.WO_PICK_STOCK_SHORT]: "原料库存不足，无法领料",
+  [ERROR_CODE.WO_MO_NOT_FOUND]: "所属生产订单不存在",
+  [ERROR_CODE.WO_NO_ACTIVE_BOM]: "该产品无生效 BOM，不可开工单",
+  [ERROR_CODE.ECO_PRODUCT_INVALID]: "被变更产品必须是已存在的成品",
+  [ERROR_CODE.ECO_LINE_INVALID]: "变更明细行物料必须存在且数量为正",
+  [ERROR_CODE.ECO_NO_CHANGE]: "与当前生效 BOM 相同，无实质变更",
+  [ERROR_CODE.ECO_BASELINE_DRIFT]: "变更基线已漂移，须重新提交",
   [ERROR_CODE.AUTH_FAILED]: "账号、密码或手机号不匹配",
   [ERROR_CODE.LOGIN_FIELDS_INCOMPLETE]: "请完整输入账号、密码、手机号和验证码",
   [ERROR_CODE.PHONE_FORMAT_INVALID]: "手机号格式不正确",

@@ -1,30 +1,81 @@
 // 命令总线（架构文档 §4.2）：领域文档 §3.8 七步管线的唯一实现处。
-// Phase A 内置 po:create 样例处理器打通全管线；其余命令的守卫/副作用于引擎行为阶段补全。
-// 纪律：处理器"先全部校验后统一落账"；任一校验失败本次命令零副作用；
-// 非领域异常向上抛给传输层转 500（传输层会回滚到最近持久化态）。
+// 全部业务命令 handler 按冻结转移表实现（D2）：守卫先行、副作用在后、任一校验失败零副作用；
+// 横向数据权限（own）在定位目标单据时统一执行；【自动】转移在命令事务尾部检查。
 import type { BusinessResult, CommandContext, CommandType } from "../dtos";
 import { ok } from "../dtos";
+import { buildSeedDb } from "../data/seed";
 import { ERROR_CODE, fail, isDomainError } from "../domain/error-codes";
 import { COMMAND_PERMISSION, hasPermission, type Permission } from "../domain/permissions";
-import { AUTO_TRANSITIONS } from "../domain/transitions";
-import type { FactoryDb, ProductionOrderStatus } from "../domain/types";
+import { AUTO_TRANSITIONS, TRANSITIONS } from "../domain/transitions";
+import type {
+  Bom,
+  BomLine,
+  FactoryDb,
+  ProductionOrderStatus,
+  WorkOrderStatus,
+} from "../domain/types";
 import type { InventoryServiceApi } from "./inventory.service";
 
 type CommandHandler = (ctx: CommandContext, args: unknown, db: FactoryDb) => unknown;
 
-const ACTIVE_WORK_ORDER_STATUSES: readonly string[] = ["created", "picked", "in_progress"];
+/** 目标型命令 → 单据清单/args id 字段/实体名（横向数据权限定位 + 转移表查表用） */
+const TARGET_RESOURCE: Partial<Record<CommandType, { list: keyof FactoryDb; entity: string }>> = {
+  "po.confirm": { list: "purchaseOrders", entity: "po" },
+  "po.receive": { list: "purchaseOrders", entity: "po" },
+  "po.cancel": { list: "purchaseOrders", entity: "po" },
+  "so.confirm": { list: "salesOrders", entity: "so" },
+  "so.ship": { list: "salesOrders", entity: "so" },
+  "so.cancel": { list: "salesOrders", entity: "so" },
+  "mo.release": { list: "productionOrders", entity: "mo" },
+  "mo.cancel": { list: "productionOrders", entity: "mo" },
+  "wo.pick": { list: "workOrders", entity: "wo" },
+  "wo.start": { list: "workOrders", entity: "wo" },
+  "wo.report": { list: "workOrders", entity: "wo" },
+  "wo.cancel": { list: "workOrders", entity: "wo" },
+  "eco.submit": { list: "ecos", entity: "eco" },
+  "eco.approve": { list: "ecos", entity: "eco" },
+  "eco.reject": { list: "ecos", entity: "eco" },
+  "eco.release": { list: "ecos", entity: "eco" },
+  "eco.cancel": { list: "ecos", entity: "eco" },
+  "eq.maintain": { list: "equipments", entity: "eq" },
+  "eq.resume": { list: "equipments", entity: "eq" },
+};
 
-export function createEngineService(inventory: InventoryServiceApi, now: () => number) {
-  /** 处理器注册表：Phase A 仅 po:create 样例；注册缺失 → VALIDATION 兜底（正常不可达） */
+/** 事件 → args 中目标 id 的字段名（统一 id，唯一例外缺省） */
+const targetIdOf = (args: unknown): string => (args as { id?: string } | undefined)?.id ?? "";
+
+const ACTIVE_WO: readonly WorkOrderStatus[] = ["created", "picked", "in_progress"];
+
+export function createEngineService(
+  inventory: InventoryServiceApi,
+  now: () => number,
+  random: () => number,
+) {
+  const round2 = (v: number) => Math.round(v * 100) / 100;
+  const genPrice = (base: number) => round2(base * (0.9 + random() * 0.2)); // D16：基准价 ±10%
+  const sameLines = (a: readonly BomLine[], b: readonly BomLine[]) =>
+    a.length === b.length && a.every((la, i) => {
+      const lb = b[i]!;
+      return la.materialCode === lb.materialCode && la.qty === lb.qty;
+    });
+  const activeBomOf = (db: FactoryDb, productCode: string): Bom | undefined =>
+    db.boms.find((b) => b.productCode === productCode && b.status === "active");
+  const bump = (doc: { updatedAt: number }) => {
+    doc.updatedAt = now();
+  };
+
+  function findOr404<T extends { id: string }>(list: readonly T[], id: string, entity: string): T {
+    const item = list.find((x) => x.id === id);
+    if (!item) fail(ERROR_CODE.NOT_FOUND, `${entity} not found: ${id}`, id);
+    return item;
+  }
+
   const handlers: Partial<Record<CommandType, CommandHandler>> = {
+    // ── 2xxx 采购 ──
     "po.create": (ctx, args, db) => {
       const a = (args ?? {}) as { supplier?: unknown; lines?: unknown };
-      if (typeof a.supplier !== "string" || a.supplier.trim() === "") {
-        fail(ERROR_CODE.PO_SUPPLIER_REQUIRED);
-      }
-      if (!Array.isArray(a.lines) || a.lines.length === 0) {
-        fail(ERROR_CODE.PO_LINES_EMPTY);
-      }
+      if (typeof a.supplier !== "string" || a.supplier.trim() === "") fail(ERROR_CODE.PO_SUPPLIER_REQUIRED);
+      if (!Array.isArray(a.lines) || a.lines.length === 0) fail(ERROR_CODE.PO_LINES_EMPTY);
       // 字段级校验先行（§3 create 约定）：引用存在、数量 > 0、物料类型匹配（仅采原料）
       const lines = (a.lines as unknown[]).map((raw) => {
         const line = raw as Record<string, unknown>;
@@ -34,13 +85,10 @@ export function createEngineService(inventory: InventoryServiceApi, now: () => n
           fail(ERROR_CODE.PO_LINE_INVALID);
         }
         const material = db.materials.find((m) => m.code === materialCode);
-        if (!material) fail(ERROR_CODE.PO_MATERIAL_NOT_FOUND, `material not found: ${String(materialCode)}`);
-        if (material.type !== "raw") {
-          fail(ERROR_CODE.PO_MATERIAL_NOT_RAW, `not raw material: ${String(materialCode)}`);
-        }
+        if (!material) fail(ERROR_CODE.PO_MATERIAL_NOT_FOUND, `material not found: ${materialCode}`);
+        if (material.type !== "raw") fail(ERROR_CODE.PO_MATERIAL_NOT_RAW, `not raw: ${materialCode}`);
         return { materialCode, qty };
       });
-      // 全部校验通过后统一落账（事务性：此处之后无任何可失败步骤）
       db.seq.po += 1;
       const id = `PO-${String(db.seq.po).padStart(4, "0")}`;
       const at = now();
@@ -54,6 +102,380 @@ export function createEngineService(inventory: InventoryServiceApi, now: () => n
         updatedAt: at,
       });
       return { id };
+    },
+    "po.confirm": (ctx, args, db) => {
+      const po = findOr404(db.purchaseOrders, targetIdOf(args), "po");
+      for (const line of po.lines) {
+        const material = db.materials.find((m) => m.code === line.materialCode)!;
+        line.price = genPrice(material.price); // D16：成交单价随机落账
+      }
+      po.status = "confirmed";
+      bump(po);
+      return { id: po.id };
+    },
+    "po.receive": (ctx, args, db) => {
+      const a = args as { id: string; materialCode: string; qty: number };
+      const po = findOr404(db.purchaseOrders, a.id, "po");
+      const line = po.lines.find((l) => l.materialCode === a.materialCode)
+        ?? fail(ERROR_CODE.PO_LINE_NOT_FOUND, `line not found: ${a.materialCode}`, po.id);
+      const remaining = line.qty - line.receivedQty;
+      if (!(a.qty > 0) || a.qty > remaining) {
+        fail(ERROR_CODE.PO_RECEIVE_EXCEEDS, `receive ${a.qty} > remaining ${remaining}`, po.id);
+      }
+      inventory.receive(db, a.materialCode, a.qty, "po_receiving", po.id);
+      line.receivedQty += a.qty;
+      bump(po);
+      if (po.lines.every((l) => l.receivedQty >= l.qty)) po.status = "completed"; // 【自动】全部收满
+      return { id: po.id, receivedQty: line.receivedQty };
+    },
+    "po.cancel": (ctx, args, db) => {
+      const po = findOr404(db.purchaseOrders, targetIdOf(args), "po");
+      po.status = "cancelled"; // 已收货部分不冲回（D5）
+      bump(po);
+      return { id: po.id };
+    },
+
+    // ── 3xxx 销售 ──
+    "so.create": (ctx, args, db) => {
+      const a = (args ?? {}) as { customer?: unknown; lines?: unknown };
+      if (typeof a.customer !== "string" || a.customer.trim() === "") fail(ERROR_CODE.VALIDATION, "customer required");
+      if (!Array.isArray(a.lines) || a.lines.length === 0) fail(ERROR_CODE.VALIDATION, "lines must not be empty");
+      const lines = (a.lines as unknown[]).map((raw) => {
+        const line = raw as Record<string, unknown>;
+        const productCode = line["productCode"];
+        const qty = line["qty"];
+        if (typeof productCode !== "string" || typeof qty !== "number" || !Number.isFinite(qty) || qty <= 0) {
+          fail(ERROR_CODE.SO_QTY_INVALID);
+        }
+        const material = db.materials.find((m) => m.code === productCode);
+        if (!material) fail(ERROR_CODE.SO_PRODUCT_NOT_FOUND, `product not found: ${productCode}`);
+        if (material.type !== "finished") fail(ERROR_CODE.SO_PRODUCT_NOT_FINISHED, `not finished: ${productCode}`);
+        return { productCode, qty };
+      });
+      db.seq.so += 1;
+      const id = `SO-${String(db.seq.so).padStart(4, "0")}`;
+      const at = now();
+      db.salesOrders.push({
+        id,
+        customer: a.customer.trim(),
+        lines: lines.map((l) => ({ productCode: l.productCode, qty: l.qty, shippedQty: 0, price: 0 })),
+        status: "draft",
+        createdAt: at,
+        createdBy: ctx.user.id,
+        updatedAt: at,
+      });
+      return { id };
+    },
+    "so.confirm": (ctx, args, db) => {
+      const so = findOr404(db.salesOrders, targetIdOf(args), "so");
+      for (const line of so.lines) {
+        const material = db.materials.find((m) => m.code === line.productCode)!;
+        line.price = material.price; // D16：成品固定售价
+      }
+      so.status = "confirmed";
+      bump(so);
+      return { id: so.id };
+    },
+    "so.ship": (ctx, args, db) => {
+      const a = args as { id: string; productCode: string; qty: number };
+      const so = findOr404(db.salesOrders, a.id, "so");
+      const line = so.lines.find((l) => l.productCode === a.productCode)
+        ?? fail(ERROR_CODE.SO_LINE_NOT_FOUND, `line not found: ${a.productCode}`, so.id);
+      if (!(a.qty > 0)) fail(ERROR_CODE.SO_SHIP_QTY_INVALID, `qty ${a.qty}`, so.id);
+      const remaining = line.qty - line.shippedQty;
+      if (a.qty > remaining) fail(ERROR_CODE.SO_SHIP_EXCEEDS, `ship ${a.qty} > remaining ${remaining}`, so.id);
+      // 不做预留（D4）：发货时按当时库存守卫
+      const stock = db.inventoryItems.find((i) => i.materialCode === a.productCode)?.qty ?? 0;
+      if (stock < a.qty) fail(ERROR_CODE.SO_SHIP_STOCK_SHORT, `stock ${stock} < ship ${a.qty}`, so.id);
+      inventory.issue(db, a.productCode, a.qty, "so_shipping", so.id);
+      line.shippedQty += a.qty;
+      bump(so);
+      if (so.lines.every((l) => l.shippedQty >= l.qty)) so.status = "completed"; // 【自动】全部发满
+      return { id: so.id, shippedQty: line.shippedQty };
+    },
+    "so.cancel": (ctx, args, db) => {
+      const so = findOr404(db.salesOrders, targetIdOf(args), "so");
+      so.status = "cancelled"; // 已发货部分不回滚（D5）
+      bump(so);
+      return { id: so.id };
+    },
+
+    // ── 4xxx 生产 ──
+    "mo.create": (ctx, args, db) => {
+      const a = (args ?? {}) as { productCode?: unknown; qty?: unknown };
+      if (typeof a.productCode !== "string") fail(ERROR_CODE.MO_PRODUCT_NOT_FOUND, "productCode required");
+      if (typeof a.qty !== "number" || !Number.isFinite(a.qty) || a.qty <= 0) fail(ERROR_CODE.MO_QTY_INVALID);
+      const material = db.materials.find((m) => m.code === a.productCode);
+      if (!material) fail(ERROR_CODE.MO_PRODUCT_NOT_FOUND, `product not found: ${a.productCode}`);
+      if (material.type !== "finished") fail(ERROR_CODE.MO_PRODUCT_NOT_FINISHED, `not finished: ${a.productCode}`);
+      db.seq.mo += 1;
+      const id = `MO-${String(db.seq.mo).padStart(4, "0")}`;
+      const at = now();
+      db.productionOrders.push({
+        id,
+        productCode: a.productCode,
+        qty: a.qty,
+        completedQty: 0,
+        scrappedQty: 0,
+        status: "draft",
+        createdAt: at,
+        createdBy: ctx.user.id,
+        updatedAt: at,
+      });
+      return { id };
+    },
+    "mo.release": (ctx, args, db) => {
+      const mo = findOr404(db.productionOrders, targetIdOf(args), "mo");
+      if (!activeBomOf(db, mo.productCode)) fail(ERROR_CODE.MO_NO_ACTIVE_BOM, `no active bom: ${mo.productCode}`, mo.id);
+      mo.status = "released";
+      bump(mo);
+      return { id: mo.id };
+    },
+    "mo.cancel": (ctx, args, db) => {
+      const mo = findOr404(db.productionOrders, targetIdOf(args), "mo");
+      const hasActive = db.workOrders.some(
+        (w) => w.productionOrderId === mo.id && ACTIVE_WO.includes(w.status),
+      );
+      if (hasActive) fail(ERROR_CODE.MO_HAS_ACTIVE_WO, `active work orders on ${mo.id}`, mo.id);
+      mo.status = "cancelled"; // 已入库合格品保留（D5）
+      bump(mo);
+      return { id: mo.id };
+    },
+
+    // ── 5xxx 工单 ──
+    "wo.create": (ctx, args, db) => {
+      const a = (args ?? {}) as { productionOrderId?: unknown; qty?: unknown };
+      if (typeof a.productionOrderId !== "string") fail(ERROR_CODE.WO_MO_NOT_FOUND, "productionOrderId required");
+      if (typeof a.qty !== "number" || !Number.isFinite(a.qty) || a.qty <= 0) fail(ERROR_CODE.WO_QTY_INVALID);
+      const mo = findOr404(db.productionOrders, a.productionOrderId, "mo");
+      if (mo.status !== "released" && mo.status !== "in_production") {
+        fail(ERROR_CODE.WO_MO_NOT_RELEASED, `mo status ${mo.status}`, mo.id);
+      }
+      const bom = activeBomOf(db, mo.productCode);
+      if (!bom) fail(ERROR_CODE.WO_NO_ACTIVE_BOM, `no active bom: ${mo.productCode}`, mo.id);
+      // 补产配额（D2）：Σ有效工单.qty + 新增 ≤ MO.qty + MO.scrappedQty（有效=未取消，含 completed）
+      const used = db.workOrders
+        .filter((w) => w.productionOrderId === mo.id && w.status !== "cancelled")
+        .reduce((sum, w) => sum + w.qty, 0);
+      if (used + a.qty > mo.qty + mo.scrappedQty) {
+        fail(ERROR_CODE.WO_QUOTA_EXCEEDED, `used ${used} + ${a.qty} > quota ${mo.qty + mo.scrappedQty}`, mo.id);
+      }
+      db.seq.wo += 1;
+      const id = `WO-${String(db.seq.wo).padStart(4, "0")}`;
+      const at = now();
+      db.workOrders.push({
+        id,
+        productionOrderId: mo.id,
+        productCode: mo.productCode,
+        qty: a.qty,
+        bomId: bom.id, // D1：创建时快照 BOM 版本
+        pickedQty: {},
+        completedQty: 0,
+        scrappedQty: 0,
+        equipmentId: null,
+        status: "created",
+        createdAt: at,
+        createdBy: ctx.user.id,
+        updatedAt: at,
+      });
+      return { id };
+    },
+    "wo.pick": (ctx, args, db) => {
+      const wo = findOr404(db.workOrders, targetIdOf(args), "wo");
+      const bom = findOr404(db.boms, wo.bomId, "bom"); // D1：领料校验永远用快照版本
+      const need = bom.lines.map((l) => ({ materialCode: l.materialCode, qty: l.qty * wo.qty }));
+      // 域级守卫先行（5006，detail 带物料明细），inventory.issue 内另有通用出库守卫（I1）双保险
+      for (const n of need) {
+        const stock = db.inventoryItems.find((i) => i.materialCode === n.materialCode)?.qty ?? 0;
+        if (stock < n.qty) {
+          fail(ERROR_CODE.WO_PICK_STOCK_SHORT, `${n.materialCode}: need ${n.qty}, have ${stock}`, wo.id);
+        }
+      }
+      for (const n of need) {
+        inventory.issue(db, n.materialCode, n.qty, "wo_picking", wo.id);
+        wo.pickedQty[n.materialCode] = (wo.pickedQty[n.materialCode] ?? 0) + n.qty;
+      }
+      wo.status = "picked";
+      bump(wo);
+      return { id: wo.id, pickedQty: { ...wo.pickedQty } };
+    },
+    "wo.start": (ctx, args, db) => {
+      const wo = findOr404(db.workOrders, targetIdOf(args), "wo");
+      const idle = db.equipments
+        .filter((e) => e.status === "idle")
+        .sort((x, y) => x.id.localeCompare(y.id))[0]; // D8：自动分配 id 最小的空闲设备
+      if (!idle) fail(ERROR_CODE.WO_NO_IDLE_EQUIPMENT, "all equipments busy", wo.id);
+      idle.status = "occupied";
+      idle.workOrderId = wo.id;
+      wo.equipmentId = idle.id;
+      wo.status = "in_progress";
+      bump(wo);
+      return { id: wo.id, equipmentId: idle.id };
+    },
+    "wo.report": (ctx, args, db) => {
+      const a = args as { id: string; qualified: number; defective: number };
+      const wo = findOr404(db.workOrders, a.id, "wo");
+      if (
+        typeof a.qualified !== "number" || typeof a.defective !== "number" ||
+        a.qualified < 0 || a.defective < 0 || a.qualified + a.defective !== wo.qty
+      ) {
+        fail(ERROR_CODE.WO_REPORT_MISMATCH, `${a.qualified}+${a.defective} != qty ${wo.qty}`, wo.id);
+      }
+      if (a.qualified > 0) inventory.receive(db, wo.productCode, a.qualified, "wo_finished_in", wo.id);
+      wo.completedQty = a.qualified;
+      wo.scrappedQty = a.defective;
+      const mo = findOr404(db.productionOrders, wo.productionOrderId, "mo");
+      mo.completedQty += a.qualified;
+      mo.scrappedQty += a.defective;
+      // 释放设备（I9 双向一致）
+      if (wo.equipmentId) {
+        const eq = findOr404(db.equipments, wo.equipmentId, "eq");
+        eq.status = "idle";
+        eq.workOrderId = null;
+        wo.equipmentId = null;
+      }
+      wo.status = "completed";
+      bump(wo);
+      bump(mo);
+      return { id: wo.id, qualified: a.qualified, defective: a.defective };
+    },
+    "wo.cancel": (ctx, args, db) => {
+      const wo = findOr404(db.workOrders, targetIdOf(args), "wo");
+      // 全额退料（D3）：picked/in_progress 取消时未消耗物料归还，流水 wo_return，pickedQty 清零
+      for (const [materialCode, qty] of Object.entries(wo.pickedQty)) {
+        if (qty > 0) inventory.receive(db, materialCode, qty, "wo_return", wo.id);
+      }
+      wo.pickedQty = {};
+      if (wo.equipmentId) {
+        const eq = findOr404(db.equipments, wo.equipmentId, "eq");
+        eq.status = "idle";
+        eq.workOrderId = null;
+        wo.equipmentId = null;
+      }
+      wo.status = "cancelled";
+      bump(wo);
+      return { id: wo.id };
+    },
+
+    // ── 6xxx 变更 ──
+    "eco.create": (ctx, args, db) => {
+      const a = (args ?? {}) as { productCode?: unknown; newLines?: unknown; reason?: unknown };
+      if (typeof a.productCode !== "string") fail(ERROR_CODE.ECO_PRODUCT_INVALID, "productCode required");
+      const material = db.materials.find((m) => m.code === a.productCode);
+      if (!material || material.type !== "finished") {
+        fail(ERROR_CODE.ECO_PRODUCT_INVALID, `not a finished product: ${String(a.productCode)}`);
+      }
+      if (!Array.isArray(a.newLines) || a.newLines.length === 0) fail(ERROR_CODE.ECO_LINE_INVALID);
+      const newLines = (a.newLines as unknown[]).map((raw) => {
+        const line = raw as Record<string, unknown>;
+        const materialCode = line["materialCode"];
+        const qty = line["qty"];
+        if (typeof materialCode !== "string" || typeof qty !== "number" || !Number.isFinite(qty) || qty <= 0) {
+          fail(ERROR_CODE.ECO_LINE_INVALID);
+        }
+        if (!db.materials.some((m) => m.code === materialCode)) {
+          fail(ERROR_CODE.ECO_LINE_INVALID, `material not found: ${materialCode}`);
+        }
+        return { materialCode, qty } as BomLine;
+      });
+      db.seq.eco += 1;
+      const id = `ECO-${String(db.seq.eco).padStart(4, "0")}`;
+      const at = now();
+      db.ecos.push({
+        id,
+        productCode: a.productCode,
+        baseBomId: "", // draft 期为空串，submit 时落账
+        newLines,
+        reason: typeof a.reason === "string" ? a.reason : "",
+        newBomId: null,
+        status: "draft",
+        createdAt: at,
+        createdBy: ctx.user.id,
+        updatedAt: at,
+      });
+      return { id };
+    },
+    "eco.submit": (ctx, args, db) => {
+      const eco = findOr404(db.ecos, targetIdOf(args), "eco");
+      for (const line of eco.newLines) {
+        if (!db.materials.some((m) => m.code === line.materialCode)) {
+          fail(ERROR_CODE.ECO_LINE_INVALID, `material not found: ${line.materialCode}`, eco.id);
+        }
+      }
+      const active = activeBomOf(db, eco.productCode);
+      if (!active) fail(ERROR_CODE.MO_NO_ACTIVE_BOM, `no active bom: ${eco.productCode}`, eco.id);
+      if (sameLines(active.lines, eco.newLines)) {
+        fail(ERROR_CODE.ECO_NO_CHANGE, `same as ${active.id}`, eco.id);
+      }
+      eco.baseBomId = active.id; // 落账变更基线
+      eco.status = "submitted";
+      bump(eco);
+      return { id: eco.id, baseBomId: active.id };
+    },
+    "eco.approve": (ctx, args, db) => {
+      const eco = findOr404(db.ecos, targetIdOf(args), "eco");
+      const active = activeBomOf(db, eco.productCode);
+      if (!active || active.id !== eco.baseBomId) {
+        fail(ERROR_CODE.ECO_BASELINE_DRIFT, `base ${eco.baseBomId} != active ${active?.id ?? "none"}`, eco.id);
+      }
+      eco.status = "approved";
+      bump(eco);
+      return { id: eco.id };
+    },
+    "eco.reject": (ctx, args, db) => {
+      const eco = findOr404(db.ecos, targetIdOf(args), "eco");
+      eco.status = "rejected";
+      bump(eco);
+      return { id: eco.id };
+    },
+    "eco.release": (ctx, args, db) => {
+      const eco = findOr404(db.ecos, targetIdOf(args), "eco");
+      // 创建新 BOM 版本并切换 active（I6：同一产品 active 恰好一个，先替后切）
+      const versions = db.boms.filter((b) => b.productCode === eco.productCode).map((b) => b.version);
+      const version = Math.max(...versions, 0) + 1;
+      const newBom: Bom = {
+        id: `BOM-${eco.productCode}-v${version}`,
+        productCode: eco.productCode,
+        version,
+        lines: eco.newLines.map((l) => ({ ...l })),
+        status: "active",
+        ecoId: eco.id,
+        createdAt: now(),
+      };
+      const base = db.boms.find((b) => b.id === eco.baseBomId);
+      if (base) {
+        db.boms[db.boms.indexOf(base)] = { ...base, status: "superseded" };
+      }
+      db.boms.push(newBom);
+      eco.newBomId = newBom.id;
+      eco.status = "released";
+      bump(eco);
+      return { id: eco.id, bomId: newBom.id };
+    },
+    "eco.cancel": (ctx, args, db) => {
+      const eco = findOr404(db.ecos, targetIdOf(args), "eco");
+      eco.status = "cancelled";
+      bump(eco);
+      return { id: eco.id };
+    },
+
+    // ── 7xxx 设备 ──
+    "eq.maintain": (ctx, args, db) => {
+      const eq = findOr404(db.equipments, targetIdOf(args), "eq");
+      eq.status = "maintenance";
+      return { id: eq.id };
+    },
+    "eq.resume": (ctx, args, db) => {
+      const eq = findOr404(db.equipments, targetIdOf(args), "eq");
+      eq.status = "idle";
+      return { id: eq.id };
+    },
+
+    // ── 系统 ──
+    "sys.reset": (ctx, args, db) => {
+      // 就地重建种子（保持引用稳定：engine/transport 闭包持有的 db 不失效）
+      Object.assign(db, buildSeedDb());
+      return { ok: true };
     },
   };
 
@@ -71,13 +493,30 @@ export function createEngineService(inventory: InventoryServiceApi, now: () => n
       if (!ctx?.user) fail(ERROR_CODE.FORBIDDEN, "no user context");
       // ② 功能权限（拦纵向越权）
       if (!hasPermission(ctx.user, permission)) fail(ERROR_CODE.FORBIDDEN, `missing permission: ${permission}`);
-      // ③ 数据权限（拦横向越权）：po:create 无目标单据、落账 createdBy 即登录者本人；
-      //    目标型命令的 own/department 校验随 D2 命令接入逐个补全
-      // ④ create 分支直达（§3 create 约定）：字段级校验在处理器内
+      // ③④ 目标定位 + 横向数据权限（拦横向越权）+ 转移表查表
+      const targetSpec = TARGET_RESOURCE[method];
+      let target: { status: string } | undefined;
+      if (targetSpec) {
+        const list = db[targetSpec.list] as unknown as ReadonlyArray<{ id: string; status?: string; createdBy?: string }>;
+        const target1 = list.find((x) => x.id === targetIdOf(args));
+        if (!target1) fail(ERROR_CODE.NOT_FOUND, `${targetSpec.entity} not found: ${targetIdOf(args)}`);
+        // own 语义（D14）：单据按 createdBy 校验；设备等主数据无归属概念，跳过
+        if (ctx.user.dataScope === "own" && typeof target1.createdBy === "string" && target1.createdBy !== ctx.user.id) {
+          fail(ERROR_CODE.FORBIDDEN, `dataScope own: ${targetSpec.entity} ${target1.id} not owned`);
+        }
+        target = { status: target1.status ?? "" };
+        // 转移表白名单（I3/I12）：create 类不在 TARGET_RESOURCE（无目标态），引擎事件不经 dispatch
+        const currentStatus = target.status;
+        const hit = TRANSITIONS.some(
+          (t) => t.entity === targetSpec.entity && t.event === method && t.from.includes(currentStatus),
+        );
+        if (!hit) fail(ERROR_CODE.INVALID_TRANSITION, `${targetSpec.entity}@${currentStatus} -${method}->`, target1.id);
+      }
+      // ⑤⑥ 守卫 + 副作用（handler 内先校验后落账）
       const handler = handlers[method];
       if (!handler) fail(ERROR_CODE.NOT_IMPLEMENTED, `command not implemented yet: ${method}`);
-      // ⑤⑥ 守卫 + 副作用（处理器内先校验后落账）→ 【自动】转移检查 → I1 兜底断言
       const data = handler(ctx, args, db);
+      // 【自动】转移检查（§3.3）+ I1 兜底断言
       applyAutoTransitions(db);
       inventory.assertNoNegativeStock(db);
       return ok(data);
@@ -93,7 +532,7 @@ export function createEngineService(inventory: InventoryServiceApi, now: () => n
       for (const mo of db.productionOrders) {
         if (!rule.from.includes(mo.status)) continue;
         const workOrders = db.workOrders.filter((w) => w.productionOrderId === mo.id);
-        const hasActive = workOrders.some((w) => ACTIVE_WORK_ORDER_STATUSES.includes(w.status));
+        const hasActive = workOrders.some((w) => ACTIVE_WO.includes(w.status));
         const hit =
           rule.when === "any_work_order_in_progress"
             ? workOrders.some((w) => w.status === "in_progress")

@@ -7,6 +7,7 @@ import { buildSeedDb } from "./data/seed";
 import { localStorageAdapter, STORAGE_KEYS, type StorageAdapter } from "./data/storage";
 import type { FactoryDb, SessionUser } from "./domain/types";
 import { createAuthController } from "./controllers/auth.controller";
+import { createDemoService } from "./services/demo.service";
 import { createEngineService } from "./services/engine.service";
 import { createInventoryService } from "./services/inventory.service";
 import { createMemoryKv } from "./services/kv.service";
@@ -69,12 +70,25 @@ export function createCore(deps: CoreDeps = {}): Core {
   const loaded = loadDb(d.storage);
   let db: FactoryDb = loaded ?? buildSeedDb();
 
-  const kv = createMemoryKv(d.now);
-  const inventory = createInventoryService(d.now);
-  const engine = createEngineService(inventory, d.now);
-  const sms = createSmsService(kv, d.random, d.now);
+  // 内部虚拟时钟（demo 生成期间覆盖，结束恢复真时钟）：core 机制，不出公共接口
+  let clockOverride: number | null = null;
+  const now = () => clockOverride ?? d.now();
+
+  const kv = createMemoryKv(now);
+  const inventory = createInventoryService(now);
+  const engine = createEngineService(inventory, now, d.random);
+  const sms = createSmsService(kv, d.random, now);
   const query = createQueryService();
-  const auth = createAuthController({ getDb: () => db, storage: d.storage, hash: d.hash, sms });
+  const demo = createDemoService({
+    getDb: () => db,
+    engine,
+    now,
+    random: d.random,
+    setClock: (t) => {
+      clockOverride = t;
+    },
+  });
+  const auth = createAuthController({ getDb: () => db, storage: d.storage, hash: d.hash, sms, demo });
 
   /** 写入管线：序列化 → 超阈值压缩 → 再序列化 → 保存（D18） */
   function persistDb(): void {
@@ -102,7 +116,7 @@ export function createCore(deps: CoreDeps = {}): Core {
     storage: d.storage,
     algorithm: d.algorithm,
     random: d.random,
-    now: d.now,
+    now,
     engine,
     auth,
     sms,
