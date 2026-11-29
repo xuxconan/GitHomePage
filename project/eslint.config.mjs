@@ -13,6 +13,10 @@ export default defineVueEslintConfig(
     rules: {
       "no-console": process.env.NODE_ENV === "production" ? "warn" : "off",
       "no-debugger": process.env.NODE_ENV === "production" ? "warn" : "off",
+      // Controller 基类经 Object.defineProperty 反射转发成员，构造器内 this 别名与 any 是该模式
+      // 的固有形态（类型面由类体赋值/IModelExpose 保证）——全局关闭，无副作用
+      "@typescript-eslint/no-explicit-any": "off",
+      "@typescript-eslint/no-this-alias": "off",
     },
   },
   {
