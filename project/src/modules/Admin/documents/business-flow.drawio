@@ -1,0 +1,83 @@
+<mxfile host="app.diagrams.net" agent="generated" version="32.7.4">
+  <diagram id="business-flow" name="业务流程泳道">
+    <mxGraphModel dx="1640" dy="500" grid="1" gridSize="10" page="1" pageWidth="1650" pageHeight="480" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="lane-plm" value="PLM" style="swimlane;horizontal=0;html=1;startSize=36;fontSize=14;fontStyle=1;fillColor=none;strokeColor=#9673A6;" vertex="1" parent="1">
+          <mxGeometry x="40" y="40" width="1560" height="115" as="geometry" />
+        </mxCell>
+        <mxCell id="lane-erp" value="ERP" style="swimlane;horizontal=0;html=1;startSize=36;fontSize=14;fontStyle=1;fillColor=none;strokeColor=#6C8EBF;" vertex="1" parent="1">
+          <mxGeometry x="40" y="155" width="1560" height="115" as="geometry" />
+        </mxCell>
+        <mxCell id="lane-mes" value="MES" style="swimlane;horizontal=0;html=1;startSize=36;fontSize=14;fontStyle=1;fillColor=none;strokeColor=#82B366;" vertex="1" parent="1">
+          <mxGeometry x="40" y="270" width="1560" height="115" as="geometry" />
+        </mxCell>
+        <mxCell id="n-bom-v1" value="产品建档&#10;(BOM-AA/AB/BB v1)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E1D5E7;strokeColor=#9673A6;fontSize=12;" vertex="1" parent="lane-plm">
+          <mxGeometry x="70" y="30" width="160" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="n-bom-v2" value="BOM 变更发布&#10;(ECO → v2: 2A+1B)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E1D5E7;strokeColor=#9673A6;fontSize=12;" vertex="1" parent="lane-plm">
+          <mxGeometry x="1150" y="30" width="170" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="n-po" value="原材料采购&#10;(PO-0001 创建→确认→收货)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DAE8FC;strokeColor=#6C8EBF;fontSize=12;" vertex="1" parent="lane-erp">
+          <mxGeometry x="280" y="30" width="190" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="n-mo" value="生产订单下达&#10;(MO-0001: AA×10)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DAE8FC;strokeColor=#6C8EBF;fontSize=12;" vertex="1" parent="lane-erp">
+          <mxGeometry x="530" y="30" width="170" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="n-mo-done" value="生产订单自动完成&#10;(引擎判定·库存+10)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DAE8FC;strokeColor=#6C8EBF;fontSize=12;" vertex="1" parent="lane-erp">
+          <mxGeometry x="1120" y="30" width="180" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="n-so" value="销售订单→发货&#10;(SO-0001: AA×6)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DAE8FC;strokeColor=#6C8EBF;fontSize=12;" vertex="1" parent="lane-erp">
+          <mxGeometry x="1360" y="30" width="160" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="n-wo-pick" value="工单领料&#10;(WO-0001 出库 2A, BOM v1)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#D5E8D4;strokeColor=#82B366;fontSize=12;" vertex="1" parent="lane-mes">
+          <mxGeometry x="700" y="30" width="180" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="n-wo-start" value="开工占设备&#10;(EQ-001)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#D5E8D4;strokeColor=#82B366;fontSize=12;" vertex="1" parent="lane-mes">
+          <mxGeometry x="920" y="30" width="130" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="n-wo-report" value="报工·成品入库&#10;(合格10/报废0)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#D5E8D4;strokeColor=#82B366;fontSize=12;" vertex="1" parent="lane-mes">
+          <mxGeometry x="1090" y="30" width="150" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="n-wo-v2" value="新工单按新 BOM 领料&#10;(出库 2A+1B, v2)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#D5E8D4;strokeColor=#82B366;fontSize=12;" vertex="1" parent="lane-mes">
+          <mxGeometry x="1340" y="30" width="180" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="e-start-po" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;strokeColor=#333333;" edge="1" parent="1" source="n-bom-v1" target="n-po">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-po-mo" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;strokeColor=#333333;" edge="1" parent="1" source="n-po" target="n-mo">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-mo-pick" value="[L1] MO 进入 MES 看板" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;exitX=0.5;exitY=1;entryX=0.3;entryY=0;strokeColor=#333333;fontSize=11;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="n-mo" target="n-wo-pick">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-pick-start" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;strokeColor=#333333;" edge="1" parent="1" source="n-wo-pick" target="n-wo-start">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-start-report" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;strokeColor=#333333;" edge="1" parent="1" source="n-wo-start" target="n-wo-report">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-report-done" value="[L2] 引擎自动" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;exitX=0.5;exitY=0;entryX=0.3;entryY=1;strokeColor=#333333;fontSize=11;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="n-wo-report" target="n-mo-done">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-done-so" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;strokeColor=#333333;" edge="1" parent="1" source="n-mo-done" target="n-so">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-bom-pick" value="按 BOM v1 快照配比" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;strokeColor=#999999;fontSize=11;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="n-bom-v1" target="n-wo-pick">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="790" y="120" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-bom-evolve" value="版本演进" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;strokeColor=#999999;fontSize=11;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="n-bom-v1" target="n-bom-v2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-eco-v2" value="[L3] v2 生效" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;strokeColor=#999999;fontSize=11;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="n-bom-v2" target="n-wo-v2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
