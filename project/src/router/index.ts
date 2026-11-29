@@ -61,7 +61,7 @@ router.beforeEach(async (to, from) => {
       const result = await sub.beforeEach(to, from);
       if (result !== undefined) return result;
     }
-  } catch (err: any) {
+  } catch (err) {
     console.error("从", from, "到", to, "路由守卫出现错误！", err);
     // 守卫本身出错时拦截导航，避免带错误状态进入页面
     return false;
@@ -83,7 +83,7 @@ router.afterEach(async (to, from, failure) => {
     } else {
       console.error("从", from, "到", to, "路由出现未知错误", failure);
     }
-  } catch (err: any) {
+  } catch (err) {
     console.error("路由出现错误！", err);
   }
 });

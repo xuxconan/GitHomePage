@@ -67,12 +67,12 @@ export function createTransportService(deps: {
         return deps.auth.currentUser();
       case "sms.send": {
         const phone = (args as { phone?: unknown } | undefined)?.phone;
-        if (typeof phone !== "string" || phone === "") fail(ERROR_CODE.VALIDATION, "phone required");
+        if (typeof phone !== "string" || phone === "") fail(ERROR_CODE.PHONE_REQUIRED);
         return ok(deps.sms.send(deps.getDb(), phone));
       }
       case "query.list": {
         const user = readSession();
-        if (!user) fail(ERROR_CODE.FORBIDDEN, "no session"); // 免权限点但需登录态
+        if (!user) fail(ERROR_CODE.NO_SESSION); // 免权限点但需登录态
         return deps.query.list(deps.getDb(), user, args as { resource?: unknown });
       }
       default: {

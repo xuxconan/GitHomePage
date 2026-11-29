@@ -34,10 +34,10 @@ async function loginViaRequest(
 }
 
 describe("transportStub 连接层（C15）", () => {
-  it("通用 request 加密往返：auth.login 四要素成功返回会话；业务码透传（错密 1009）", async () => {
+  it("通用 request 加密往返：auth.login 四要素成功返回会话；业务码透传（错密 8001）", async () => {
     const { stub, clock } = freshStub();
     const bad = await loginViaRequest(stub, "wrong");
-    expect(bad.code).toBe(1009); // 业务错误在 200 信封里透传，不抛异常
+    expect(bad.code).toBe(8001); // 业务错误在 200 信封里透传，不抛异常
     clock.advance(61_000); // 避开发送冷却
     const good = await loginViaRequest(stub);
     expect(good.code).toBe(0);

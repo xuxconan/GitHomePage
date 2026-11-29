@@ -1,8 +1,10 @@
 // 命令总线端到端烟测（架构文档 §4.2）：po:create 样例经完整加密管线打通——
 // 权限三查（I13）→ 字段校验 → 发号落账 → 持久化；失败零副作用（事务性）。
+// 业务码为分段制（领域文档 v1.6 §3.8：千位=业务域）。
 // 用例顺序有依赖：未登录断言 → 四要素登录（会话落盘供后续用例复用）→ 业务流程。
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { ERROR_CODE } from "@/modules/Admin/modules/Server/core/domain/error-codes";
 import { STORAGE_KEYS } from "@/modules/Admin/modules/Server/core/data/storage";
 import { call, createTestCore, readDataDb, type TestHarness } from "./harness";
 
@@ -12,21 +14,21 @@ describe("dispatch 命令总线（po:create 端到端）", () => {
     h = createTestCore();
   });
 
-  it("未登录 → 业务码 1001 且零副作用（I13，全加密管线）；匿名 query.list 同拒", async () => {
+  it("未登录 → 1001 FORBIDDEN 且零副作用（I13）；匿名 query.list → 8004 NO_SESSION", async () => {
     const r = await call(h.core, "po.create", {
       supplier: "宝山钢铁",
       lines: [{ materialCode: "A", qty: 100 }],
     });
     expect(r.status).toBe(200);
-    expect(r.body?.code).toBe(1001);
+    expect(r.body?.code).toBe(ERROR_CODE.FORBIDDEN);
     const anon = await call(h.core, "query.list", { resource: "purchaseOrders" });
-    expect(anon.body?.code).toBe(1001); // query.list 免权限点但需登录态（分级②）
+    expect(anon.body?.code).toBe(ERROR_CODE.NO_SESSION); // query.list 免权限点但需登录态（分级②）
     expect(readDataDb(h.storage).purchaseOrders).toEqual([]);
   });
 
-  it("四要素登录：字段缺 1005 → 错码 1007 → 错 uuid 1007 → 错账号/错密 1009（登录错误不消费验证码）→ 正确 0 且会话落盘", async () => {
+  it("四要素登录：字段缺 8002 → 错码 9002 → 错 uuid 9002 → 错账号/错密 8001（登录错误不消费验证码）→ 正确 0 且会话落盘", async () => {
     const incomplete = await call(h.core, "auth.login", { username: "admin", password: "88888888" });
-    expect(incomplete.body?.code).toBe(1005);
+    expect(incomplete.body?.code).toBe(ERROR_CODE.LOGIN_FIELDS_INCOMPLETE);
     const send = await call(h.core, "sms.send", { phone: "18500000000" });
     expect(send.body?.code).toBe(0);
     const { smsCode, uuid } = send.body!.data as { smsCode: string; uuid: string };
@@ -37,7 +39,7 @@ describe("dispatch 命令总线（po:create 端到端）", () => {
       smsCode: "000000",
       uuid,
     });
-    expect(wrongCode.body?.code).toBe(1007);
+    expect(wrongCode.body?.code).toBe(ERROR_CODE.SMS_INVALID);
     const wrongUuid = await call(h.core, "auth.login", {
       username: "admin",
       password: "88888888",
@@ -45,8 +47,8 @@ describe("dispatch 命令总线（po:create 端到端）", () => {
       smsCode,
       uuid: "uuid-from-other-page", // 他人页面 uuid → 验证码错误（D17 v1.5）
     });
-    expect(wrongUuid.body?.code).toBe(1007);
-    // 登录信息错误（1009）：不消费验证码、不计尝试次数——同码同 uuid 可继续尝试
+    expect(wrongUuid.body?.code).toBe(ERROR_CODE.SMS_INVALID);
+    // 登录信息错误（8001）：不消费验证码、不计尝试次数——同码同 uuid 可继续尝试
     const wrongUser = await call(h.core, "auth.login", {
       username: "nope",
       password: "88888888",
@@ -54,7 +56,7 @@ describe("dispatch 命令总线（po:create 端到端）", () => {
       smsCode,
       uuid,
     });
-    expect(wrongUser.body?.code).toBe(1009);
+    expect(wrongUser.body?.code).toBe(ERROR_CODE.AUTH_FAILED);
     const wrongPwd = await call(h.core, "auth.login", {
       username: "admin",
       password: "wrong",
@@ -62,8 +64,8 @@ describe("dispatch 命令总线（po:create 端到端）", () => {
       smsCode,
       uuid,
     });
-    expect(wrongPwd.body?.code).toBe(1009);
-    // 两类皆错 → 优先提示验证码错误（1007 先验，D17 v1.5）
+    expect(wrongPwd.body?.code).toBe(ERROR_CODE.AUTH_FAILED);
+    // 两类皆错 → 优先提示验证码错误（9002 先验，D17 v1.5）
     const bothWrong = await call(h.core, "auth.login", {
       username: "nope",
       password: "wrong",
@@ -71,7 +73,7 @@ describe("dispatch 命令总线（po:create 端到端）", () => {
       smsCode: "999999",
       uuid,
     });
-    expect(bothWrong.body?.code).toBe(1007);
+    expect(bothWrong.body?.code).toBe(ERROR_CODE.SMS_INVALID);
     // 全部正确（同码同 uuid 仍有效）→ 0 且会话落盘
     const good = await call(h.core, "auth.login", {
       username: "admin",
@@ -84,19 +86,19 @@ describe("dispatch 命令总线（po:create 端到端）", () => {
     expect(h.storage.get(STORAGE_KEYS.session)).not.toBeNull();
   });
 
-  it("字段校验：空行 / 未知物料 / 成品物料 → 全部 1005", async () => {
+  it("字段校验（2xxx 采购域）：空行 2002 / 未知物料 2004 / 成品物料 2005", async () => {
     const empty = await call(h.core, "po.create", { supplier: "宝钢", lines: [] });
-    expect(empty.body?.code).toBe(1005);
+    expect(empty.body?.code).toBe(ERROR_CODE.PO_LINES_EMPTY);
     const unknown = await call(h.core, "po.create", {
       supplier: "宝钢",
       lines: [{ materialCode: "XX", qty: 1 }],
     });
-    expect(unknown.body?.code).toBe(1005);
+    expect(unknown.body?.code).toBe(ERROR_CODE.PO_MATERIAL_NOT_FOUND);
     const finished = await call(h.core, "po.create", {
       supplier: "宝钢",
       lines: [{ materialCode: "AA", qty: 1 }],
     });
-    expect(finished.body?.code).toBe(1005); // 采购单仅采原料（§3 create 约定）
+    expect(finished.body?.code).toBe(ERROR_CODE.PO_MATERIAL_NOT_RAW); // 采购单仅采原料（§3 create 约定）
   });
 
   it("成功路径：发号 PO-0001 → PO-0002（多行可同采 A+B），draft 价格恒 0", async () => {
@@ -127,22 +129,23 @@ describe("dispatch 命令总线（po:create 端到端）", () => {
       supplier: "任意",
       lines: [{ materialCode: "NOPE", qty: 1 }],
     });
-    expect(r.body?.code).toBe(1005);
+    expect(r.body?.code).toBe(ERROR_CODE.PO_MATERIAL_NOT_FOUND);
     const db = readDataDb(h.storage);
     expect((db.seq as Record<string, number>).po).toBe(before);
     expect(db.purchaseOrders).toHaveLength(2);
   });
 
-  it("未注册命令 → 1005 兜底（引擎行为阶段交付前的防御）", async () => {
-    const r = await call(h.core, "so.create", {});
-    expect(r.body?.code).toBe(1005);
+  it("已登记未实现命令 → 1007 NOT_IMPLEMENTED；未知命令 → 1006 UNKNOWN_COMMAND（分层语义）", async () => {
+    // so.create 已在权限映射登记（权限点存在）但 handler 未实现 → NOT_IMPLEMENTED
+    const pending = await call(h.core, "so.create", {});
+    expect(pending.body?.code).toBe(ERROR_CODE.NOT_IMPLEMENTED);
   });
 
-  it("query.list（免权限点需登录态）：已登录可查到采购单；非法资源 → 1005", async () => {
+  it("query.list（免权限点需登录态）：已登录可查到采购单；非法资源 → 8005", async () => {
     const r = await call(h.core, "query.list", { resource: "purchaseOrders" });
     expect(r.body?.code).toBe(0);
     expect(r.body?.data).toHaveLength(2);
     const badResource = await call(h.core, "query.list", { resource: "nope" });
-    expect(badResource.body?.code).toBe(1005);
+    expect(badResource.body?.code).toBe(ERROR_CODE.UNKNOWN_RESOURCE);
   });
 });

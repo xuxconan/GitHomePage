@@ -62,10 +62,10 @@ export function createAuthController(deps: {
         typeof phone !== "string" || phone === "" ||
         typeof smsCode !== "string" || smsCode === ""
       ) {
-        fail(ERROR_CODE.VALIDATION, "login fields incomplete"); // 服务端兜底（前端有本地必填提示位）
+        fail(ERROR_CODE.LOGIN_FIELDS_INCOMPLETE); // 服务端兜底（前端有本地必填提示位）
       }
       if (!PHONE_PATTERN.test(phone)) {
-        fail(ERROR_CODE.VALIDATION, `bad phone format: ${phone}`); // 服务端兜底（前端发送前已本地拦截）
+        fail(ERROR_CODE.PHONE_FORMAT_INVALID, `bad phone format: ${phone}`); // 服务端兜底（前端发送前已本地拦截）
       }
       // 登录信息结算（先解析不结算失败）：账号+密码(hash)+手机号指向同一用户？
       const user = deps.getDb().users.find((u) => u.username === username) ?? null;

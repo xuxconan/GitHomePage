@@ -27,7 +27,7 @@ export function createQueryService() {
   ): BusinessResult<readonly Record<string, unknown>[]> {
     const resource = args?.resource;
     if (typeof resource !== "string" || !(QUERY_RESOURCES as readonly string[]).includes(resource)) {
-      fail(ERROR_CODE.VALIDATION, `unknown query resource: ${String(resource)}`);
+      fail(ERROR_CODE.UNKNOWN_RESOURCE, `unknown query resource: ${String(resource)}`);
     }
     const rows = db[resource as QueryResource] as unknown as ReadonlyArray<Record<string, unknown>>;
     const scope = user?.dataScope ?? "all";

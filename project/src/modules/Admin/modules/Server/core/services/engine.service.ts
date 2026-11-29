@@ -20,10 +20,10 @@ export function createEngineService(inventory: InventoryServiceApi, now: () => n
     "po.create": (ctx, args, db) => {
       const a = (args ?? {}) as { supplier?: unknown; lines?: unknown };
       if (typeof a.supplier !== "string" || a.supplier.trim() === "") {
-        fail(ERROR_CODE.VALIDATION, "supplier required");
+        fail(ERROR_CODE.PO_SUPPLIER_REQUIRED);
       }
       if (!Array.isArray(a.lines) || a.lines.length === 0) {
-        fail(ERROR_CODE.VALIDATION, "lines must not be empty");
+        fail(ERROR_CODE.PO_LINES_EMPTY);
       }
       // 字段级校验先行（§3 create 约定）：引用存在、数量 > 0、物料类型匹配（仅采原料）
       const lines = (a.lines as unknown[]).map((raw) => {
@@ -31,11 +31,13 @@ export function createEngineService(inventory: InventoryServiceApi, now: () => n
         const materialCode = line["materialCode"];
         const qty = line["qty"];
         if (typeof materialCode !== "string" || typeof qty !== "number" || !Number.isFinite(qty) || qty <= 0) {
-          fail(ERROR_CODE.VALIDATION, "line requires materialCode and positive qty");
+          fail(ERROR_CODE.PO_LINE_INVALID);
         }
         const material = db.materials.find((m) => m.code === materialCode);
-        if (!material) fail(ERROR_CODE.VALIDATION, `material not found: ${String(materialCode)}`);
-        if (material.type !== "raw") fail(ERROR_CODE.VALIDATION, `po accepts raw materials only: ${String(materialCode)}`);
+        if (!material) fail(ERROR_CODE.PO_MATERIAL_NOT_FOUND, `material not found: ${String(materialCode)}`);
+        if (material.type !== "raw") {
+          fail(ERROR_CODE.PO_MATERIAL_NOT_RAW, `not raw material: ${String(materialCode)}`);
+        }
         return { materialCode, qty };
       });
       // 全部校验通过后统一落账（事务性：此处之后无任何可失败步骤）
@@ -62,9 +64,9 @@ export function createEngineService(inventory: InventoryServiceApi, now: () => n
     args: unknown,
   ): BusinessResult<unknown> {
     try {
-      // 防御性兜底：stub 只发已知方法，未登记 → VALIDATION（架构文档 §4.7）
+      // 防御性兜底：stub 只发已知方法，未登记 → UNKNOWN_COMMAND（架构文档 §4.7）
       const permission = (COMMAND_PERMISSION as Record<string, Permission | undefined>)[method];
-      if (!permission) fail(ERROR_CODE.VALIDATION, `unknown command: ${method}`);
+      if (!permission) fail(ERROR_CODE.UNKNOWN_COMMAND, `unknown command: ${method}`);
       // ① 操作者上下文必带（I13）——它同时是单据 createdBy 的来源
       if (!ctx?.user) fail(ERROR_CODE.FORBIDDEN, "no user context");
       // ② 功能权限（拦纵向越权）
@@ -73,7 +75,7 @@ export function createEngineService(inventory: InventoryServiceApi, now: () => n
       //    目标型命令的 own/department 校验随 D2 命令接入逐个补全
       // ④ create 分支直达（§3 create 约定）：字段级校验在处理器内
       const handler = handlers[method];
-      if (!handler) fail(ERROR_CODE.VALIDATION, `command not implemented yet: ${method}`);
+      if (!handler) fail(ERROR_CODE.NOT_IMPLEMENTED, `command not implemented yet: ${method}`);
       // ⑤⑥ 守卫 + 副作用（处理器内先校验后落账）→ 【自动】转移检查 → I1 兜底断言
       const data = handler(ctx, args, db);
       applyAutoTransitions(db);

@@ -13,8 +13,8 @@ const useRoutes = async () => {
   return routes;
 };
 
-const beforeEach: SubRouter["beforeEach"] = async (to, from) => {};
+const beforeEach: SubRouter["beforeEach"] = async () => {};
 
-const afterEach: SubRouter["afterEach"] = async (to, from, failure) => {};
+const afterEach: SubRouter["afterEach"] = async () => {};
 
 export default { useRoutes, beforeEach, afterEach } satisfies SubRouter;
