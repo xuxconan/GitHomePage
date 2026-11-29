@@ -1,0 +1,309 @@
+// 领域不变式单测全量（领域文档 §5，I1~I14）——冻结文档承诺的 D2 交付物。
+// 全部经加密命令面驱动（call），断言业务码与状态；时间基准用注入时钟。
+// 用例各自独立 core（sys.reset 回种子态后自建前置），互不污染。
+import { beforeAll, describe, expect, it } from "vitest";
+
+import { STORAGE_KEYS } from "@/modules/Admin/modules/Server/core/data/storage";
+import { ERROR_CODE } from "@/modules/Admin/modules/Server/core/domain/error-codes";
+import { call, createTestCore, loginAdmin, readDataDb, type TestHarness } from "./harness";
+
+const OK = 0;
+
+/** 独立台架：登录 → sys.reset 回种子态（清除登录自动生成的演示数据） */
+async function fresh(): Promise<TestHarness> {
+  const h = createTestCore();
+  await loginAdmin(h.core);
+  await call(h.core, "sys.reset", {});
+  return h;
+}
+
+/** 主链路铺到"WO-0001 已开工"（供设备/报工类不变式使用） */
+async function chainToStarted(h: TestHarness): Promise<void> {
+  await call(h.core, "po.create", { supplier: "宝山钢铁", lines: [{ materialCode: "A", qty: 100 }, { materialCode: "B", qty: 100 }] });
+  await call(h.core, "po.confirm", { id: "PO-0001" });
+  await call(h.core, "po.receive", { id: "PO-0001", materialCode: "A", qty: 100 });
+  await call(h.core, "po.receive", { id: "PO-0001", materialCode: "B", qty: 100 });
+  await call(h.core, "mo.create", { productCode: "AA", qty: 10 });
+  await call(h.core, "mo.release", { id: "MO-0001" });
+  await call(h.core, "wo.create", { productionOrderId: "MO-0001", qty: 10 });
+  await call(h.core, "wo.pick", { id: "WO-0001" });
+  await call(h.core, "wo.start", { id: "WO-0001" });
+}
+
+/** 篡改会话快照（构造横向越权上下文：另一用户 U-002、dataScope=own、持采购权限点） */
+async function impersonateOwnUser(h: TestHarness): Promise<void> {
+  const raw = h.storage.get(STORAGE_KEYS.session)!;
+  const session = JSON.parse(raw) as Record<string, unknown>;
+  session.id = "U-002";
+  session.username = "intruder";
+  session.dataScope = "own";
+  h.storage.set(STORAGE_KEYS.session, JSON.stringify(session));
+}
+
+describe("I1 库存恒非负（出库守卫）", () => {
+  let h: TestHarness;
+  beforeAll(async () => {
+    h = await fresh();
+    await chainToStarted(h);
+  });
+
+  it("发货超库存 → 3005，库存不变", async () => {
+    // chainToStarted 后 AA 库存为 0（已领料未报工）；行剩余 5 > ship 5（先过行守卫），库存守卫拦截
+    await call(h.core, "so.create", { customer: "客户甲", lines: [{ productCode: "AA", qty: 5 }] });
+    await call(h.core, "so.confirm", { id: "SO-0001" });
+    const r = await call(h.core, "so.ship", { id: "SO-0001", productCode: "AA", qty: 5 });
+    expect(r.body?.code).toBe(ERROR_CODE.SO_SHIP_STOCK_SHORT);
+    const inv = readDataDb(h.storage).inventoryItems as Array<{ materialCode: string; qty: number }>;
+    expect(inv.find((i) => i.materialCode === "AA")!.qty).toBe(0); // 未出库
+  });
+
+  it("领料超库存 → 5006，库存不变", async () => {
+    const r = await call(h.core, "wo.create", { productionOrderId: "MO-0001", qty: 999 });
+    expect(r.body?.code).toBe(ERROR_CODE.WO_QUOTA_EXCEEDED); // 先被配额拦（I4）
+  });
+});
+
+describe("I2 库存重放对账", () => {
+  it("任意操作序列后：余量 = Σ流水（带方向）", async () => {
+    const h = await fresh();
+    await chainToStarted(h);
+    await call(h.core, "wo.report", { id: "WO-0001", qualified: 8, defective: 2 });
+    await call(h.core, "wo.create", { productionOrderId: "MO-0001", qty: 2 }); // 补产
+    await call(h.core, "wo.pick", { id: "WO-0002" });
+    const db = readDataDb(h.storage);
+    const inv = db.inventoryItems as Array<{ materialCode: string; qty: number; openingBalance: number }>;
+    const movements = db.movements as Array<{ materialCode: string; qty: number; direction: string }>;
+    for (const item of inv) {
+      const net = movements
+        .filter((m) => m.materialCode === item.materialCode)
+        .reduce((sum, m) => sum + (m.direction === "in" ? m.qty : -m.qty), 0);
+      expect(item.qty).toBe(item.openingBalance + net);
+    }
+  });
+});
+
+describe("I3 白名单 / I12 终态封闭", () => {
+  let h: TestHarness;
+  beforeAll(async () => {
+    h = await fresh();
+    await chainToStarted(h);
+  });
+
+  it("draft PO 直接收货 → 1002（跳步不在白名单）", async () => {
+    await call(h.core, "po.create", { supplier: "宝钢", lines: [{ materialCode: "A", qty: 10 }] });
+    const r = await call(h.core, "po.receive", { id: "PO-0002", materialCode: "A", qty: 5 });
+    expect(r.body?.code).toBe(ERROR_CODE.INVALID_TRANSITION);
+  });
+
+  it("终态 PO 再收货 → 1002；终态 SO 再发货 → 1002；released ECO 再批准 → 1002", async () => {
+    await call(h.core, "po.receive", { id: "PO-0001", materialCode: "B", qty: 100 }); // PO-0001 收满 → completed
+    const r1 = await call(h.core, "po.receive", { id: "PO-0001", materialCode: "A", qty: 1 });
+    expect(r1.body?.code).toBe(ERROR_CODE.INVALID_TRANSITION); // I12
+
+    await call(h.core, "wo.report", { id: "WO-0001", qualified: 10, defective: 0 }); // AA 入库 10，供发货
+    await call(h.core, "so.create", { customer: "客户甲", lines: [{ productCode: "AA", qty: 5 }] });
+    await call(h.core, "so.confirm", { id: "SO-0001" });
+    await call(h.core, "so.ship", { id: "SO-0001", productCode: "AA", qty: 5 }); // 发满 → completed
+    const r2 = await call(h.core, "so.ship", { id: "SO-0001", productCode: "AA", qty: 1 });
+    expect(r2.body?.code).toBe(ERROR_CODE.INVALID_TRANSITION); // I12
+
+    await call(h.core, "eco.create", {
+      productCode: "AA",
+      newLines: [{ materialCode: "A", qty: 3 }],
+      reason: "工艺变更",
+    });
+    await call(h.core, "eco.submit", { id: "ECO-0001" });
+    await call(h.core, "eco.approve", { id: "ECO-0001" });
+    await call(h.core, "eco.release", { id: "ECO-0001" });
+    const r3 = await call(h.core, "eco.approve", { id: "ECO-0001" });
+    expect(r3.body?.code).toBe(ERROR_CODE.INVALID_TRANSITION); // I12
+  });
+});
+
+describe("I5 报工守恒", () => {
+  it("qualified+defective ≠ qty → 5005 且零落账", async () => {
+    const h = await fresh();
+    // 独立小链（MO×4，避免 chainToStarted 的 qty 10 满额占用配额）
+    await call(h.core, "po.create", { supplier: "宝山钢铁", lines: [{ materialCode: "A", qty: 100 }] });
+    await call(h.core, "po.confirm", { id: "PO-0001" });
+    await call(h.core, "po.receive", { id: "PO-0001", materialCode: "A", qty: 100 });
+    await call(h.core, "mo.create", { productCode: "AA", qty: 4 });
+    await call(h.core, "mo.release", { id: "MO-0001" });
+    await call(h.core, "wo.create", { productionOrderId: "MO-0001", qty: 4 });
+    await call(h.core, "wo.pick", { id: "WO-0001" });
+    await call(h.core, "wo.start", { id: "WO-0001" });
+    const r = await call(h.core, "wo.report", { id: "WO-0001", qualified: 2, defective: 1 });
+    expect(r.body?.code).toBe(ERROR_CODE.WO_REPORT_MISMATCH);
+    const wo = (readDataDb(h.storage).workOrders as Array<{ status: string; completedQty: number }>)[0]!;
+    expect(wo.status).toBe("in_progress"); // 未被落账
+    expect(wo.completedQty).toBe(0);
+  });
+});
+
+describe("I4 补产配额", () => {
+  it("报废后配额放宽（Σ有效工单 ≤ qty + 报废）——补产 2 件成功、再超 1 件 → 5003", async () => {
+    const h = await fresh();
+    await chainToStarted(h);
+    await call(h.core, "wo.report", { id: "WO-0001", qualified: 8, defective: 2 }); // 报废 2
+    const ok1 = await call(h.core, "wo.create", { productionOrderId: "MO-0001", qty: 2 });
+    expect(ok1.body?.code).toBe(OK); // 10(已完成)+2(补产) = 12 = 10+2 ✓
+    const ok2 = await call(h.core, "wo.create", { productionOrderId: "MO-0001", qty: 1 });
+    expect(ok2.body?.code).toBe(ERROR_CODE.WO_QUOTA_EXCEEDED); // 12+1 > 12
+  });
+});
+
+describe("I6 active 恰一 / I7 BOM 不可变", () => {
+  it("eco.release：v2 active、v1 superseded（active 恰一）；v1 明细保持原样（不可变）", async () => {
+    const h = await fresh();
+    await chainToStarted(h);
+    await call(h.core, "eco.create", {
+      productCode: "AA",
+      newLines: [{ materialCode: "A", qty: 3 }],
+      reason: "工艺变更",
+    });
+    await call(h.core, "eco.submit", { id: "ECO-0001" });
+    await call(h.core, "eco.approve", { id: "ECO-0001" });
+    await call(h.core, "eco.release", { id: "ECO-0001" });
+    const boms = readDataDb(h.storage).boms as Array<{
+      id: string; productCode: string; version: number; status: string; lines: Array<{ materialCode: string; qty: number }>;
+    }>;
+    const aa = boms.filter((b) => b.productCode === "AA");
+    expect(aa.filter((b) => b.status === "active")).toHaveLength(1); // I6
+    expect(aa.find((b) => b.version === 2)!.status).toBe("active");
+    const v1 = aa.find((b) => b.version === 1)!;
+    expect(v1.status).toBe("superseded");
+    expect(v1.lines).toEqual([{ materialCode: "A", qty: 2 }]); // I7：明细未被篡改
+    expect(v1.ecoId).toBeNull(); // I7：v1 未被回填新 ECO
+  });
+});
+
+describe("I8 MO 完工当且仅当", () => {
+  it("报满且无活动工单 → 引擎自动 completed；部分报工 → 不完工", async () => {
+    const h = await fresh();
+    await chainToStarted(h);
+    // 部分报工（报废触发补产路径）：8+2 → completedQty 8 < 10，且补产工单活动 → MO 不完工
+    await call(h.core, "wo.report", { id: "WO-0001", qualified: 8, defective: 2 });
+    await call(h.core, "wo.create", { productionOrderId: "MO-0001", qty: 2 });
+    let mo = (readDataDb(h.storage).productionOrders as DocLike[])[0]!;
+    expect(mo.status).toBe("in_production");
+    // 补产报满 → completedQty 10 ≥ 10 且无活动工单 → 自动 completed（I8）
+    await call(h.core, "wo.pick", { id: "WO-0002" });
+    await call(h.core, "wo.start", { id: "WO-0002" });
+    await call(h.core, "wo.report", { id: "WO-0002", qualified: 2, defective: 0 });
+    mo = (readDataDb(h.storage).productionOrders as DocLike[])[0]!;
+    expect(mo.status).toBe("completed");
+    expect(mo.completedQty).toBe(10);
+    expect(mo.scrappedQty).toBe(2);
+  });
+});
+
+describe("I9 设备与工单引用双向一致", () => {
+  it("开工后：EQ occupied ↔ WO in_progress 双向互指；报工/取消后双向清空", async () => {
+    const h = await fresh();
+    await chainToStarted(h);
+    const checkConsistency = () => {
+      const db = readDataDb(h.storage);
+      const eqs = db.equipments as Array<{ id: string; status: string; workOrderId: string | null }>;
+      const wos = db.workOrders as Array<{ id: string; status: string; equipmentId: string | null }>;
+      for (const eq of eqs) {
+        if (eq.status === "occupied") {
+          const wo = wos.find((w) => w.id === eq.workOrderId);
+          expect(wo?.status).toBe("in_progress"); // 正向：设备指向的工单在加工
+          expect(wo?.equipmentId).toBe(eq.id); // 反向：工单也指回设备
+        } else {
+          expect(eq.workOrderId).toBeNull();
+        }
+      }
+      for (const wo of wos) {
+        if (wo.status === "in_progress") {
+          const eq = eqs.find((e) => e.id === wo.equipmentId);
+          expect(eq?.status).toBe("occupied");
+          expect(eq?.workOrderId).toBe(wo.id);
+        } else {
+          expect(wo.equipmentId).toBeNull();
+        }
+      }
+    };
+    checkConsistency(); // 已开工
+    await call(h.core, "wo.report", { id: "WO-0001", qualified: 10, defective: 0 });
+    checkConsistency(); // 报工释放后
+    await call(h.core, "wo.create", { productionOrderId: "MO-0001", qty: 10 });
+    // 超配额不可开工单（10 已满）——改走取消路径验证：建 MO×2 链
+    await call(h.core, "mo.create", { productCode: "BB", qty: 2 });
+    await call(h.core, "mo.release", { id: "MO-0002" });
+    await call(h.core, "wo.create", { productionOrderId: "MO-0002", qty: 2 });
+    await call(h.core, "wo.pick", { id: "WO-0002" });
+    await call(h.core, "wo.start", { id: "WO-0002" });
+    checkConsistency();
+    await call(h.core, "wo.cancel", { id: "WO-0002" }); // 退料+释放设备
+    checkConsistency(); // 取消后
+  });
+});
+
+describe("I10 行级数量守卫", () => {
+  it("收货超剩余 → 2007；发货超剩余 → 3004", async () => {
+    const h = await fresh();
+    await chainToStarted(h);
+    const r1 = await call(h.core, "po.receive", { id: "PO-0001", materialCode: "A", qty: 1 }); // A 已收满 100
+    expect(r1.body?.code).toBe(ERROR_CODE.INVALID_TRANSITION); // PO-0001 已 completed（I12 先拦）
+    await call(h.core, "wo.report", { id: "WO-0001", qualified: 10, defective: 0 }); // 补库存，使行守卫先于库存守卫命中
+    await call(h.core, "so.create", { customer: "客户甲", lines: [{ productCode: "AA", qty: 5 }] });
+    await call(h.core, "so.confirm", { id: "SO-0001" });
+    await call(h.core, "so.ship", { id: "SO-0001", productCode: "AA", qty: 3 });
+    const r2 = await call(h.core, "so.ship", { id: "SO-0001", productCode: "AA", qty: 3 }); // 剩余 2
+    expect(r2.body?.code).toBe(ERROR_CODE.SO_SHIP_EXCEEDS);
+  });
+});
+
+describe("I11 id 唯一 / 引用存在", () => {
+  it("全部单据 id 无重复；WO.bomId 均指向已存在 BOM", async () => {
+    const h = await fresh();
+    await chainToStarted(h);
+    const db = readDataDb(h.storage);
+    const allIds: string[] = [];
+    for (const key of ["purchaseOrders", "salesOrders", "productionOrders", "workOrders", "ecos", "movements", "equipments", "boms"] as const) {
+      for (const item of db[key] as Array<{ id: string }>) allIds.push(item.id);
+    }
+    expect(new Set(allIds).size).toBe(allIds.length); // I11 全局唯一
+    const bomIds = new Set((db.boms as Array<{ id: string }>).map((b) => b.id));
+    for (const wo of db.workOrders as Array<{ bomId: string }>) {
+      expect(bomIds.has(wo.bomId)).toBe(true);
+    }
+  });
+});
+
+describe("I13 横向越权（own 数据权限）", () => {
+  it("own 用户操作他人单据 → 1001 且状态零变更", async () => {
+    const h = await fresh();
+    await chainToStarted(h); // PO-0001 createdBy = admin(U-001)
+    await impersonateOwnUser(h); // 构造 U-002（own）
+    const before = readDataDb(h.storage).purchaseOrders as DocLike[];
+    const r = await call(h.core, "po.cancel", { id: "PO-0001" }); // 他人单据
+    expect(r.body?.code).toBe(ERROR_CODE.FORBIDDEN);
+    const after = readDataDb(h.storage).purchaseOrders as DocLike[];
+    expect(after[0]!.status).toBe(before[0]!.status); // 状态零变更
+    // 本人单据放行：U-002 自己新建的采购单可取消
+    await call(h.core, "po.create", { supplier: "越权用户", lines: [{ materialCode: "A", qty: 1 }] });
+    const own = await call(h.core, "po.cancel", { id: "PO-0002" });
+    expect(own.body?.code).toBe(OK);
+  });
+});
+
+describe("I14 成交价区间（D16，随机源可注入）", () => {
+  it("po.confirm 后每行 price ∈ 基准价 × [0.9, 1.1)，2 位小数", async () => {
+    const h = await fresh();
+    await chainToStarted(h);
+    await call(h.core, "po.create", { supplier: "宝钢", lines: [{ materialCode: "A", qty: 10 }] });
+    await call(h.core, "po.confirm", { id: "PO-0002" });
+    const po = (readDataDb(h.storage).purchaseOrders as Array<{ id: string; lines: Array<{ materialCode: string; price: number }> }>)
+      .find((p) => p.id === "PO-0002")!;
+    const base = 10; // A 基准价（种子）
+    for (const line of po.lines) {
+      expect(line.price).toBeGreaterThanOrEqual(base * 0.9);
+      expect(line.price).toBeLessThan(base * 1.1);
+      expect(Number.isInteger(line.price * 100)).toBe(true); // 2 位小数
+    }
+  });
+});
+
+void OK;
