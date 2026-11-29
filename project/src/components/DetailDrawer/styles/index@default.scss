@@ -1,0 +1,70 @@
+// DetailDrawer 默认样式：右侧滑入抽屉 + 遮罩。
+.detail-drawer__mask {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgb(0 0 0 / 45%);
+}
+
+.detail-drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  max-width: calc(100vw - 24px);
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  box-shadow: -8px 0 24px rgb(0 0 0 / 15%);
+
+  &__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 18px;
+    border-bottom: 1px solid #ebeef5;
+  }
+
+  &__title {
+    margin: 0;
+    font-size: 15px;
+    color: #303133;
+  }
+
+  &__close {
+    border: none;
+    background: transparent;
+    font-size: 18px;
+    line-height: 1;
+    color: #909399;
+    cursor: pointer;
+
+    &:hover {
+      color: #303133;
+    }
+  }
+
+  &__body {
+    flex: 1;
+    padding: 18px;
+    overflow: auto;
+  }
+}
+
+.drawer-enter-active,
+.drawer-leave-active {
+  transition: opacity 0.25s ease;
+
+  .detail-drawer {
+    transition: transform 0.25s ease;
+  }
+}
+
+.drawer-enter-from,
+.drawer-leave-to {
+  opacity: 0;
+
+  .detail-drawer {
+    transform: translateX(100%);
+  }
+}

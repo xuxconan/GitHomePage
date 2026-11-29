@@ -3,7 +3,10 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "browserslist": ["defaults", "ie >= 11"],
+  "browserslist": [
+    "defaults",
+    "ie >= 11"
+  ],
   "scripts": {
     "dev": "vite",
     "build": "npm run test && npm run type-check && vite build --mode prod",
@@ -13,6 +16,7 @@
     "lint": "eslint . --fix"
   },
   "dependencies": {
+    "echarts": "^6.1.0",
     "pinia": "^4.1.0",
     "vue": "^3.5.45",
     "vue-router": "^5.5.1"

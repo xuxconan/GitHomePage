@@ -1,0 +1,99 @@
+// FormDialog 默认样式：遮罩 + 居中卡片 + 淡入缩放过渡。
+.form-dialog__mask {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(0 0 0 / 45%);
+}
+
+.form-dialog {
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 64px);
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 20%);
+
+  &__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 18px;
+    border-bottom: 1px solid #ebeef5;
+  }
+
+  &__title {
+    margin: 0;
+    font-size: 15px;
+    color: #303133;
+  }
+
+  &__close {
+    border: none;
+    background: transparent;
+    font-size: 18px;
+    line-height: 1;
+    color: #909399;
+    cursor: pointer;
+
+    &:hover {
+      color: #303133;
+    }
+  }
+
+  &__body {
+    padding: 18px;
+    overflow: auto;
+  }
+
+  &__footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 12px 18px;
+    border-top: 1px solid #ebeef5;
+  }
+
+  &__btn {
+    padding: 7px 16px;
+    border: 1px solid #dcdfe6;
+    border-radius: 4px;
+    background: #fff;
+    color: #606266;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    &--primary {
+      background: #4dba87;
+      border-color: #4dba87;
+      color: #fff;
+    }
+  }
+}
+
+.fdialog-enter-active,
+.fdialog-leave-active {
+  transition: opacity 0.2s ease;
+}
+
+.fdialog-enter-active .form-dialog,
+.fdialog-leave-active .form-dialog {
+  transition: transform 0.2s ease;
+}
+
+.fdialog-enter-from,
+.fdialog-leave-to {
+  opacity: 0;
+
+  .form-dialog {
+    transform: scale(0.96);
+  }
+}

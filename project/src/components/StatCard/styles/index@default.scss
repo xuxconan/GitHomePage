@@ -1,0 +1,42 @@
+// StatCard 默认样式：数值强调 + 标签弱化 + 趋势语义色。
+.stat-card {
+  padding: 16px 18px;
+  background: #fff;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+
+  &__label {
+    margin: 0 0 8px;
+    font-size: 13px;
+    color: #909399;
+  }
+
+  &__value {
+    margin: 0;
+    font-size: 26px;
+    font-weight: 600;
+    color: #303133;
+    line-height: 1.2;
+  }
+
+  &__unit {
+    margin-left: 4px;
+    font-size: 13px;
+    font-weight: 400;
+    color: #909399;
+  }
+
+  &__hint {
+    margin: 8px 0 0;
+    font-size: 12px;
+    color: #909399;
+
+    &.is-up {
+      color: #2f8f66;
+    }
+
+    &.is-down {
+      color: #f56c6c;
+    }
+  }
+}

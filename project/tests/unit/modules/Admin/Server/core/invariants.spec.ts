@@ -9,6 +9,15 @@ import { call, createTestCore, loginAdmin, readDataDb, type TestHarness } from "
 
 const OK = 0;
 
+interface DocLike {
+  id: string;
+  status: string;
+  createdAt: number;
+  updatedAt: number;
+  scrappedQty?: number;
+  completedQty?: number;
+}
+
 /** 独立台架：登录 → sys.reset 回种子态（清除登录自动生成的演示数据） */
 async function fresh(): Promise<TestHarness> {
   const h = createTestCore();
@@ -165,7 +174,8 @@ describe("I6 active 恰一 / I7 BOM 不可变", () => {
     await call(h.core, "eco.approve", { id: "ECO-0001" });
     await call(h.core, "eco.release", { id: "ECO-0001" });
     const boms = readDataDb(h.storage).boms as Array<{
-      id: string; productCode: string; version: number; status: string; lines: Array<{ materialCode: string; qty: number }>;
+      id: string; productCode: string; version: number; status: string; ecoId: string | null;
+      lines: Array<{ materialCode: string; qty: number }>;
     }>;
     const aa = boms.filter((b) => b.productCode === "AA");
     expect(aa.filter((b) => b.status === "active")).toHaveLength(1); // I6
