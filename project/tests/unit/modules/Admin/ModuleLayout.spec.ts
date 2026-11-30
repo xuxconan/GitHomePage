@@ -1,5 +1,5 @@
 // ModuleLayout 烟测（架构文档 v1.2-r9）：左侧侧边栏按系统过滤菜单（业务域分组/页面链接）、
-// 主题 class（theme-erp 等）、RouterView 渲染当前子页面。
+// RouterView 渲染当前子页面；主题换肤 v1.2-r10 上移 body（App.vue），组件不再挂 theme class。
 import { describe, expect, it } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createMemoryHistory, createRouter } from "vue-router";
@@ -16,14 +16,14 @@ const MENUS = [
         name: "采购管理",
         permission: "menu:erp-purchase",
         children: [
-          { name: "采购单列表", permission: "po:list", route: { path: "erp/purchase/list", name: "erp-purchase-list", component: "ERP/views/purchase/List.vue" } },
+          { name: "采购单列表", permission: "po:list", route: { path: "erp/purchase/list", name: "erp-purchase-list", component: "ERP/modules/Purchase/views/List.vue" } },
         ],
       },
       {
         name: "库存管理",
         permission: "menu:erp-inventory",
         children: [
-          { name: "库存查询", permission: "inventory:list", route: { path: "erp/inventory/list", name: "erp-inventory-list", component: "ERP/views/inventory/List.vue" } },
+          { name: "库存查询", permission: "inventory:list", route: { path: "erp/inventory/list", name: "erp-inventory-list", component: "ERP/modules/Inventory/views/List.vue" } },
         ],
       },
     ],
@@ -36,7 +36,7 @@ const MENUS = [
         name: "工单管理",
         permission: "menu:mes-workorder",
         children: [
-          { name: "工单列表", permission: "wo:list", route: { path: "mes/workorder/list", name: "mes-workorder-list", component: "MES/views/workorder/List.vue" } },
+          { name: "工单列表", permission: "wo:list", route: { path: "mes/workorder/list", name: "mes-workorder-list", component: "MES/modules/Workorder/views/List.vue" } },
         ],
       },
     ],
@@ -79,9 +79,10 @@ describe("ModuleLayout 模块布局（侧边栏）", () => {
     wrapper.unmount();
   });
 
-  it("根元素挂子系统主题 class（theme-erp）", async () => {
+  it("主题挂载不在组件（v1.2-r10 上移 body）：根元素无 theme class，系统标识仍在侧边栏", async () => {
     const { wrapper } = await mountLayout("erp");
-    expect(wrapper.classes()).toContain("theme-erp");
+    expect(wrapper.classes().some((c) => c.startsWith("theme-"))).toBe(false);
+    expect(wrapper.find(".module-layout__sidebar").text()).toContain("ERP");
     wrapper.unmount();
   });
 
@@ -94,7 +95,6 @@ describe("ModuleLayout 模块布局（侧边栏）", () => {
   it("MES 前缀：sidebar 切换为 MES 的菜单（工单管理）", async () => {
     const { wrapper } = await mountLayout("mes");
     expect(wrapper.find(".module-layout__sidebar").text()).toContain("工单管理");
-    expect(wrapper.classes()).toContain("theme-mes");
     wrapper.unmount();
   });
 });

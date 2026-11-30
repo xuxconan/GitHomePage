@@ -1,5 +1,6 @@
 // 菜单表（架构文档 v1.2-r8）：服务端静态菜单树——每项含菜单名/权限字符串/页面路由信息/子菜单；
 // 有子菜单的节点仅展开不可跳转（无 route）。权限字符串与接口权限共用 PERMISSIONS 清单（领域 v1.7）。
+// 组件路径约定：业务页在子模块下 <系统>/modules/<域>/views/<Page>.vue（v1.2-r10，域目录是框架非页面）。
 // auth.menus 按登录用户角色的权限字符串列表过滤（超管 ["*"] 直通全部）；
 // 组节点自底向上推导：子页面全不可见则组不返回（filterMenus 纯函数）。
 
@@ -19,6 +20,8 @@ export interface MenuNode {
   permission: string;
   /** 页面路由信息（组节点无此字段——只能展开不能跳转） */
   route?: MenuRouteInfo;
+  /** 是否是页面（v1.2-r10）：页面节点 true；系统/组是框架层级缺省 false——NavBar 返回沿面包屑向上只落 isPage 节点 */
+  isPage?: boolean;
   /** 子菜单 */
   children?: MenuNode[];
 }
@@ -35,12 +38,14 @@ export const MENU_TREE: readonly MenuNode[] = [
           {
             name: "采购单列表",
             permission: "po:list",
-            route: { path: "erp/purchase/list", name: "erp-purchase-list", component: "ERP/views/purchase/List.vue" },
+            route: { path: "erp/purchase/list", name: "erp-purchase-list", component: "ERP/modules/Purchase/views/List.vue" },
+            isPage: true,
           },
           {
             name: "采购单新建",
             permission: "po:create",
-            route: { path: "erp/purchase/create", name: "erp-purchase-create", component: "ERP/views/purchase/Create.vue" },
+            route: { path: "erp/purchase/create", name: "erp-purchase-create", component: "ERP/modules/Purchase/views/Create.vue" },
+            isPage: true,
           },
         ],
       },
@@ -51,12 +56,14 @@ export const MENU_TREE: readonly MenuNode[] = [
           {
             name: "销售单列表",
             permission: "so:list",
-            route: { path: "erp/sales/list", name: "erp-sales-list", component: "ERP/views/sales/List.vue" },
+            route: { path: "erp/sales/list", name: "erp-sales-list", component: "ERP/modules/Sales/views/List.vue" },
+            isPage: true,
           },
           {
             name: "销售单新建",
             permission: "so:create",
-            route: { path: "erp/sales/create", name: "erp-sales-create", component: "ERP/views/sales/Create.vue" },
+            route: { path: "erp/sales/create", name: "erp-sales-create", component: "ERP/modules/Sales/views/Create.vue" },
+            isPage: true,
           },
         ],
       },
@@ -67,12 +74,14 @@ export const MENU_TREE: readonly MenuNode[] = [
           {
             name: "生产订单列表",
             permission: "mo:list",
-            route: { path: "erp/production/list", name: "erp-production-list", component: "ERP/views/production/List.vue" },
+            route: { path: "erp/production/list", name: "erp-production-list", component: "ERP/modules/Production/views/List.vue" },
+            isPage: true,
           },
           {
             name: "生产订单新建",
             permission: "mo:create",
-            route: { path: "erp/production/create", name: "erp-production-create", component: "ERP/views/production/Create.vue" },
+            route: { path: "erp/production/create", name: "erp-production-create", component: "ERP/modules/Production/views/Create.vue" },
+            isPage: true,
           },
         ],
       },
@@ -83,7 +92,8 @@ export const MENU_TREE: readonly MenuNode[] = [
           {
             name: "库存查询",
             permission: "inventory:list",
-            route: { path: "erp/inventory/list", name: "erp-inventory-list", component: "ERP/views/inventory/List.vue" },
+            route: { path: "erp/inventory/list", name: "erp-inventory-list", component: "ERP/modules/Inventory/views/List.vue" },
+            isPage: true,
           },
         ],
       },
@@ -100,12 +110,14 @@ export const MENU_TREE: readonly MenuNode[] = [
           {
             name: "工单列表",
             permission: "wo:list",
-            route: { path: "mes/workorder/list", name: "mes-workorder-list", component: "MES/views/workorder/List.vue" },
+            route: { path: "mes/workorder/list", name: "mes-workorder-list", component: "MES/modules/Workorder/views/List.vue" },
+            isPage: true,
           },
           {
             name: "工单执行",
             permission: "wo:execute",
-            route: { path: "mes/workorder/execute", name: "mes-workorder-execute", component: "MES/views/workorder/Execute.vue" },
+            route: { path: "mes/workorder/execute", name: "mes-workorder-execute", component: "MES/modules/Workorder/views/Execute.vue" },
+            isPage: true,
           },
         ],
       },
@@ -116,7 +128,8 @@ export const MENU_TREE: readonly MenuNode[] = [
           {
             name: "设备状态",
             permission: "eq:list",
-            route: { path: "mes/equipment/list", name: "mes-equipment-list", component: "MES/views/equipment/List.vue" },
+            route: { path: "mes/equipment/list", name: "mes-equipment-list", component: "MES/modules/Equipment/views/List.vue" },
+            isPage: true,
           },
         ],
       },
@@ -133,7 +146,8 @@ export const MENU_TREE: readonly MenuNode[] = [
           {
             name: "BOM 版本",
             permission: "bom:list",
-            route: { path: "plm/product/bom", name: "plm-product-bom", component: "PLM/views/product/BomList.vue" },
+            route: { path: "plm/product/bom", name: "plm-product-bom", component: "PLM/modules/Product/views/BomList.vue" },
+            isPage: true,
           },
         ],
       },
@@ -144,12 +158,14 @@ export const MENU_TREE: readonly MenuNode[] = [
           {
             name: "变更列表",
             permission: "eco:list",
-            route: { path: "plm/eco/list", name: "plm-eco-list", component: "PLM/views/eco/List.vue" },
+            route: { path: "plm/eco/list", name: "plm-eco-list", component: "PLM/modules/Eco/views/List.vue" },
+            isPage: true,
           },
           {
             name: "变更新建",
             permission: "eco:create",
-            route: { path: "plm/eco/create", name: "plm-eco-create", component: "PLM/views/eco/Create.vue" },
+            route: { path: "plm/eco/create", name: "plm-eco-create", component: "PLM/modules/Eco/views/Create.vue" },
+            isPage: true,
           },
         ],
       },
@@ -166,7 +182,8 @@ export const MENU_TREE: readonly MenuNode[] = [
           {
             name: "员工列表",
             permission: "hrm:list",
-            route: { path: "hrm/staff/list", name: "hrm-staff-list", component: "HRM/views/staff/List.vue" },
+            route: { path: "hrm/staff/list", name: "hrm-staff-list", component: "HRM/modules/Staff/views/List.vue" },
+            isPage: true,
           },
         ],
       },

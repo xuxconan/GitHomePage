@@ -15,8 +15,8 @@ const useRoutes = async () => {
       path: "/admin",
       name: "admin",
       component: () => import("../views/index.vue"),
-      // NavBar面包屑展示名
-      meta: { label: "管理后台" },
+      // NavBar面包屑展示名；isPage: 管理后台入口本身是页面（v1.2-r10 返回语义的落点）
+      meta: { label: "管理后台", isPage: true },
       children,
     },
   ];

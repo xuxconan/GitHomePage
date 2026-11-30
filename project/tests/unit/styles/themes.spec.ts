@@ -7,7 +7,7 @@ import themes from "@/styles/themes.module.scss";
 
 // vite CSS Modules 会将 :export 的键 hash 化（如 _erp-accent_5b4aa3）——按包含关系模糊取值
 const themeRecord = themes as unknown as Record<string, string>;
-const pick = (name: string, kind: "accent" | "strong"): string => {
+const pick = (name: string, kind: "accent" | "strong" | "bg" | "bg-soft"): string => {
   const key = Object.keys(themeRecord).find((k) => k.includes(`${name}-${kind}`));
   if (!key) throw new Error(`themes.module.scss 缺少导出：${name}-${kind}`);
   return themeRecord[key]!;
@@ -48,6 +48,18 @@ function hueDistance(a: number, b: number): number {
 
 const NAMES = Object.keys(ACCENTS);
 
+// 背景 token（v1.2-r10 整页换肤）：导出为 hsl(H, S%, L%) 字符串（dart-sass 也可能折算为 hex）
+const HSL_RE = /hsl\(([\d.]+),\s*([\d.]+)%,\s*([\d.]+)%\)/;
+const pickHsl = (name: string, kind: "bg" | "bg-soft"): { h: number; s: number; l: number } => {
+  const raw = pick(name, kind);
+  if (raw.startsWith("#")) return hexToHsl(raw);
+  const m = raw.match(HSL_RE);
+  if (!m) throw new Error(`背景导出格式异常：${name}-${kind} = ${raw}`);
+  return { h: Number(m[1]), s: Number(m[2]), l: Number(m[3]) };
+};
+
+const EXPECTED_HUES: Record<string, number> = { erp: 205, mes: 30, plm: 262, hrm: 335 };
+
 describe("子系统主题色板（同基调异色相）", () => {
   it(":export 与四主题全部导出且为合法 hex", () => {
     for (const name of ["erp", "mes", "plm", "hrm"] as const) {
@@ -84,5 +96,32 @@ describe("子系统主题色板（同基调异色相）", () => {
     for (const [name, hue] of Object.entries(expected)) {
       expect(Math.abs(hexToHsl(ACCENTS[name]!).h - hue)).toBeLessThanOrEqual(3);
     }
+  });
+});
+
+describe("背景三件 token（v1.2-r10 整页换肤）", () => {
+  it("同基调：四主题背景 S/L 一致（bg 25/8、bg-soft 30/14，容差 ±1），仅色相随主题", () => {
+    for (const kind of ["bg", "bg-soft"] as const) {
+      const base = pickHsl("erp", kind);
+      for (const name of ["mes", "plm", "hrm"] as const) {
+        const cur = pickHsl(name, kind);
+        expect(Math.abs(cur.s - base.s)).toBeLessThanOrEqual(1);
+        expect(Math.abs(cur.l - base.l)).toBeLessThanOrEqual(1);
+      }
+      const expectedS = kind === "bg" ? 25 : 30;
+      const expectedL = kind === "bg" ? 8 : 14;
+      expect(Math.abs(base.s - expectedS)).toBeLessThanOrEqual(1);
+      expect(Math.abs(base.l - expectedL)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("背景色相随主题约定色相（±3°）且互可辨识（环形距离 ≥ 40°）", () => {
+    const hues = (["erp", "mes", "plm", "hrm"] as const).map((n) => pickHsl(n, "bg").h);
+    (["erp", "mes", "plm", "hrm"] as const).forEach((name, i) => {
+      expect(Math.abs(hues[i]! - EXPECTED_HUES[name]!)).toBeLessThanOrEqual(3);
+      for (let j = i + 1; j < hues.length; j += 1) {
+        expect(hueDistance(hues[i]!, hues[j]!)).toBeGreaterThanOrEqual(40);
+      }
+    });
   });
 });

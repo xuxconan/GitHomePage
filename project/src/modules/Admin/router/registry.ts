@@ -49,12 +49,12 @@ export function registerMenus(nodes: readonly MenuNode[]): void {
       path: sysPath,
       name,
       component: ModuleLayout, // 左侧菜单侧边栏 + RouterView
-      meta: { label: sys.name, sysPath },
+      meta: { label: sys.name, sysPath, isPage: false }, // 布局路由是框架层级（redirect 会吞返回语义）
       children: pages.map((p) => ({
         path: p.route!.path.split("/").slice(1).join("/"), // 相对系统前缀
         name: p.route!.name,
         component: viewLoader(p.route!.component),
-        meta: { label: p.name },
+        meta: { label: p.name, isPage: p.isPage !== false },
       })),
       // 系统落地重定向：入口按钮 → 该系统首个可见页面
       redirect: { name: pages[0]!.route!.name },

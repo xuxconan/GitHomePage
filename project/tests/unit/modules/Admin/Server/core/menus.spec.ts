@@ -38,10 +38,13 @@ describe("filterMenus 权限过滤（纯函数）", () => {
         expect(perms.has(n.permission)).toBe(true); // 每项权限字符串都在清单
         if (n.children) {
           expect(n.route).toBeUndefined(); // 组节点不可跳转
+          expect(n.isPage).toBeUndefined(); // 组/系统是框架层级非页面（v1.2-r10）
           walk(n.children);
         } else {
           expect(n.route?.name).toBeTruthy();
           expect(n.route?.component.endsWith(".vue")).toBe(true);
+          expect(n.isPage).toBe(true); // 页面节点必须带页面标记（返回语义依据）
+          expect(n.route?.component).toMatch(/\/modules\/[^/]+\/views\//); // 组件在子模块 views 下
         }
       }
     };

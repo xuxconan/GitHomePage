@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // ModuleLayout —— 子模块布局（架构文档 v1.2-r9）：左侧菜单侧边栏（数据 = LoginController.Menus
-// 按系统前缀过滤的业务域/页面分组）+ 右侧 RouterView 业务页；根元素挂子系统主题 class（theme-erp 等）。
+// 按系统前缀过滤的业务域/页面分组）+ 右侧 RouterView 业务页。
+// 主题换肤不在本组件（v1.2-r10 上移 body 整页级联），本组件只做布局与菜单展示。
 // 纯展示组件：菜单数据来自客户端 MVC（LoginController），本组件不做业务判断。
 import { computed } from "vue";
 import { useRoute } from "vue-router";
@@ -16,7 +17,6 @@ const props = defineProps<{ sysPath?: string }>();
 const route = useRoute();
 // sysPath：优先显式 prop（直挂场景），否则取路由 meta（registry 注册时写入，v1.2-r9）
 const sysPath = computed(() => props.sysPath ?? (route.meta.sysPath as string) ?? "");
-const themeClass = computed(() => `theme-${sysPath.value}`);
 const sysLabel = computed(() => sysPath.value.toUpperCase());
 
 const groups = computed<SidebarGroup[]>(() => {
@@ -36,7 +36,7 @@ const isActive = (path: string): boolean => route.path === path;
 </script>
 
 <template>
-  <div class="module-layout" :class="themeClass">
+  <div class="module-layout">
     <aside class="module-layout__sidebar">
       <p class="module-layout__sys">{{ sysLabel }}</p>
       <section v-for="group in groups" :key="group.name" class="module-layout__group">

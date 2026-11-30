@@ -1,5 +1,6 @@
 // 全局基础样式
-// 子系统主题色板（同基调异色相）见 themes.scss——页面根元素挂 .theme-erp 等类即可整页换色
+// 子系统主题色板（同基调异色相）见 themes.scss——App.vue 按 route.meta.sysPath 把 .theme-<系统>
+// 挂到 document.body，CSS 变量级联实现整页换肤（v1.2-r10）
 @use "./themes.module.scss";
 @use "sass:color";
 
