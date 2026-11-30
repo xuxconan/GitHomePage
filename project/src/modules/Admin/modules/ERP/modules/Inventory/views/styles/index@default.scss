@@ -1,0 +1,64 @@
+// 库存查询页样式（v1.2-r12）：Tab 切换 + 低安全库存标红（语义色）；表格骨架复用共享组件。
+@import "../../../../styles/page.scss";
+
+.inv {
+  display: flex;
+  flex-direction: column;
+
+  &__stats {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding-bottom: 16px;
+  }
+
+  &__error {
+    margin: 0 0 12px;
+    padding: 8px 12px;
+    border: 1px solid #d06666; // 语义色 danger
+    border-radius: 4px;
+    color: #d06666;
+    font-size: 13px;
+  }
+
+  &__tabs {
+    display: flex;
+    gap: 4px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  &__tab {
+    padding: 7px 18px;
+    border: none;
+    background: transparent;
+    color: var(--color-text-dim);
+    font-size: 14px;
+    cursor: pointer;
+    border-radius: 4px 4px 0 0;
+
+    &:hover {
+      color: var(--color-accent);
+    }
+
+    &.is-active {
+      color: var(--color-accent);
+      font-weight: 600;
+      background: var(--color-accent-soft);
+    }
+  }
+
+  &__gap-low {
+    color: #d06666; // 语义色 danger
+    font-weight: 600;
+  }
+}
+
+// 低安全库存整行标红（DataTable rowClass 注入 is-low；语义色）
+:deep(.data-table__row.is-low) {
+  background: rgba(208, 102, 102, 0.12);
+
+  .data-table__td {
+    color: #d06666;
+  }
+}
