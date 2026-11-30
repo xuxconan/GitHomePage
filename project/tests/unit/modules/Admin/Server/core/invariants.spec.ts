@@ -3,7 +3,6 @@
 // 用例各自独立 core（sys.reset 回种子态后自建前置），互不污染。
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { STORAGE_KEYS } from "@/modules/Admin/modules/Server/core/data/storage";
 import { ERROR_CODE } from "@/modules/Admin/modules/Server/core/domain/error-codes";
 import { call, createTestCore, loginAdmin, readDataDb, type TestHarness } from "./harness";
 
@@ -37,16 +36,6 @@ async function chainToStarted(h: TestHarness): Promise<void> {
   await call(h.core, "wo.create", { productionOrderId: "MO-0001", qty: 10 });
   await call(h.core, "wo.pick", { id: "WO-0001" });
   await call(h.core, "wo.start", { id: "WO-0001" });
-}
-
-/** 篡改会话快照（构造横向越权上下文：另一用户 U-002、dataScope=own、持采购权限点） */
-async function impersonateOwnUser(h: TestHarness): Promise<void> {
-  const raw = h.storage.get(STORAGE_KEYS.session)!;
-  const session = JSON.parse(raw) as Record<string, unknown>;
-  session.id = "U-002";
-  session.username = "intruder";
-  session.dataScope = "own";
-  h.storage.set(STORAGE_KEYS.session, JSON.stringify(session));
 }
 
 describe("I1 库存恒非负（出库守卫）", () => {
@@ -283,19 +272,25 @@ describe("I11 id 唯一 / 引用存在", () => {
 });
 
 describe("I13 横向越权（own 数据权限）", () => {
-  it("own 用户操作他人单据 → 1001 且状态零变更", async () => {
-    const h = await fresh();
-    await chainToStarted(h); // PO-0001 createdBy = admin(U-001)
-    await impersonateOwnUser(h); // 构造 U-002（own）
-    const before = readDataDb(h.storage).purchaseOrders as DocLike[];
-    const r = await call(h.core, "po.cancel", { id: "PO-0001" }); // 他人单据
-    expect(r.body?.code).toBe(ERROR_CODE.FORBIDDEN);
-    const after = readDataDb(h.storage).purchaseOrders as DocLike[];
-    expect(after[0]!.status).toBe(before[0]!.status); // 状态零变更
-    // 本人单据放行：U-002 自己新建的采购单可取消
-    await call(h.core, "po.create", { supplier: "越权用户", lines: [{ materialCode: "A", qty: 1 }] });
-    const own = await call(h.core, "po.cancel", { id: "PO-0002" });
-    expect(own.body?.code).toBe(OK);
+  it("own 用户操作他人单据 → 1001 且状态零变更；本人单据放行（单元级：直接构造上下文）", async () => {
+    // 深导入引擎（tests 豁免边界规则）：服务端单元级构造第二用户上下文，验证横向拦截
+    const { createEngineService } = await import("@/modules/Admin/modules/Server/core/services/engine.service");
+    const { createInventoryService } = await import("@/modules/Admin/modules/Server/core/services/inventory.service");
+    const { buildSeedDb } = await import("@/modules/Admin/modules/Server/core/data/seed");
+    const now = Date.now();
+    const engine = createEngineService(createInventoryService(() => now), () => now, Math.random);
+    const db = buildSeedDb();
+    // 种子态造一张他人（U-001/admin）采购单：admin ctx 建单后，切换 own 用户 U-002 尝试取消
+    const adminCtx = { user: { id: "U-001", username: "admin", roleIds: [], permissions: ["po:create", "po:cancel"], dataScope: "all" as const } };
+    expect(engine.dispatch(db, adminCtx, "po.create", { supplier: "S", lines: [{ materialCode: "A", qty: 5 }] }).code).toBe(OK);
+    const intruderCtx = { user: { id: "U-002", username: "intruder", roleIds: [], permissions: ["po:create", "po:cancel"], dataScope: "own" as const } };
+    const before = (db.purchaseOrders[0] as { status: string }).status;
+    const r = engine.dispatch(db, intruderCtx, "po.cancel", { id: "PO-0001" }); // 他人单据
+    expect(r.code).toBe(ERROR_CODE.FORBIDDEN);
+    expect((db.purchaseOrders[0] as { status: string }).status).toBe(before); // 状态零变更
+    // 本人单据放行：U-002 自建单据可取消
+    expect(engine.dispatch(db, intruderCtx, "po.create", { supplier: "自建", lines: [{ materialCode: "A", qty: 1 }] }).code).toBe(OK);
+    expect(engine.dispatch(db, intruderCtx, "po.cancel", { id: "PO-0002" }).code).toBe(OK);
   });
 });
 

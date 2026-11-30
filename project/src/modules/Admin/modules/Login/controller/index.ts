@@ -1,5 +1,7 @@
+import type { MenuNode } from "../../../modules/Server/core";
 import Model from "./model";
 import * as Const from "./const";
+import { registerMenus, unregisterMenus } from "../../../router/registry";
 
 import {
   SendSmsCode,
@@ -7,6 +9,7 @@ import {
   Logout,
   HasSession,
   ClearSession,
+  LoadMenus,
 } from "../apis";
 
 class Controller {
@@ -24,6 +27,8 @@ class Controller {
   SmsCDTimer = Model.Inst.SmsCDTimer;
   SmsCode = Model.Inst.SmsCode;
   SmsUuid = Model.Inst.SmsUuid;
+  Menus = Model.Inst.Menus;
+  RoutesLoaded = Model.Inst.RoutesLoaded;
 
   constructor() {
     const self: any = this;
@@ -89,6 +94,9 @@ class Controller {
   async Logout() {
     const result = await Logout();
     this.SmsUuid = ""; // 验证码绑定会话一并清理（一次性语义）
+    this.Menus = [];
+    this.RoutesLoaded = false;
+    unregisterMenus(); // 登出移除动态注册的路由（v1.2-r8）
     ClearSession();
     return result;
   }
@@ -96,6 +104,23 @@ class Controller {
   /** 会话判定（路由守卫复用）：读服务端签发的会话凭证，同步无 Pinia 依赖 */
   HasSession() {
     return HasSession();
+  }
+
+  /** 拉取菜单并注册动态路由（登录后/刷新恢复时由守卫触发）；失败（会话失效等）返回 false */
+  async LoadMenus(): Promise<boolean> {
+    const result = await LoadMenus();
+    if (result.code !== 0) {
+      // 会话失效（1001 等）：清凭证与动态路由，交由守卫重定向登录页
+      this.Menus = [];
+      this.RoutesLoaded = false;
+      unregisterMenus();
+      ClearSession();
+      return false;
+    }
+    this.Menus = result.data as MenuNode[];
+    registerMenus(this.Menus);
+    this.RoutesLoaded = true;
+    return true;
   }
 }
 

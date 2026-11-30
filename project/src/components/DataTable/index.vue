@@ -8,7 +8,7 @@ export interface DataTableColumn {
   align?: "left" | "center" | "right";
 }
 
-const props = defineProps<{
+defineProps<{
   columns: DataTableColumn[];
   rows: Record<string, unknown>[];
   /** 行 key 字段名（缺省用索引） */

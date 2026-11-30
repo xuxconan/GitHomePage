@@ -45,7 +45,7 @@ describe("transportStub 连接层（C15）", () => {
     clock.advance(61_000); // 避开发送冷却
     const good = await loginViaRequest(stub);
     expect(good.code).toBe(0);
-    expect((good.data as { username: string }).username).toBe("admin");
+    expect((good.data as { user: { username: string } }).user.username).toBe("admin");
   });
 
   it("透明重握手：密钥 TTL 过期后 request 仍成功（401 → 重握手重放一次，对调用方透明）", async () => {
@@ -66,7 +66,8 @@ describe("transportStub 连接层（C15）", () => {
     clock.advance(0);
     await loginViaRequest(stub);
     const session = stub.session.read();
-    expect(session?.username).toBe("admin");
+    expect(session?.user.username).toBe("admin");
+    expect(typeof session?.token).toBe("string");
     stub.session.clear();
     expect(stub.session.read()).toBeNull();
   });

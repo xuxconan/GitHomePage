@@ -41,3 +41,14 @@ body {
   background-color: var(--color-bg);
   color: var(--color-text);
 }
+
+// 占位页统一样式（D4~D7 页面阶段实现前）
+.page-stub {
+  min-height: 40vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-dim);
+  font-size: 15px;
+  letter-spacing: 0.05em;
+}
