@@ -1,4 +1,72 @@
+<script setup lang="ts">
+// 生产订单新建页（D4，v1.2-r12）：单产品单数量（D6）——成品下拉 + 数量。
+// 下达时需产品有 active BOM（服务端守卫 MO_NO_ACTIVE_BOM）。
+import { onMounted } from "vue";
+import { useRouter } from "vue-router";
+
+import { showToast } from "../../../../../components/Toast/toast";
+import ProductionController from "../controller";
+
+const router = useRouter();
+const controller = ProductionController.Inst;
+
+async function submit(): Promise<void> {
+  const result = await controller.Submit();
+  if ("error" in result) {
+    controller.CreateError = result.error;
+    return;
+  }
+  showToast(`生产订单 ${result.id} 创建成功`);
+  await router.push({ name: "erp-production-list" });
+}
+
+onMounted(() => {
+  controller.ResetForm();
+  void controller.LoadMaterials();
+});
+</script>
+
 <template>
-  <!-- 占位页：业务功能随 D4~D7 页面阶段实现（路由由服务端菜单表驱动动态注册） -->
-  <main class="page-stub">生产订单新建 · 建设中</main>
+  <main class="doc-create">
+    <header class="doc-create__head">
+      <h2 class="doc-create__title">新建生产订单</h2>
+      <button class="doc-create__back" type="button" @click="router.back()">返回列表</button>
+    </header>
+
+    <p v-if="controller.CreateError" class="doc-create__error">{{ controller.CreateError }}</p>
+
+    <section class="doc-create__card">
+      <label class="doc-create__field">
+        <span class="doc-create__label">成品</span>
+        <select v-model="controller.ProductCode" class="doc-create__input">
+          <option value="" disabled>请选择成品</option>
+          <option v-for="m in controller.Materials.filter((x) => x.type === 'finished')" :key="m.code" :value="m.code">
+            {{ m.code }} · {{ m.name }}
+          </option>
+        </select>
+      </label>
+
+      <label class="doc-create__field">
+        <span class="doc-create__label">数量</span>
+        <input
+          v-model.number="controller.Qty"
+          class="doc-create__input doc-create__qty"
+          type="number"
+          min="1"
+          step="1"
+        />
+      </label>
+      <p class="doc-create__hint">单订单单产品（D6）：下达后按产品 active BOM 自动拆分工单</p>
+
+      <footer class="doc-create__footer">
+        <button class="doc-create__submit" type="button" :disabled="controller.Submitting" @click="submit">
+          {{ controller.Submitting ? "提交中…" : "提交生产订单" }}
+        </button>
+      </footer>
+    </section>
+  </main>
 </template>
+
+<style lang="scss" scoped>
+@import url("./styles/index@default.scss");
+</style>

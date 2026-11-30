@@ -144,11 +144,11 @@ onMounted(() => {
 </script>
 
 <template>
-  <main class="po-list">
-    <div class="po-list__stats">
+  <main class="doc-list">
+    <div class="doc-list__stats">
       <StatCard v-for="s in stats" :key="s.label" :label="s.label" :value="s.value" />
     </div>
-    <p v-if="controller.Error" class="po-list__error">{{ controller.Error }}</p>
+    <p v-if="controller.Error" class="doc-list__error">{{ controller.Error }}</p>
     <ListView
       :columns="COLUMNS"
       :rows="tableRows"
@@ -161,7 +161,7 @@ onMounted(() => {
       <template #actions>
         <button
           v-perm="'po:create'"
-          class="po-list__new"
+          class="doc-list__new"
           type="button"
           @click="router.push({ name: 'erp-purchase-create' })"
         >
@@ -175,13 +175,13 @@ onMounted(() => {
 
     <DetailDrawer v-model="drawerVisible" :title="current ? `采购单 ${current.id}` : ''" :width="520">
       <template v-if="current">
-        <dl class="po-list__meta">
+        <dl class="doc-list__meta">
           <div><dt>供应商</dt><dd>{{ current.supplier }}</dd></div>
           <div><dt>状态</dt><dd>{{ STATUS_META[current.status]?.label ?? current.status }}</dd></div>
           <div><dt>创建</dt><dd>{{ current.createdBy }} · {{ formatDateTime(current.createdAt) }}</dd></div>
         </dl>
 
-        <table class="po-list__lines">
+        <table class="doc-list__lines">
           <thead>
             <tr><th>物料</th><th>数量</th><th>已收</th><th>成交单价</th><th>操作</th></tr>
           </thead>
@@ -195,7 +195,7 @@ onMounted(() => {
                 <button
                   v-if="current.status === 'confirmed' && line.receivedQty < line.qty"
                   v-perm="'po:receive'"
-                  class="po-list__line-btn"
+                  class="doc-list__line-btn"
                   type="button"
                   @click="openReceive(line.materialCode, line.qty, line.receivedQty)"
                 >
@@ -207,9 +207,9 @@ onMounted(() => {
           </tbody>
         </table>
 
-        <div class="po-list__ops">
-          <button v-if="current.status === 'draft'" v-perm="'po:confirm'" class="po-list__op is-primary" type="button" @click="confirmOrder">确认</button>
-          <button v-if="current.status === 'draft' || current.status === 'confirmed'" v-perm="'po:cancel'" class="po-list__op is-danger" type="button" @click="cancelOrder">取消</button>
+        <div class="doc-list__ops">
+          <button v-if="current.status === 'draft'" v-perm="'po:confirm'" class="doc-list__op is-primary" type="button" @click="confirmOrder">确认</button>
+          <button v-if="current.status === 'draft' || current.status === 'confirmed'" v-perm="'po:cancel'" class="doc-list__op is-danger" type="button" @click="cancelOrder">取消</button>
         </div>
       </template>
     </DetailDrawer>
@@ -222,13 +222,13 @@ onMounted(() => {
       @update:model-value="(v: boolean) => { if (!v) receiveLine = null; }"
       @confirm="submitReceive"
     >
-      <div v-if="receiveLine" class="po-list__receive">
-        <p class="po-list__receive-line">物料 <b>{{ receiveLine.materialCode }}</b> · 剩余可收 {{ receiveLine.remaining }}</p>
-        <label class="po-list__receive-field">
+      <div v-if="receiveLine" class="doc-list__receive">
+        <p class="doc-list__receive-line">物料 <b>{{ receiveLine.materialCode }}</b> · 剩余可收 {{ receiveLine.remaining }}</p>
+        <label class="doc-list__receive-field">
           <span>本次收货数量</span>
           <input v-model.number="receiveQty" type="number" min="1" :max="receiveLine.remaining" />
         </label>
-        <p v-if="receiveError" class="po-list__receive-error">{{ receiveError }}</p>
+        <p v-if="receiveError" class="doc-list__receive-error">{{ receiveError }}</p>
       </div>
     </FormDialog>
   </main>

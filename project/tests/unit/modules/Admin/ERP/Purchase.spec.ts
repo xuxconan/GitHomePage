@@ -125,20 +125,20 @@ describe("采购单列表页", () => {
     await wrapper.findAll(".data-table__row")[0]!.trigger("click");
     expect(wrapper.find(".detail-drawer").exists()).toBe(true);
     expect(wrapper.find(".detail-drawer").text()).toContain("华东原料供应");
-    const ops = wrapper.findAll(".po-list__op").map((b) => b.text());
+    const ops = wrapper.findAll(".doc-list__op").map((b) => b.text());
     expect(ops).toEqual(["确认", "取消"]);
-    expect(wrapper.find(".po-list__line-btn").exists()).toBe(false); // draft 无收货
+    expect(wrapper.find(".doc-list__line-btn").exists()).toBe(false); // draft 无收货
     wrapper.unmount();
   });
 
   it("confirmed 单据抽屉出现行级收货按钮，弹窗预填剩余量并提交命令", async () => {
     const { wrapper } = await mountList();
     await wrapper.findAll(".data-table__row")[1]!.trigger("click");
-    const receiveBtn = wrapper.find(".po-list__line-btn");
+    const receiveBtn = wrapper.find(".doc-list__line-btn");
     expect(receiveBtn.exists()).toBe(true);
     await receiveBtn.trigger("click");
     expect(wrapper.find(".form-dialog").exists()).toBe(true);
-    const input = wrapper.find(".po-list__receive-field input");
+    const input = wrapper.find(".doc-list__receive-field input");
     expect((input.element as HTMLInputElement).value).toBe("30"); // 预填剩余 50-20
     await wrapper.find(".form-dialog__btn--primary").trigger("click");
     await flushPromises();
@@ -150,7 +150,7 @@ describe("采购单列表页", () => {
   it("抽屉确认命令：调用 po.confirm + 整体重查 + Toast", async () => {
     const { wrapper } = await mountList();
     await wrapper.findAll(".data-table__row")[0]!.trigger("click");
-    await wrapper.findAll(".po-list__op")[0]!.trigger("click"); // 确认
+    await wrapper.findAll(".doc-list__op")[0]!.trigger("click"); // 确认
     await flushPromises();
     expect(vi.mocked(apis.ConfirmPo)).toHaveBeenCalledWith("PO-0001");
     expect(vi.mocked(apis.QueryPurchaseOrders).mock.calls.length).toBeGreaterThanOrEqual(2); // 初始 + 重查
