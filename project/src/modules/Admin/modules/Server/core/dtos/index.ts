@@ -29,6 +29,7 @@ export type TransportMethod =
   | CommandType
   | "auth.login"
   | "auth.logout"
+  | "auth.menus"
   | "auth.currentUser"
   | "sms.send"
   | "query.list";

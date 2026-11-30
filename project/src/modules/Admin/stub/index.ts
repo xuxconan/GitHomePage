@@ -12,7 +12,7 @@ import {
   createCore,
   type BusinessResult,
   type Core,
-  type SessionUser,
+  type SessionPayload,
   type TransportMethod,
 } from "../modules/Server/core";
 import { aesGcmAlgorithm } from "../modules/Server/core/security/algorithm";
@@ -48,9 +48,9 @@ interface HandshakeKey {
 export interface TransportStub {
   /** 通用加密请求（含 401 透明重握手重放一次；仍失败抛 StubTransportError 防死循环） */
   request<T>(method: TransportMethod, args?: unknown): Promise<BusinessResult<T>>;
-  /** 会话存储透传：read = 服务端签发的会话凭证（无/损坏返回 null）；clear = 登出清理 */
+  /** 会话存储透传：read = 登录凭证 { token, user }（无/损坏返回 null）；clear = 登出清理 */
   session: {
-    read(): SessionUser | null;
+    read(): SessionPayload | null;
     clear(): void;
   };
 }
@@ -83,7 +83,8 @@ export function createTransportStub(core: Core = createCore(), deps: StubTranspo
     let lastError: StubTransportError | undefined;
     for (let attempt = 0; attempt < 2; attempt += 1) {
       if (!current) current = await core.exchange.handshake();
-      const payload = await aesGcmAlgorithm.encrypt(JSON.stringify({ method, args }), {
+      const token = core.session.read()?.token; // 会话凭证注入（无登录态则为 undefined）
+      const payload = await aesGcmAlgorithm.encrypt(JSON.stringify({ method, args, token }), {
         material: current.material,
       });
       const response = await core.exchange.send({ keyId: current.keyId, payload });

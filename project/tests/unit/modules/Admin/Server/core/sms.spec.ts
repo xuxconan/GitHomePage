@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { STORAGE_KEYS } from "@/modules/Admin/modules/Server/core/data/storage";
 
-import { call, createTestCore, type TestHarness } from "./harness";
+import { call, createTestCore, loginAdmin, type TestHarness } from "./harness";
 
 const ADMIN_PHONE = "18500000000";
 
@@ -100,19 +100,12 @@ describe("sms 验证码（模拟通道）", () => {
     expect(r.body?.code).toBe(9002);
   });
 
-  it("四要素登录成功后会话落盘，可执行业务查询（免权限分级②打通）", async () => {
+  it("四要素登录成功后会话落盘（含 token），可执行业务查询（免权限分级②打通）", async () => {
     const { core, storage } = createTestCore();
-    const send = await call(core, "sms.send", { phone: ADMIN_PHONE });
-    const { smsCode, uuid } = (send.body?.data as SmsData) ?? { smsCode: "", uuid: "" };
-    const login = await call(core, "auth.login", {
-      username: "admin",
-      password: "88888888",
-      phone: ADMIN_PHONE,
-      smsCode,
-      uuid,
-    });
-    expect(login.body?.code).toBe(0);
-    expect(storage.get(STORAGE_KEYS.session)).not.toBeNull();
+    await loginAdmin(core); // harness 自动记录 token 并随后续 call 携带
+    const session = JSON.parse(storage.get(STORAGE_KEYS.session)!) as { token: string; user: { username: string } };
+    expect(session.user.username).toBe("admin");
+    expect(session.token.length).toBeGreaterThan(0);
     const list = await call(core, "query.list", { resource: "materials" });
     expect(list.body?.code).toBe(0);
     expect(list.body?.data).toHaveLength(5);

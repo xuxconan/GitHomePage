@@ -18,3 +18,62 @@
   min-height: 0;
   width: 100%;
 }
+
+// 菜单导航（v1.2-r8 动态路由的临时形态，正式菜单 UI 属页面阶段）
+.admin__menus {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  padding: 24px;
+}
+
+.admin__menu-group {
+  min-width: 220px;
+}
+
+.admin__menu-title {
+  margin: 0 0 12px;
+  font-size: 15px;
+  color: var(--color-accent);
+}
+
+.admin__menu-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin__menu-link {
+  padding: 8px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-card);
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+  font-size: 14px;
+  width: 100%;
+
+  &:hover:not(:disabled) {
+    border-color: var(--color-border-accent);
+    color: var(--color-accent);
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+
+  &--group {
+    font-weight: 600;
+  }
+}
+
+.admin__menu-list--sub {
+  margin-top: 6px;
+  padding-left: 14px;
+  border-left: 1px solid var(--color-border);
+}

@@ -22,7 +22,7 @@ describe("dispatch 命令总线（po:create 端到端）", () => {
     expect(r.status).toBe(200);
     expect(r.body?.code).toBe(ERROR_CODE.FORBIDDEN);
     const anon = await call(h.core, "query.list", { resource: "purchaseOrders" });
-    expect(anon.body?.code).toBe(ERROR_CODE.NO_SESSION); // query.list 免权限点但需登录态（分级②）
+    expect(anon.body?.code).toBe(ERROR_CODE.FORBIDDEN); // 无 token → 会话失效（v1.2-r8 统一 1001）
     expect(readDataDb(h.storage).purchaseOrders).toEqual([]);
   });
 

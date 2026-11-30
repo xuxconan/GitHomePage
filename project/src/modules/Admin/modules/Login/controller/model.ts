@@ -1,4 +1,5 @@
 import { reactive } from "vue";
+import type { MenuNode } from "../../Server/core";
 
 type IModelProps = {
   username: string;
@@ -8,6 +9,10 @@ type IModelProps = {
   smsCDTimer: number;
   smsCode: string;
   smsUuid: string;
+  /** 服务端按权限过滤后的菜单树（动态路由数据源，登出/失效时清空） */
+  menus: MenuNode[];
+  /** 动态路由是否已注册（守卫据此决定拉取菜单并重放导航） */
+  routesLoaded: boolean;
 }
 type IModelExpose = {
   [K in keyof IModelProps as K extends string ? Capitalize<K> : K]: IModelProps[K];
@@ -28,6 +33,8 @@ class Model {
       smsCDTimer: 0,
       smsCode: "",
       smsUuid: "",
+      menus: [],
+      routesLoaded: false,
     });
     this.reactive = _reactive;
 

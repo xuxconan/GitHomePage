@@ -1,20 +1,29 @@
-// 认证控制器（§4.7 免权限分级①②）：四要素登录免权限（未登录语义）；logout/currentUser 免权限点但需登录态，
-// currentUser 无会话时幂等返回成功（data: null）——登录页是未登录/会话失效的重定向落点（越权测试返回页）。
-// 四要素（领域文档 D17 v1.5）：账号+密码+手机号+短信验证码同时验证；验证码绑定发送会话 uuid。
-// 校验顺序与错误分离：字段完整性 → 手机号格式（兜底）→ 登录信息匹配（1009，不消费验证码不计尝试）
-// → 验证码校验（uuid+码，1007 计数，两类皆错时优先提示验证码错误）→ 全部通过才消费建会话。
-// 凭据走不可逆散列比对（D15/C13）：服务端从不持有明文，即使传输加密被破译也不泄露密码。
+// 认证控制器（§4.7 免权限分级①②）：四要素登录免权限（未登录语义）；logout/currentUser/menus
+// 免权限点但需登录态（token 校验）。token 机制（架构文档 v1.2-r8）：登录签发随机 token →
+// 内存 KV（auth:token:* → userId，TTL 2h，服务端权威、不落盘）→ 登录响应 { token, user } →
+// 会话存储升级为 { token, user }；此后请求报文携带 token，服务端先验 token 再执行；
+// token 无效/过期 → 业务码 1001（会话失效，与 401 传输密钥失效分层）；登出吊销 token。
+// 四要素（领域文档 D17 v1.5）与错误分离校验顺序不变；凭据走不可逆散列比对（D15/C13）。
 import { STORAGE_KEYS, type StorageAdapter } from "../data/storage";
+import { filterMenus, MENU_TREE, type MenuNode } from "../data/menus";
 import { buildSessionUser } from "../domain/permissions";
 import { ERROR_CODE, fail } from "../domain/error-codes";
 import { ok, type BusinessResult } from "../dtos";
 import type { FactoryDb, Role, SessionUser, User } from "../domain/types";
+import type { MemoryKv } from "../services/kv.service";
 import type { HashAlgorithm } from "../security/hash";
-import type { createDemoService } from "../services/demo.service";
 import type { createSmsService } from "../services/sms.service";
 
 type SmsService = ReturnType<typeof createSmsService>;
-type DemoService = ReturnType<typeof createDemoService>;
+
+const TOKEN_TTL_MS = 2 * 60 * 60 * 1000;
+const PHONE_PATTERN = /^1[3-9]\d{9}$/;
+
+/** 登录会话凭证（客户端会话存储形状）：token 由服务端签发，user 为角色快照 */
+export interface SessionPayload {
+  token: string;
+  user: SessionUser;
+}
 
 export interface LoginArgs {
   username?: unknown;
@@ -25,19 +34,22 @@ export interface LoginArgs {
 }
 
 export interface AuthController {
-  login(args: LoginArgs): Promise<BusinessResult<SessionUser>>;
-  logout(): BusinessResult<null>;
-  currentUser(): BusinessResult<SessionUser | null>;
+  login(args: LoginArgs): Promise<BusinessResult<SessionPayload>>;
+  /** 校验 token → 会话用户（无效/过期返回 null，由 transport 转业务码 1001） */
+  verifyToken(token: string | undefined): SessionUser | null;
+  /** 吊销 token + 清理会话存储 */
+  logout(token: string | undefined): BusinessResult<null>;
+  menus(token: string | undefined): BusinessResult<MenuNode[]>;
 }
-
-const PHONE_PATTERN = /^1[3-9]\d{9}$/;
 
 export function createAuthController(deps: {
   getDb: () => FactoryDb;
   storage: StorageAdapter;
   hash: HashAlgorithm;
   sms: SmsService;
-  demo: DemoService;
+  kv: MemoryKv;
+  random: () => number;
+  demo: { ensureDemoData(user: SessionUser): void };
 }): AuthController {
   function rolesOf(db: FactoryDb, user: User): Role[] {
     const roles: Role[] = [];
@@ -48,15 +60,23 @@ export function createAuthController(deps: {
     return roles;
   }
 
-  function openSession(user: User): SessionUser {
+  /** 签发随机 token：内存 KV 持有（userId → 会话用户），TTL 2h，服务端权威 */
+  function issueToken(user: User): string {
+    const token = Array.from({ length: 32 }, () => "0123456789abcdef"[Math.floor(deps.random() * 16)]).join("");
+    deps.kv.set(`auth:token:${token}`, user.id, TOKEN_TTL_MS);
+    return token;
+  }
+
+  function openSession(user: User): SessionPayload {
     const session = buildSessionUser(user, rolesOf(deps.getDb(), user));
-    deps.storage.set(STORAGE_KEYS.session, JSON.stringify(session));
-    return session;
+    const token = issueToken(user);
+    deps.storage.set(STORAGE_KEYS.session, JSON.stringify({ token, user: session }));
+    return { token, user: session };
   }
 
   return {
     /** 四要素登录（D17 v1.5）：字段完整性 → 手机号格式（兜底）→ 登录信息匹配（1009，不消费
-     *  验证码不计尝试）→ 验证码校验（uuid+码，1007 计数，优先于登录错误提示）→ 消费建会话 */
+     *  验证码不计尝试）→ 验证码校验（uuid+码，9002 计数，优先于登录错误提示）→ 消费建会话 */
     async login(args) {
       const { username, password, phone, smsCode, uuid } = args ?? {};
       if (
@@ -70,40 +90,48 @@ export function createAuthController(deps: {
       if (!PHONE_PATTERN.test(phone)) {
         fail(ERROR_CODE.PHONE_FORMAT_INVALID, `bad phone format: ${phone}`); // 服务端兜底（前端发送前已本地拦截）
       }
-      // 登录信息结算（先解析不结算失败）：账号+密码(hash)+手机号指向同一用户？
+      // 登录信息匹配（账号+密码(hash)+手机号指向同一用户）——失败 1009；此时不消费验证码不计尝试，
+      // 用户改对密码即可用原验证码重试（码 TTL 5 分钟兜底）
       const user = deps.getDb().users.find((u) => u.username === username) ?? null;
       let loginOk = false;
       if (user && user.phone === phone) {
         const digest = await deps.hash.digest(password);
         loginOk = digest === user.passwordHash;
       }
-      // 验证码校验（uuid+码，1007 计数）——**两类皆错时优先提示验证码错误**（校验先于登录结算失败，D17 v1.5）
+      // 验证码校验（uuid+码，9002 计数）——**两类皆错时优先提示验证码错误**（校验先于登录结算失败，D17 v1.5）
       deps.sms.checkCode(deps.getDb(), phone, smsCode, typeof uuid === "string" ? uuid : "");
       // 验证码通过后结算登录信息（1009）——此时不消费验证码不计尝试
       if (!loginOk || !user) fail(ERROR_CODE.AUTH_FAILED, "username/password/phone mismatch");
       // 登录成功才消费验证码（一次性）
       deps.sms.consume(phone);
-      const session = openSession(user);
+      const payload = openSession(user);
       // 演示数据 ensure（Phase C/C1）：登录成功后同步执行（三态检查，必要时生成），结束后才返回登录成功
-      deps.demo.ensureDemoData(session);
-      return ok(session);
+      deps.demo.ensureDemoData(payload.user);
+      return ok(payload);
     },
 
-    /** 幂等：无会话也返回成功 */
-    logout() {
+    /** token → 会话用户：KV 查 userId → 按当前角色快照重建（无效/过期/用户不存在 → null） */
+    verifyToken(token) {
+      if (typeof token !== "string" || token === "") return null;
+      const userId = deps.kv.get(`auth:token:${token}`);
+      if (typeof userId !== "string") return null; // 惰性过期或已吊销
+      const user = deps.getDb().users.find((u) => u.id === userId);
+      if (!user) return null;
+      return buildSessionUser(user, rolesOf(deps.getDb(), user));
+    },
+
+    /** 登出：吊销 token（服务端）+ 清理会话存储（客户端） */
+    logout(token) {
+      if (typeof token === "string" && token !== "") deps.kv.delete(`auth:token:${token}`);
       deps.storage.remove(STORAGE_KEYS.session);
       return ok(null);
     },
 
-    /** 无会话幂等返回 data: null（路由守卫据此重定向登录页） */
-    currentUser() {
-      const raw = deps.storage.get(STORAGE_KEYS.session);
-      if (raw === null) return ok(null);
-      try {
-        return ok(JSON.parse(raw) as SessionUser);
-      } catch {
-        return ok(null); // 会话数据损坏视为未登录
-      }
+    /** 菜单树按登录用户权限过滤（超管 ["*"] 直通；组自底向上） */
+    menus(token) {
+      const user = this.verifyToken(token);
+      if (!user) fail(ERROR_CODE.FORBIDDEN, "session token invalid");
+      return ok(filterMenus(MENU_TREE, user.permissions));
     },
   };
 }

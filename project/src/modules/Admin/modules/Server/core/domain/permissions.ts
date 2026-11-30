@@ -4,7 +4,9 @@
 import type { CommandType } from "../dtos";
 import type { DataScope, Role, SessionUser, User } from "./types";
 
+// 权限字符串表（领域文档 v1.7：三类共 48 项）——菜单与接口共用同一清单
 export const PERMISSIONS = [
+  // 接口操作点（25）
   "po:create", "po:confirm", "po:receive", "po:cancel",
   "so:create", "so:confirm", "so:ship", "so:cancel",
   "mo:create", "mo:release", "mo:cancel",
@@ -12,6 +14,16 @@ export const PERMISSIONS = [
   "eco:create", "eco:submit", "eco:approve", "eco:reject", "eco:release", "eco:cancel",
   "eq:maintain", "eq:resume",
   "sys:reset",
+  // 页面访问点（10）
+  "po:list", "so:list", "mo:list", "inventory:list",
+  "wo:list", "wo:execute", "eq:list",
+  "bom:list", "eco:list",
+  "hrm:list",
+  // 菜单结构点（13：4 系统组 + 9 业务域组）
+  "menu:erp", "menu:erp-purchase", "menu:erp-sales", "menu:erp-production", "menu:erp-inventory",
+  "menu:mes", "menu:mes-workorder", "menu:mes-equipment",
+  "menu:plm", "menu:plm-product", "menu:plm-eco",
+  "menu:hrm", "menu:hrm-staff",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
