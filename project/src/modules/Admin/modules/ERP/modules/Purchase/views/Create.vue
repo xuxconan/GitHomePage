@@ -1,4 +1,86 @@
+<script setup lang="ts">
+// 采购单新建页（D4，v1.2-r12）：供应商 + 行项目编辑器（原料字典下拉 + 正整数数量）。
+// client 预校验（controller.ValidateForm）→ po.create → 成功 Toast + 跳回列表页（评审决议②）；
+// 服务端校验为最终防线，业务码文案展示在表单顶部。
+import { onMounted } from "vue";
+import { useRouter } from "vue-router";
+
+import { showToast } from "../../../../../components/Toast/toast";
+import PurchaseController from "../controller";
+
+const router = useRouter();
+const controller = PurchaseController.Inst;
+
+const RAW_MATERIALS_PLACEHOLDER = "请选择原料";
+
+async function submit(): Promise<void> {
+  const result = await controller.Submit();
+  if ("error" in result) {
+    controller.CreateError = result.error;
+    return;
+  }
+  showToast(`采购单 ${result.id} 创建成功`);
+  await router.push({ name: "erp-purchase-list" });
+}
+
+onMounted(() => {
+  controller.ResetForm();
+  void controller.LoadMaterials();
+});
+</script>
+
 <template>
-  <!-- 占位页：业务功能随 D4~D7 页面阶段实现（路由由服务端菜单表驱动动态注册） -->
-  <main class="page-stub">采购单新建 · 建设中</main>
+  <main class="doc-create">
+    <header class="doc-create__head">
+      <h2 class="doc-create__title">新建采购单</h2>
+      <button class="doc-create__back" type="button" @click="router.back()">返回列表</button>
+    </header>
+
+    <p v-if="controller.CreateError" class="doc-create__error">{{ controller.CreateError }}</p>
+
+    <section class="doc-create__card">
+      <label class="doc-create__field">
+        <span class="doc-create__label">供应商</span>
+        <input
+          v-model="controller.Supplier"
+          class="doc-create__input"
+          type="text"
+          placeholder="供应商名称（必填）"
+        />
+      </label>
+
+      <div class="doc-create__lines">
+        <p class="doc-create__label">行项目（原料）</p>
+        <div v-for="(line, i) in controller.Lines" :key="i" class="doc-create__line">
+          <select v-model="line.materialCode" class="doc-create__input" :aria-label="`第 ${i + 1} 行物料`">
+            <option value="" disabled>{{ RAW_MATERIALS_PLACEHOLDER }}</option>
+            <option v-for="m in controller.Materials.filter((x) => x.type === 'raw')" :key="m.code" :value="m.code">
+              {{ m.code }} · {{ m.name }}
+            </option>
+          </select>
+          <input
+            v-model.number="line.qty"
+            class="doc-create__input doc-create__qty"
+            type="number"
+            min="1"
+            step="1"
+            aria-label="数量"
+          />
+          <button class="doc-create__line-remove" type="button" aria-label="移除行" @click="controller.RemoveLine(i)">×</button>
+        </div>
+        <button class="doc-create__line-add" type="button" @click="controller.AddLine">+ 添加行</button>
+        <p v-if="controller.Lines.length === 0" class="doc-create__lines-hint">尚未添加行项目</p>
+      </div>
+
+      <footer class="doc-create__footer">
+        <button class="doc-create__submit" type="button" :disabled="controller.Submitting" @click="submit">
+          {{ controller.Submitting ? "提交中…" : "提交采购单" }}
+        </button>
+      </footer>
+    </section>
+  </main>
 </template>
+
+<style lang="scss" scoped>
+@import url("./styles/index@default.scss");
+</style>

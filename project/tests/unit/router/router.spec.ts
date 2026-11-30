@@ -69,9 +69,10 @@ describe("router 动态菜单路由（v1.2-r8）", () => {
 
     // 挂载真实 App（RouterView 渲染动态页面），等待异步组件 chunk 加载完成
     const app = mount(App, { attachTo: document.body, global: { plugins: [createPinia(), router] } });
-    await settleFor(() => document.body.textContent!.includes("采购单列表 · 建设中"));
+    await settleFor(() => document.body.textContent!.includes("单据总数")); // D4 真页面（StatCard 标记）
     console.log("STEP6 rendered");
-    expect(document.body.textContent).toContain("采购单列表 · 建设中");
+    expect(document.body.textContent).toContain("单据总数");
+    expect(document.body.textContent).toContain("新建采购单");
     app.unmount();
 
     console.log("STEP7 logout");
@@ -85,6 +86,7 @@ describe("router 动态菜单路由（v1.2-r8）", () => {
   }, 30000);
 
   it("清会话后访问业务页 → 守卫重定向登录页（守卫先于 404 兜底；token 失效路径由 menus.spec 覆盖）", async () => {
+    await LoginController.Inst.Logout(); // 防上例中断遗留会话：先强制清会话+移除动态路由
     window.localStorage.clear();
     await router.push("/admin/erp/purchase/list"); // catch-all 匹配 → 守卫 → 未登录
     await settleFor(() => router.currentRoute.value.name === "login");
