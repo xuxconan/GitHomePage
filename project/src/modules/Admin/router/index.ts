@@ -42,6 +42,9 @@ const beforeEach: SubRouter["beforeEach"] = async (to) => {
   if (!isRegistered()) {
     const ok = await LoginController.Inst.LoadMenus();
     if (!ok) return "/admin/login";
+    // 重放导航（v1.2-r12 修）：路由匹配先于守卫——刷新/直达业务页时动态路由尚未注册，
+    // 目标已被解析为 not-found；注册完成后必须重新解析目标，否则渲染 404
+    return to.fullPath;
   }
   return undefined;
 };

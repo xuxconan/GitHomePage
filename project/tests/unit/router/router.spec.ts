@@ -50,7 +50,7 @@ describe("router 动态菜单路由（v1.2-r8）", () => {
     expect(router.currentRoute.value.name).toBe("not-found");
   });
 
-  it("登录 → 拉菜单动态注册 → 业务页可达；登出 → 移除 → 业务页不可达", async () => {
+  it("登录 → 拉菜单动态注册 → 业务页可达", async () => {
     window.localStorage.clear();
     console.log("STEP1 login");
     await realLogin();
@@ -74,19 +74,21 @@ describe("router 动态菜单路由（v1.2-r8）", () => {
     expect(document.body.textContent).toContain("单据总数");
     expect(document.body.textContent).toContain("新建采购单");
     app.unmount();
-
-    console.log("STEP7 logout");
-    await LoginController.Inst.Logout(); // 吊销 token + 清会话 + 移除动态路由
-    console.log("STEP8 logout done, hasRoute:", router.hasRoute("erp-purchase-list"));
-    expect(router.hasRoute("erp-purchase-list")).toBe(false);
-    await router.push("/admin/erp/purchase/list");
-    await settleFor(() => router.currentRoute.value.name !== "erp-purchase-list");
-    expect(router.currentRoute.value.name).not.toBe("erp-purchase-list"); // 已移除（404 兜底）
-    expect(LoginController.Inst.HasSession()).toBe(false);
   }, 30000);
 
-  it("清会话后访问业务页 → 守卫重定向登录页（守卫先于 404 兜底；token 失效路径由 menus.spec 覆盖）", async () => {
-    await LoginController.Inst.Logout(); // 防上例中断遗留会话：先强制清会话+移除动态路由
+  it("刷新恢复：保会话移除动态路由后直访业务页 → 守卫拉菜单注册并重放导航（v1.2-r12 修 404）", async () => {
+    // 模拟 F5：路由模块重建 → 动态路由消失，但会话（storage + 服务端 KV）仍在
+    unregisterAll();
+    expect(router.hasRoute("erp-purchase-list")).toBe(false);
+    await router.push("/admin/erp/purchase/list");
+    await settleFor(() => router.currentRoute.value.name === "erp-purchase-list", 12000);
+    expect(router.currentRoute.value.name).toBe("erp-purchase-list"); // 修复前此处渲染 not-found
+  }, 20000);
+
+  it("登出吊销 + 清会话后访问业务页 → 守卫重定向登录页（守卫先于 404 兜底；token 失效路径由 menus.spec 覆盖）", async () => {
+    await LoginController.Inst.Logout(); // 吊销 token + 清会话 + 移除动态路由
+    expect(router.hasRoute("erp-purchase-list")).toBe(false);
+    expect(LoginController.Inst.HasSession()).toBe(false);
     window.localStorage.clear();
     await router.push("/admin/erp/purchase/list"); // catch-all 匹配 → 守卫 → 未登录
     await settleFor(() => router.currentRoute.value.name === "login");
