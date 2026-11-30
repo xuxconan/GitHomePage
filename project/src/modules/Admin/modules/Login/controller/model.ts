@@ -13,6 +13,8 @@ type IModelProps = {
   menus: MenuNode[];
   /** 动态路由是否已注册（守卫据此决定拉取菜单并重放导航） */
   routesLoaded: boolean;
+  /** 当前用户权限字符串（v-perm 显隐依据；超管含 "*"；登录成功/刷新恢复时装载，登出清空） */
+  permissions: string[];
 }
 type IModelExpose = {
   [K in keyof IModelProps as K extends string ? Capitalize<K> : K]: IModelProps[K];
@@ -35,6 +37,7 @@ class Model {
       smsUuid: "",
       menus: [],
       routesLoaded: false,
+      permissions: [],
     });
     this.reactive = _reactive;
 

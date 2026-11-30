@@ -1,0 +1,42 @@
+// 分页器：左侧总数、右侧翻页；紧凑行内布局。
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 12px 0 0;
+
+  &__total {
+    font-size: 13px;
+    color: var(--color-text-dim);
+  }
+
+  &__page {
+    min-width: 48px;
+    text-align: center;
+    font-size: 13px;
+    color: var(--color-text);
+  }
+
+  &__btn {
+    width: 26px;
+    height: 26px;
+    border: 1px solid var(--color-border);
+    border-radius: 4px;
+    background: var(--color-card);
+    color: var(--color-text);
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      border-color: var(--color-border-accent);
+      color: var(--color-accent);
+    }
+
+    &:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+  }
+}

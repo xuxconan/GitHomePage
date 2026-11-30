@@ -10,6 +10,7 @@ import {
   HasSession,
   ClearSession,
   LoadMenus,
+  CurrentUser,
 } from "../apis";
 
 class Controller {
@@ -29,6 +30,7 @@ class Controller {
   SmsUuid = Model.Inst.SmsUuid;
   Menus = Model.Inst.Menus;
   RoutesLoaded = Model.Inst.RoutesLoaded;
+  Permissions = Model.Inst.Permissions;
 
   constructor() {
     const self: any = this;
@@ -82,19 +84,24 @@ class Controller {
   }
 
   async Login() {
-    return Login({
+    const result = await Login({
       username: this.Username,
       password: this.Password,
       phone: this.Phone,
       uuid: this.SmsUuid,
       smsCode: this.SmsCode,
     });
+    if (result.code === 0) {
+      this.Permissions = [...result.data.user.permissions]; // SessionPayload.user.permissions（readonly → 拷贝）
+    }
+    return result;
   }
 
   async Logout() {
     const result = await Logout();
     this.SmsUuid = ""; // 验证码绑定会话一并清理（一次性语义）
     this.Menus = [];
+    this.Permissions = [];
     this.RoutesLoaded = false;
     unregisterAll(); // 登出移除动态注册的路由（v1.2-r8）
     ClearSession();
@@ -112,12 +119,14 @@ class Controller {
     if (result.code !== 0) {
       // 会话失效（1001 等）：清凭证与动态路由，交由守卫重定向登录页
       this.Menus = [];
+      this.Permissions = [];
       this.RoutesLoaded = false;
       unregisterAll();
       ClearSession();
       return false;
     }
     this.Menus = result.data as MenuNode[];
+    this.Permissions = [...(CurrentUser()?.permissions ?? [])]; // 刷新恢复路径：权限串随会话装载（v1.2-r12）
     registerMenus(this.Menus);
     this.RoutesLoaded = true;
     return true;

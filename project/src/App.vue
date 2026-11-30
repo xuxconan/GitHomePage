@@ -4,6 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 
 import Loading from "@/components/Loading/index.vue";
 import NavBar from "@/components/NavBar/index.vue";
+import Toast from "@/modules/Admin/components/Toast/index.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -33,4 +34,5 @@ router.onError(() => loadingRef.value?.hide());
   <NavBar v-if="showNavBar" />
   <RouterView />
   <Loading ref="loadingRef" />
+  <Toast />
 </template>

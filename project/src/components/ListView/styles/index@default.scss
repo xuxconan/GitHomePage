@@ -1,0 +1,5 @@
+// 列表页组合容器：纵向排布（筛选栏 / 表格 / 分页器），自身无装饰。
+.list-view {
+  display: flex;
+  flex-direction: column;
+}
