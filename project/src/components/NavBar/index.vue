@@ -3,8 +3,6 @@ import { computed } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import type { RouteRecordName } from "vue-router";
 
-import LoginController from "@/modules/Admin/modules/Login/controller";
-
 const route = useRoute();
 const router = useRouter();
 
@@ -29,14 +27,6 @@ function goBack() {
   const target = crumbs.value[crumbs.value.length - 2] ?? crumbs.value[0];
   router.push({ name: target.name });
 }
-
-/** 登出（v1.2-r8）：服务端吊销 token + 清会话 + 移除动态路由，回登录页；登录页自身不显示 */
-const showLogout = computed(() => route.path !== "/admin/login");
-
-async function logout() {
-  await LoginController.Inst.Logout();
-  router.push("/admin/login");
-}
 </script>
 
 <template>
@@ -50,7 +40,6 @@ async function logout() {
       </RouterLink>
       <span v-else class="navbar__crumb navbar__crumb--current">{{ crumb.label }}</span>
     </template>
-    <button v-if="showLogout" class="navbar__logout" type="button" @click="logout">登出</button>
   </nav>
 </template>
 

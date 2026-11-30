@@ -75,20 +75,3 @@
     font-weight: 600;
   }
 }
-
-// 登出按钮（v1.2-r8）：右对齐，弱化样式
-.navbar__logout {
-  margin-left: auto;
-  padding: 4px 12px;
-  border: 1px solid var(--color-border-accent);
-  border-radius: 4px;
-  background: transparent;
-  color: var(--color-text-dim);
-  cursor: pointer;
-  font-size: 13px;
-
-  &:hover {
-    color: var(--color-accent);
-    border-color: var(--color-accent);
-  }
-}

@@ -1,0 +1,18 @@
+.admin {
+  display: flex;
+  flex-direction: column;
+  // 渲染在Admin父页的RouterView容器内，高度填满父容器而非视口
+  min-height: 100%;
+  padding: 1.5rem;
+  box-sizing: border-box;
+}
+
+.admin__placeholder {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  color: var(--color-text-dim);
+  letter-spacing: 0.06em;
+}

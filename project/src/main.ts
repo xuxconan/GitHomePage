@@ -3,7 +3,6 @@ import { createPinia } from "pinia";
 
 import App from "./App.vue";
 import router, { initRoutes } from "./router";
-import { setRouter } from "./modules/Admin/router/registry";
 
 // 全局基础样式
 import "./styles/index.scss";
@@ -16,6 +15,5 @@ registerSW({ immediate: true });
 initRoutes()
   .catch((err) => console.error("模块路由初始化失败", err))
   .finally(() => {
-    setRouter(router); // 注入动态路由注册表（菜单驱动 addRoute/removeRoute，v1.2-r8）
     createApp(App).use(createPinia()).use(router).mount("#app");
   });

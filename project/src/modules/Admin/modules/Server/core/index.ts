@@ -5,8 +5,8 @@ import type { Envelope, ExchangeResponse } from "./dtos";
 import { createOldestHistoryPolicy, type EvictionPolicy } from "./data/eviction";
 import { buildSeedDb } from "./data/seed";
 import { localStorageAdapter, STORAGE_KEYS, type StorageAdapter } from "./data/storage";
-import type { FactoryDb } from "./domain/types";
-import { createAuthController, type SessionPayload } from "./controllers/auth.controller";
+import type { FactoryDb, SessionUser } from "./domain/types";
+import { createAuthController } from "./controllers/auth.controller";
 import { createDemoService } from "./services/demo.service";
 import { createEngineService } from "./services/engine.service";
 import { createInventoryService } from "./services/inventory.service";
@@ -31,9 +31,9 @@ export interface Core {
     handshake(): Promise<{ keyId: string; material: string }>;
     send(envelope: Envelope): Promise<ExchangeResponse>;
   };
-  /** 服务端会话访问器（§4.4 装配草图中的 session 位）：供客户端桩读取凭证（{ token, user }）与登出清理 */
+  /** 服务端会话访问器（§4.4 装配草图中的 session 位）：供客户端桩同步会话缓存与登出清理 */
   readonly session: {
-    read(): SessionPayload | null;
+    read(): SessionUser | null;
     clear(): void;
   };
 }
@@ -88,7 +88,7 @@ export function createCore(deps: CoreDeps = {}): Core {
       clockOverride = t;
     },
   });
-  const auth = createAuthController({ getDb: () => db, storage: d.storage, hash: d.hash, sms, kv, random: d.random, demo });
+  const auth = createAuthController({ getDb: () => db, storage: d.storage, hash: d.hash, sms, demo });
 
   /** 写入管线：序列化 → 超阈值压缩 → 再序列化 → 保存（D18） */
   function persistDb(): void {
@@ -124,13 +124,11 @@ export function createCore(deps: CoreDeps = {}): Core {
   });
 
   const session = {
-    /** 会话凭证读取：登录后为 { token, user }（v1.2-r8）；无/损坏返回 null */
-    read(): SessionPayload | null {
+    read(): SessionUser | null {
       const raw = d.storage.get(STORAGE_KEYS.session);
       if (raw === null) return null;
       try {
-        const payload = JSON.parse(raw) as SessionPayload;
-        return typeof payload.token === "string" && payload.user ? payload : null;
+        return JSON.parse(raw) as SessionUser;
       } catch {
         return null; // 会话损坏视为未登录
       }
@@ -150,8 +148,6 @@ export function createCore(deps: CoreDeps = {}): Core {
 }
 
 // ── 公共类型面（深导入禁令下，外部类型引用一律经此转出）──
-export type { SessionPayload };
-export type { MenuNode } from "./data/menus";
 export type {
   Bom,
   BomLine,

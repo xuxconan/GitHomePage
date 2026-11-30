@@ -49,25 +49,16 @@ export interface CallResult {
   body?: { code: number; data?: unknown };
 }
 
-/** per-core token 台架（模拟客户端桩的凭证注入：登录后自动随报文携带） */
-const tokens = new WeakMap<Core, string>();
-
-/** 握手 → 加密调用（自动携带登录 token，v1.2-r8）→ 解密应答（模拟客户端桩的完整链路） */
+/** 握手 → 加密调用 → 解密应答（模拟客户端桩的完整链路） */
 export async function call(core: Core, method: string, args?: unknown): Promise<CallResult> {
   const { keyId, material } = await core.exchange.handshake();
-  const token = tokens.get(core);
-  const payload = await aesGcmAlgorithm.encrypt(JSON.stringify({ method, args, token }), { material });
+  const payload = await aesGcmAlgorithm.encrypt(JSON.stringify({ method, args }), { material });
   const response = await core.exchange.send({ keyId, payload });
   if (response.status !== 200) return { status: response.status };
   const body = JSON.parse(await aesGcmAlgorithm.decrypt(response.payload, { material })) as {
     code: number;
-    data?: { token?: string } | unknown;
+    data?: unknown;
   };
-  // 登录成功自动记录 token（v1.2-r8：此后 call 自动携带，模拟 stub 凭证注入）
-  if (method === "auth.login" && body.code === 0) {
-    const { token } = body.data as { token: string };
-    tokens.set(core, token);
-  }
   return { status: 200, body };
 }
 
@@ -84,14 +75,6 @@ export async function loginAdmin(core: Core): Promise<void> {
     uuid,
   });
   if (login.status !== 200 || login.body?.code !== 0) throw new Error("admin 登录失败");
-  // 记录 token（登录响应 v1.2-r8：{ token, user }），此后 call 自动携带
-  const { token } = login.body!.data as { token: string };
-  tokens.set(core, token);
-}
-
-/** 主动清除 harness 持有的 token（登出/失效场景用） */
-export function forgetToken(core: Core): void {
-  tokens.delete(core);
 }
 
 export function readDataDb(storage: StorageAdapter): Record<string, unknown> {

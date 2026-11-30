@@ -1,6 +1,6 @@
 // 登录域业务 API 封装（MVC 的 apis 层）：经 transportStub.request（连接层一般化请求）调服务端。
 // 会话判定/清理也在此出口（守卫与 controller 经此使用，不直接触碰连接层细节）。
-import type { MenuNode, SessionPayload, SmsSendData } from "../../../modules/Server/core";
+import type { SessionUser, SmsSendData } from "../../../modules/Server/core";
 import { transportStub } from "../../../stub";
 
 export function SendSmsCode(phone: string) {
@@ -15,16 +15,11 @@ export function Login(info: {
   uuid: string;
   smsCode: string;
 }) {
-  return transportStub.request<SessionPayload>("auth.login", info);
+  return transportStub.request<SessionUser>("auth.login", info);
 }
 
 export function Logout() {
   return transportStub.request<null>("auth.logout");
-}
-
-/** 菜单树（服务端按登录用户权限过滤，动态路由数据源） */
-export function LoadMenus() {
-  return transportStub.request<MenuNode[]>("auth.menus");
 }
 
 /** 会话判定（路由守卫/控制器用）：读服务端签发的会话凭证（同步、无缓存一致性烦恼） */

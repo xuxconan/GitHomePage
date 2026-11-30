@@ -6,11 +6,10 @@ import ButtonLayout from "@/components/ButtonLayout/index.vue";
 
 const route = useRoute();
 
-// 父路由本身（/admin）显示子模块入口，命中子模块（ERP/MES/PLM/HRM）时渲染其页面
-// （子模块页面 = 模块布局：左侧菜单侧边栏 + 右侧业务页，路由由菜单表驱动动态注册）
+// 父路由本身（/admin）显示子模块入口，命中子模块（ERP/MES/PLM）时渲染其页面
 const isRoot = computed(() => route.name === "admin");
 
-// 子模块入口按钮：点击进入模块布局（先重定向到该系统首个可见页面）
+// 子模块入口按钮
 const routes = [
   {
     label: "ERP",
@@ -29,7 +28,7 @@ const routes = [
   },
   {
     label: "HRM",
-    desc: "人力资源",
+    desc: "人力资源管理",
     to: "/admin/hrm",
   },
 ];
@@ -38,6 +37,10 @@ const routes = [
 <template>
   <main class="admin">
     <ButtonLayout v-if="isRoot" :routes="routes" aria-label="子模块入口" />
-    <RouterView v-else />
+    <RouterView v-else class="admin__content" />
   </main>
 </template>
+
+<style lang="scss" scoped>
+@import url("./styles/index@default.scss");
+</style>

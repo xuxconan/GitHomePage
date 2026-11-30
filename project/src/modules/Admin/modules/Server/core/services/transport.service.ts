@@ -5,9 +5,9 @@
 import { ERROR_CODE, fail, isDomainError } from "../domain/error-codes";
 import { COMMAND_PERMISSION } from "../domain/permissions";
 import { ok, type BusinessResult, type Envelope, type ExchangeResponse, type TransportMethod } from "../dtos";
-import type { StorageAdapter } from "../data/storage";
+import { STORAGE_KEYS, type StorageAdapter } from "../data/storage";
 import type { CryptoAlgorithm } from "../security/algorithm";
-import type { FactoryDb } from "../domain/types";
+import type { FactoryDb, SessionUser } from "../domain/types";
 import type { createAuthController } from "../controllers/auth.controller";
 import type { createEngineService } from "./engine.service";
 import type { createQueryService } from "./query.service";
@@ -40,16 +40,18 @@ export function createTransportService(deps: {
     return { keyId, material: key.material };
   }
 
-  /** 免登录方法（token 校验跳过；分级①） */
-  const UNAUTHENTICATED: readonly string[] = ["auth.login", "sms.send"];
-
-  /** 按方法路由（三级清单 §4.7）：①免登录 ②免权限点需登录态（token） ③业务命令全查（token + 权限）。
-   *  token 先验（v1.2-r8）：非免登录方法一律先校验 token → 会话用户；无效/过期 → 业务码 1001（会话失效） */
-  async function route(method: TransportMethod, args: unknown, token: string | undefined): Promise<BusinessResult<unknown>> {
-    const user = UNAUTHENTICATED.includes(method) ? undefined : deps.auth.verifyToken(token);
-    if (!UNAUTHENTICATED.includes(method) && !user) {
-      fail(ERROR_CODE.FORBIDDEN, "session token invalid"); // 1001：登录已失效（UI 清会话回登录页）
+  function readSession(): SessionUser | undefined {
+    const raw = deps.storage.get(STORAGE_KEYS.session);
+    if (raw === null) return undefined;
+    try {
+      return JSON.parse(raw) as SessionUser;
+    } catch {
+      return undefined; // 会话损坏视为未登录
     }
+  }
+
+  /** 按方法路由（三级清单 §4.7）：①免登录 ②免权限点需登录态 ③业务命令全查 */
+  async function route(method: TransportMethod, args: unknown): Promise<BusinessResult<unknown>> {
     switch (method) {
       case "auth.login": {
         const result = await deps.auth.login(args as {
@@ -64,20 +66,23 @@ export function createTransportService(deps: {
         return result;
       }
       case "auth.logout":
-        return deps.auth.logout(token); // 服务端吊销 token + 清理会话存储
+        return deps.auth.logout();
       case "auth.currentUser":
-        return ok(user!); // token 校验已通过（v1.2-r8：会话用户由服务端 token 权威给出）
-      case "auth.menus":
-        return deps.auth.menus(token); // 菜单树按登录用户权限过滤（动态路由数据源）
+        return deps.auth.currentUser();
       case "sms.send": {
         const phone = (args as { phone?: unknown } | undefined)?.phone;
         if (typeof phone !== "string" || phone === "") fail(ERROR_CODE.PHONE_REQUIRED);
         return ok(deps.sms.send(deps.getDb(), phone));
       }
-      case "query.list":
-        return deps.query.list(deps.getDb(), user!, args as { resource?: unknown });
-      default:
-        return deps.engine.dispatch(deps.getDb(), { user: user! }, method, args);
+      case "query.list": {
+        const user = readSession();
+        if (!user) fail(ERROR_CODE.NO_SESSION); // 免权限点但需登录态
+        return deps.query.list(deps.getDb(), user, args as { resource?: unknown });
+      }
+      default: {
+        const user = readSession();
+        return deps.engine.dispatch(deps.getDb(), user ? { user } : undefined, method, args);
+      }
     }
   }
 
@@ -91,15 +96,15 @@ export function createTransportService(deps: {
       } catch {
         return { status: 401 }; // 解密失败（密文篡改）与密钥失效同路：明文 401
       }
-      let request: { method: TransportMethod; args?: unknown; token?: string };
+      let request: { method: TransportMethod; args?: unknown };
       try {
-        request = JSON.parse(plain) as { method: TransportMethod; args?: unknown; token?: string };
+        request = JSON.parse(plain) as { method: TransportMethod; args?: unknown };
       } catch {
         return { status: 401 }; // 报文结构损坏视同传输失败
       }
       let result: BusinessResult<unknown>;
       try {
-        result = await route(request.method, request.args, request.token);
+        result = await route(request.method, request.args);
       } catch (e) {
         if (isDomainError(e)) {
           result = { code: e.code, data: undefined };
