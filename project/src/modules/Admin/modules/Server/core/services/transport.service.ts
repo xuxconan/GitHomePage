@@ -4,7 +4,7 @@
 // 500：基础设施级未知错误 → 回滚到最近持久化态（丢弃可能的半变更）。
 import { ERROR_CODE, fail, isDomainError } from "../domain/error-codes";
 import { COMMAND_PERMISSION } from "../domain/permissions";
-import { ok, type BusinessResult, type Envelope, type ExchangeResponse, type TransportMethod } from "../dtos";
+import { ok, type BusinessResult, type Envelope, type ExchangeResponse, type QueryListArgs, type TransportMethod } from "../dtos";
 import type { StorageAdapter } from "../data/storage";
 import type { CryptoAlgorithm } from "../security/algorithm";
 import type { FactoryDb } from "../domain/types";
@@ -75,7 +75,7 @@ export function createTransportService(deps: {
         return ok(deps.sms.send(deps.getDb(), phone));
       }
       case "query.list":
-        return deps.query.list(deps.getDb(), user!, args as { resource?: unknown });
+        return deps.query.list(deps.getDb(), user!, args as QueryListArgs | undefined); // 传输边界：入参来自密文 JSON，契约类型收窄后由 query.service 运行时校验
       default:
         return deps.engine.dispatch(deps.getDb(), { user: user! }, method, args);
     }

@@ -63,11 +63,7 @@ export function registerMenus(nodes: readonly MenuNode[]): void {
   }
 }
 
-/** 登录失效/登出：移除全部动态注册的路由 */
-export function unregisterMenus(): void {
-  unregisterAll();
-}
-
+/** 登录失效/登出：移除全部动态注册的路由（Login controller 编排调用） */
 export function unregisterAll(): void {
   if (!router) return;
   for (const name of registeredNames) {

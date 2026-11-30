@@ -1,7 +1,7 @@
 import type { MenuNode } from "../../../modules/Server/core";
 import Model from "./model";
 import * as Const from "./const";
-import { registerMenus, unregisterMenus } from "../../../router/registry";
+import { registerMenus, unregisterAll } from "../../../router/registry";
 
 import {
   SendSmsCode,
@@ -96,7 +96,7 @@ class Controller {
     this.SmsUuid = ""; // 验证码绑定会话一并清理（一次性语义）
     this.Menus = [];
     this.RoutesLoaded = false;
-    unregisterMenus(); // 登出移除动态注册的路由（v1.2-r8）
+    unregisterAll(); // 登出移除动态注册的路由（v1.2-r8）
     ClearSession();
     return result;
   }
@@ -113,7 +113,7 @@ class Controller {
       // 会话失效（1001 等）：清凭证与动态路由，交由守卫重定向登录页
       this.Menus = [];
       this.RoutesLoaded = false;
-      unregisterMenus();
+      unregisterAll();
       ClearSession();
       return false;
     }

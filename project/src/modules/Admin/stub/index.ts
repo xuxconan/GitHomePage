@@ -24,12 +24,6 @@ import {
 
 export { ERROR_MESSAGES, STATUS_MESSAGES, type BusinessErrorCode };
 
-/**
- * 组件注入键：测试/嵌入场景可替换单例（provide 此键注入替身 stub）。
- * 用字符串而非 Symbol——VTU 的 global.provide 按字符串键遍历，Symbol 键会被丢弃。
- */
-export const TRANSPORT_STUB_KEY = "transportStub";
-
 export class StubTransportError extends Error {
   readonly status: 401 | 500;
 

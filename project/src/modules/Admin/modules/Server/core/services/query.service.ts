@@ -1,7 +1,7 @@
 // 查询服务（架构文档 §4.7 免权限分级②）：免权限点但需登录态，按 dataScope 过滤结果集。
 // 本次交付通用 list；页面级聚合（看板统计等）随业务页面按需补充（D4~D6）。
 import { ERROR_CODE, fail } from "../domain/error-codes";
-import { ok, type BusinessResult } from "../dtos";
+import { ok, type BusinessResult, type QueryListArgs } from "../dtos";
 import type { FactoryDb, SessionUser } from "../domain/types";
 
 const QUERY_RESOURCES = [
@@ -23,7 +23,7 @@ export function createQueryService() {
   function list(
     db: FactoryDb,
     user: SessionUser | undefined,
-    args: { resource?: unknown } | undefined,
+    args: QueryListArgs | undefined,
   ): BusinessResult<readonly Record<string, unknown>[]> {
     const resource = args?.resource;
     if (typeof resource !== "string" || !(QUERY_RESOURCES as readonly string[]).includes(resource)) {
