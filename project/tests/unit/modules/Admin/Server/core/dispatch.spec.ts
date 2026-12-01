@@ -175,6 +175,14 @@ describe("dispatch 命令总线（po:create 端到端）", () => {
     expect((readDataDb(h.storage).purchaseOrders as { id: string }[]).some((o) => o.id === "PO-0001")).toBe(true);
   });
 
+  it("软删除数据命令不可达（D25）：deleted 行 audit/receive → 1004 NOT_FOUND（防复活）", async () => {
+    // PO-0002 已软删除：audit / receive 均按 NOT_FOUND 拒绝（数据本体保留但不可达）
+    const r1 = await call(h.core, "po.audit", { id: "PO-0002", pass: true });
+    expect(r1.body?.code).toBe(ERROR_CODE.NOT_FOUND);
+    const r2 = await call(h.core, "po.receive", { id: "PO-0002", materialCode: "B", qty: 1 });
+    expect(r2.body?.code).toBe(ERROR_CODE.NOT_FOUND);
+  });
+
   it("query.list 排序（D24）：createdAt desc 最近在前；approvedAt 缺失（未审核）恒排最后；非法 field → 1005", async () => {
     // 造数据：PO-0001 审核通过（approvedAt=当前时钟）；推进时钟再造 PO-0003 pending（createdAt 更晚）
     await call(h.core, "po.audit", { id: "PO-0001", pass: true });

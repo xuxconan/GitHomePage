@@ -23,7 +23,6 @@ describe("免权限页面（PUBLIC_PATHS）", () => {
       await flushPromises();
     }
     expect(router.currentRoute.value.name).toBe("login");
-    console.log("FINAL_HTML:", app.html().slice(0, 700));
     for (const placeholder of ["账号", "密码", "手机号", "短信验证码"]) {
       expect(app.find(`input[placeholder="${placeholder}"]`).exists()).toBe(true);
     }

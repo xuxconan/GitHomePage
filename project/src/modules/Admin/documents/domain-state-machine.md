@@ -539,7 +539,7 @@ stateDiagram-v2
 
 | 日期 | 版本 | 说明 |
 |---|---|---|
-| 2026-12-01 | v1.9（冻结） | **软删除 + 审核时间 + 查询排序**（D22 删除语义修订 + D24~D25，用户裁决）：①删除改**软标记**——订单表增 `deleted`（create 恒 false，delete 命令置 true 不再物理移除；pending/rejected 可删守卫不变），`query.list` 恒过滤已删除数据（先于 dataScope 与排序），物理删除仅 D18 容量压缩 ②订单表增 `approvedAt`（审核**通过**时间，pass 落账；驳回/重归待审核清 null）供列表展示"审核通过日期"与最近审核通过查询 ③`query.list` 增**服务端排序** `sort: { field: "createdAt"\|"approvedAt", order: "asc"\|"desc" }`（field 白名单，非法判 1005）——服务端排序保证分页跨页顺序正确；§2.4/2.5/2.6 字段表、§3.1/3.2 删除行同步 |
+| 2026-12-01 | v1.9（冻结） | **软删除 + 审核时间 + 查询排序**（D22 删除语义修订 + D24~D25，用户裁决）：①删除改**软标记**——订单表增 `deleted`（create 恒 false，delete 命令置 true 不再物理移除；pending/rejected 可删守卫不变），`query.list` 恒过滤已删除数据（先于 dataScope 与排序），物理删除仅 D18 容量压缩；软删除数据对所有命令不可达（目标定位时判 NOT_FOUND——防已删除单据被 audit/receive 等命令"复活"）②订单表增 `approvedAt`（审核**通过**时间，pass 落账；驳回/重归待审核清 null）供列表展示"审核通过日期"与最近审核通过查询 ③`query.list` 增**服务端排序** `sort: { field: "createdAt"\|"approvedAt", order: "asc"\|"desc" }`（field 白名单，非法判 1005）——服务端排序保证分页跨页顺序正确；§2.4/2.5/2.6 字段表、§3.1/3.2 删除行同步 |
 | 2026-12-01 | v1.8（冻结） | **订单审核流**（D19~D23，用户裁决）：PO/SO/MO 创建后为待审核（pending）；审核（audit，权限 `*:audit`）通过 → 已审核（approved，PO/SO 价格落账移至审核通过时）并记录审核人（reviewedBy，D20）；驳回 → 未通过（rejected）；pending/rejected 可编辑（update，D21）后重归待审核，approved 及之后不可修改；pending/rejected 可物理删除（D22），approved/completed 只能归档（archived）；列表默认只显示未归档可筛选；权限点 48→56（D23：删 confirm/cancel 4 项，增 edit/audit/delete/archive 12 项）；用户 displayName 进入 SessionUser 并在列表展示创建人/审核人名字；状态值废弃 draft/confirmed/cancelled（PO/SO），原 cancel 语义由 delete/archive 替代（MO cancel 保留）；§3.1/3.2/3.3 状态机与转移表全量重绘，§3 前言反转"不设 update"原则 |
 
 | 日期 | 版本 | 说明 |

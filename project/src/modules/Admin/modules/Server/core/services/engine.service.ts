@@ -648,6 +648,10 @@ export function createEngineService(
         const list = db[targetSpec.list] as unknown as ReadonlyArray<{ id: string; status?: string; createdBy?: string }>;
         const target1 = list.find((x) => x.id === targetIdOf(args));
         if (!target1) fail(ERROR_CODE.NOT_FOUND, `${targetSpec.entity} not found: ${targetIdOf(args)}`);
+        // 软删除数据对所有命令不可达（D25）：等价 NOT_FOUND——防已删除单据被 audit/receive 等命令"复活"
+        if ("deleted" in target1 && target1.deleted === true) {
+          fail(ERROR_CODE.NOT_FOUND, `${targetSpec.entity} deleted: ${target1.id}`);
+        }
         // own 语义（D14）：单据按 createdBy 校验；设备等主数据无归属概念，跳过
         if (ctx.user.dataScope === "own" && typeof target1.createdBy === "string" && target1.createdBy !== ctx.user.id) {
           fail(ERROR_CODE.FORBIDDEN, `dataScope own: ${targetSpec.entity} ${target1.id} not owned`);

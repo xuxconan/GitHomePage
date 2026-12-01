@@ -52,25 +52,19 @@ describe("router 动态菜单路由（v1.2-r8）", () => {
 
   it("登录 → 拉菜单动态注册 → 业务页可达", async () => {
     window.localStorage.clear();
-    console.log("STEP1 login");
     await realLogin();
-    console.log("STEP2 login done");
 
     await router.push("/admin");
-    console.log("STEP3 /admin arrived");
     await settleFor(() => router.hasRoute("erp-purchase-list")); // 守卫拉菜单注册
-    console.log("STEP4 registered:", router.hasRoute("erp-purchase-list"));
     expect(router.hasRoute("erp-purchase-list")).toBe(true);
     expect(router.hasRoute("hrm-staff-list")).toBe(true);
 
     await router.push("/admin/erp/purchase/list");
-    console.log("STEP5 list route:", router.currentRoute.value.name);
     expect(router.currentRoute.value.name).toBe("erp-purchase-list");
 
     // 挂载真实 App（RouterView 渲染动态页面），等待异步组件 chunk 加载完成
     const app = mount(App, { attachTo: document.body, global: { plugins: [createPinia(), router] } });
     await settleFor(() => document.body.textContent!.includes("单据总数")); // D4 真页面（StatCard 标记）
-    console.log("STEP6 rendered");
     expect(document.body.textContent).toContain("单据总数");
     expect(document.body.textContent).toContain("新建采购单");
     app.unmount();
