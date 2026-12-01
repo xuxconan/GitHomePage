@@ -5,7 +5,7 @@ import { mount } from "@vue/test-utils";
 import ListView from "@/components/ListView/index.vue";
 
 const COLUMNS = [
-  { key: "id", label: "单号" },
+  { key: "id", label: "单号", sortable: true, sortField: "createdAt" },
   { key: "status", label: "状态" },
 ];
 
@@ -71,6 +71,16 @@ describe("ListView", () => {
     expect(wrapper.text()).toContain("共 13 条"); // 重置后回到全部
     expect((wrapper.find("select").element as HTMLSelectElement).value).toBe(""); // 下拉还原初始值
     expect((wrapper.find("select").element as HTMLSelectElement).value).toBe("");
+  });
+
+  it("sort-change 透传（v1.2-r14）：sortable 列点击 emit 给页面触发服务端重查，页码回 1", async () => {
+    const wrapper = mountList();
+    await wrapper.findAll(".pagination__btn")[1]!.trigger("click"); // 第 2 页
+    const th = wrapper.find("th.is-sortable");
+    await th.trigger("click");
+    expect(wrapper.emitted("sort-change")?.[0]).toEqual([{ key: "createdAt", order: "desc" }]);
+    expect(wrapper.text()).toContain("1 / 2"); // 页码回 1
+    wrapper.unmount();
   });
 
   it("row-click 透传对应行数据", async () => {

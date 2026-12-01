@@ -73,6 +73,8 @@ export interface PurchaseOrder extends AuditFields {
   lines: PurchaseOrderLine[];
   status: PurchaseOrderStatus;
   reviewedBy: string | null; // 审核人用户 id（D20）：审核（通过/驳回）时落账，待审核期为 null
+  approvedAt: number | null; // 审核通过时间（D24）：audit(pass=true) 落账，驳回/重归待审核清 null
+  deleted: boolean; // 软删除标记（D22 修订/D25）：delete 置 true，查询接口恒不返回已删除数据
 }
 
 export type SalesOrderStatus = "pending" | "approved" | "rejected" | "completed" | "archived";
@@ -88,6 +90,8 @@ export interface SalesOrder extends AuditFields {
   lines: SalesOrderLine[];
   status: SalesOrderStatus;
   reviewedBy: string | null; // 审核人用户 id（D20）
+  approvedAt: number | null; // 审核通过时间（D24）
+  deleted: boolean; // 软删除标记（D22 修订/D25）
 }
 
 export type ProductionOrderStatus =
@@ -107,6 +111,8 @@ export interface ProductionOrder extends AuditFields {
   scrappedQty: number; // 累计报废
   status: ProductionOrderStatus;
   reviewedBy: string | null; // 审核人用户 id（D20）
+  approvedAt: number | null; // 审核通过时间（D24）
+  deleted: boolean; // 软删除标记（D22 修订/D25）
 }
 
 export type WorkOrderStatus = "created" | "picked" | "in_progress" | "completed" | "cancelled";

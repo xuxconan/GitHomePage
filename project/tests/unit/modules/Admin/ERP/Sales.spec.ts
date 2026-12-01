@@ -21,6 +21,8 @@ const MOCK_ORDERS: SalesOrder[] = [
     lines: [{ productCode: "AA", qty: 30, shippedQty: 10, price: 100 }],
     status: "approved",
     reviewedBy: "U-001",
+    approvedAt: 1700000000000,
+    deleted: false,
     createdAt: 1700000000000,
     createdBy: "U-001",
     updatedAt: 1700000000000,

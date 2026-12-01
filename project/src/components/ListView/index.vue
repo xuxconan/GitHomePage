@@ -6,7 +6,7 @@
 //   - cell-<key> 插槽与 row-click 原样透传 DataTable；actions 插槽透传 FilterBar 右侧。
 import { computed, ref, watch } from "vue";
 
-import DataTable, { type DataTableColumn } from "@/components/DataTable/index.vue";
+import DataTable, { type DataTableColumn, type DataTableSort } from "@/components/DataTable/index.vue";
 import FilterBar, { type FilterField } from "@/components/FilterBar/index.vue";
 import Pagination from "@/components/Pagination/index.vue";
 
@@ -29,6 +29,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   (e: "row-click", row: Record<string, unknown>): void;
+  (e: "sort-change", sort: DataTableSort): void;
 }>();
 
 // 筛选值两层（v1.2-r13）：filterModel = 编辑中（改动不立即生效）；appliedFilters = 点「筛选」后才应用——
@@ -39,6 +40,14 @@ const initialFilters = (): Record<string, string> =>
 const filterModel = ref<Record<string, string>>(initialFilters());
 const appliedFilters = ref<Record<string, string>>({ ...filterModel.value });
 const page = ref(1);
+/** 当前排序（内部 UI 态；页面监听 sort-change 触发服务端重查，v1.2-r14） */
+const sort = ref<DataTableSort>(null);
+
+function onSortChange(next: DataTableSort): void {
+  sort.value = next;
+  page.value = 1; // 排序变化整表重排，回第 1 页
+  emit("sort-change", next);
+}
 
 function applyFilters(): void {
   appliedFilters.value = { ...filterModel.value };
@@ -94,7 +103,9 @@ watch([filteredRows, totalPages], () => {
       :row-key="rowKey"
       :loading="loading"
       :empty-text="emptyText"
+      :sort="sort"
       @row-click="emit('row-click', $event)"
+      @sort-change="onSortChange"
     >
       <!-- cell-<key> 等插槽原样透传 DataTable -->
       <template v-for="(_, name) in $slots" :key="name" #[name]="slotProps">

@@ -72,4 +72,6 @@ export interface SmsSendData {
 /** query.list 入参：资源名 ∈ QUERY_RESOURCES（见 query.service） */
 export interface QueryListArgs {
   resource: string;
+  /** 服务端排序（D24，v1.9）：field 白名单 createdAt/approvedAt，order asc/desc；缺省不排序 */
+  sort?: { field: "createdAt" | "approvedAt"; order: "asc" | "desc" };
 }

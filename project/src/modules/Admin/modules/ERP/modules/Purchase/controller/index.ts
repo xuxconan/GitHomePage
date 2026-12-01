@@ -57,11 +57,11 @@ class Controller {
   }
 
   /** 列表查询：整体替换快照；失败置错误文案（保留旧数据展示） */
-  async LoadOrders(): Promise<void> {
+  async LoadOrders(sort?: { field: "createdAt" | "approvedAt"; order: "asc" | "desc" }): Promise<void> {
     this.Loading = true;
     this.Error = "";
     try {
-      const result = await QueryPurchaseOrders();
+      const result = await QueryPurchaseOrders(sort);
       if (result.code === 0) {
         this.Orders = result.data as PurchaseOrder[];
       } else {

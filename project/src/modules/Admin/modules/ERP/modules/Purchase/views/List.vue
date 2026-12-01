@@ -59,7 +59,8 @@ const COLUMNS: DataTableColumn[] = [
   { key: "status", label: "状态", width: 96 },
   { key: "createdByName", label: "创建人", width: 104 },
   { key: "reviewedByName", label: "审核人", width: 104 },
-  { key: "createdAtText", label: "创建时间", width: 150 },
+  { key: "createdAtText", label: "创建时间", width: 150, sortable: true, sortField: "createdAt" },
+  { key: "approvedAtText", label: "审核通过时间", width: 150, sortable: true, sortField: "approvedAt" },
 ];
 
 // 展示行：原始快照 + 派生展示字段（呈现层映射，不改业务数据）
@@ -70,6 +71,7 @@ const tableRows = computed(() =>
     createdByName: controller.NameOf(order.createdBy),
     reviewedByName: controller.NameOf(order.reviewedBy),
     archivedText: order.status === "archived" ? "已归档" : "未归档",
+    approvedAtText: order.approvedAt ? formatDateTime(order.approvedAt) : "—",
     createdAtText: formatDateTime(order.createdAt),
   })),
 );
@@ -84,6 +86,12 @@ const stats = computed(() => [
 // 详情抽屉（选中单据 = 视图态；命令后从重查快照按 id 取最新）
 const current = ref<PurchaseOrder | null>(null);
 const drawerVisible = ref(false);
+
+/** 排序变化（D24）：服务端排序重查（分页跨页顺序正确） */
+function onSortChange(sort: { key: string; order: "asc" | "desc" } | null): void {
+  // DataTableSort.key = 服务端排序字段（列定义 sortField 已映射），null = 取消排序
+  void controller.LoadOrders(sort ? { field: sort.key as "createdAt" | "approvedAt", order: sort.order } : undefined);
+}
 
 function openDrawer(order: Record<string, unknown>): void {
   current.value = order as unknown as PurchaseOrder;
@@ -194,6 +202,7 @@ onMounted(() => {
       :loading="controller.Loading"
       empty-text="暂无采购单，点击「新建采购单」或重新登录生成演示数据"
       @row-click="openDrawer"
+      @sort-change="onSortChange"
     >
       <template #actions>
         <button

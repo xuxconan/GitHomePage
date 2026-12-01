@@ -157,18 +157,49 @@ describe("dispatch 命令总线（po:create 端到端）", () => {
     expect(afterUpdate?.supplier).toBe("修改后的供应商");
   });
 
-  it("po.delete（D22）：pending 物理删除生效；approved → 2008 专用码（不走转移表，v1.2-r13 回归）", async () => {
-    // 现有 PO-0002（前例创建，pending）可物理删除
+  it("po.delete（D22 修订/D25 软删除）：pending 置 deleted 标记且查询不可见；approved → 2008 专用码（不走转移表）", async () => {
+    // 现有 PO-0002（前例创建，pending）可软删除：行保留、标记置位
     const r1 = await call(h.core, "po.delete", { id: "PO-0002" });
     expect(r1.body?.code).toBe(0);
-    const dbAfterDelete = readDataDb(h.storage).purchaseOrders as { id: string }[];
-    expect(dbAfterDelete.some((o) => o.id === "PO-0002")).toBe(false); // 物理移除
+    const dbAfterDelete = readDataDb(h.storage).purchaseOrders as { id: string; deleted: boolean }[];
+    expect(dbAfterDelete.find((o) => o.id === "PO-0002")?.deleted).toBe(true); // 标记置位、数据保留
+
+    // 接口层恒不返回已删除数据（D25）
+    const listed = await call(h.core, "query.list", { resource: "purchaseOrders" });
+    expect((listed.body?.data as { id: string }[]).some((o) => o.id === "PO-0002")).toBe(false);
 
     // PO-0001 审核通过 → 已审核后删除被专用码拦截（而非转移表 1002）
     await call(h.core, "po.audit", { id: "PO-0001", pass: true });
     const r2 = await call(h.core, "po.delete", { id: "PO-0001" });
     expect(r2.body?.code).toBe(ERROR_CODE.PO_NOT_DELETABLE); // D22 手动守卫
     expect((readDataDb(h.storage).purchaseOrders as { id: string }[]).some((o) => o.id === "PO-0001")).toBe(true);
+  });
+
+  it("query.list 排序（D24）：createdAt desc 最近在前；approvedAt 缺失（未审核）恒排最后；非法 field → 1005", async () => {
+    // 造数据：PO-0001 审核通过（approvedAt=当前时钟）；推进时钟再造 PO-0003 pending（createdAt 更晚）
+    await call(h.core, "po.audit", { id: "PO-0001", pass: true });
+    h.clock.advance(60_000);
+    await call(h.core, "po.create", { supplier: "排序测试", lines: [{ materialCode: "A", qty: 5 }] }); // PO-0003 pending
+
+    // approvedAt 升序：pending（无键）排最后
+    const asc = await call(h.core, "query.list", { resource: "purchaseOrders", sort: { field: "approvedAt", order: "asc" } });
+    const ascRows = asc.body?.data as { id: string; approvedAt: number | null }[];
+    expect(ascRows[0]!.id).toBe("PO-0001"); // 唯一有 approvedAt 的在前
+    expect(ascRows[ascRows.length - 1]!.approvedAt).toBeNull(); // pending 恒最后
+
+    // 非法 field → 1005
+    const bad = await call(h.core, "query.list", { resource: "purchaseOrders", sort: { field: "supplier", order: "asc" } });
+    expect(bad.body?.code).toBe(ERROR_CODE.VALIDATION);
+
+    // createdAt desc：PO-0003（最新 create）在前
+    const desc = await call(h.core, "query.list", { resource: "purchaseOrders", sort: { field: "createdAt", order: "desc" } });
+    const descRows = desc.body?.data as { id: string }[];
+    expect(descRows[0]!.id).toBe("PO-0003");
+  });
+
+  it("软删除过滤（D25）：deleted 行接口恒不可见（与 D22 用例互补，验证排序/过滤共存）", async () => {
+    const listed = await call(h.core, "query.list", { resource: "purchaseOrders" });
+    expect((listed.body?.data as { id: string; deleted: boolean }[]).every((o) => !o.deleted)).toBe(true);
   });
 
   it("未知命令 → 1006 UNKNOWN_COMMAND 兜底（防御性，正常不可达）", async () => {
@@ -179,7 +210,7 @@ describe("dispatch 命令总线（po:create 端到端）", () => {
   it("query.list（免权限点需登录态）：已登录可查到采购单；非法资源 → 8005", async () => {
     const r = await call(h.core, "query.list", { resource: "purchaseOrders" });
     expect(r.body?.code).toBe(0);
-    expect(r.body?.data).toHaveLength(1); // 顺序依赖：PO-0002 已被 D22 删除用例物理移除
+    expect(r.body?.data).toHaveLength(2); // 顺序依赖：PO-0002 已删（软标记不返回）；PO-0003 为排序用例所建
     const badResource = await call(h.core, "query.list", { resource: "nope" });
     expect(badResource.body?.code).toBe(ERROR_CODE.UNKNOWN_RESOURCE);
   });

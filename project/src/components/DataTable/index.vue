@@ -12,25 +12,44 @@ export interface DataTableColumn {
   label: string;
   width?: number | string;
   align?: "left" | "center" | "right";
+  /** 可排序（v1.2-r14）：点击 th 循环 desc → asc → 取消；排序由使用方（服务端）执行 */
+  sortable?: boolean;
+  /** 发给服务端的排序字段名（缺省用 key——展示派生列需映射真实字段） */
+  sortField?: string;
 }
 
-const containerId = useId();
+export type DataTableSort = { key: string; order: "asc" | "desc" } | null;
 
-const props = defineProps<{
-  columns: DataTableColumn[];
-  rows: Record<string, unknown>[];
-  /** 行 key 字段名（缺省用索引） */
-  rowKey?: string;
-  loading?: boolean;
-  emptyText?: string;
-  stripe?: boolean;
-  /** 行 class 注入（返回空串 = 无额外类） */
-  rowClass?: (row: Record<string, unknown>) => string;
-}>();
+const props = withDefaults(
+  defineProps<{
+    columns: DataTableColumn[];
+    rows: Record<string, unknown>[];
+    rowKey?: string;
+    loading?: boolean;
+    emptyText?: string;
+    stripe?: boolean;
+    /** 行 class 注入（返回空串 = 无额外类） */
+    rowClass?: (row: Record<string, unknown>) => string;
+    /** 当前排序（受控，v1.2-r14） */
+    sort?: DataTableSort;
+  }>(),
+  { sort: null },
+);
 
 const emit = defineEmits<{
   (e: "row-click", row: Record<string, unknown>): void;
+  (e: "sort-change", sort: DataTableSort): void;
 }>();
+
+const containerId = useId();
+
+function toggleSort(col: DataTableColumn): void {
+  if (!col.sortable) return;
+  const current = props.sort && props.sort.key === (col.sortField ?? col.key) ? props.sort.order : null;
+  // 循环：null → desc（最近优先直觉）→ asc → null
+  const next: "desc" | "asc" | null = current === null ? "desc" : current === "desc" ? "asc" : null;
+  emit("sort-change", next === null ? null : { key: col.sortField ?? col.key, order: next });
+}
 
 const alignClass = (col: DataTableColumn) => (col.align ? `is-${col.align}` : "");
 </script>
@@ -44,10 +63,12 @@ const alignClass = (col: DataTableColumn) => (col.align ? `is-${col.align}` : ""
             v-for="col in columns"
             :key="col.key"
             class="data-table__th"
-            :class="alignClass(col)"
+            :class="[alignClass(col), { 'is-sortable': col.sortable }]"
             :style="col.width ? { width: typeof col.width === 'number' ? `${col.width}px` : col.width } : undefined"
+            :aria-sort="sort && sort.key === (col.sortField ?? col.key) ? (sort.order === 'asc' ? 'ascending' : 'descending') : undefined"
+            @click="toggleSort(col)"
           >
-            {{ col.label }}
+            {{ col.label }}<span v-if="col.sortable && sort && sort.key === (col.sortField ?? col.key)" class="data-table__sort-ind">{{ sort.order === "asc" ? "▲" : "▼" }}</span>
           </th>
         </tr>
       </thead>

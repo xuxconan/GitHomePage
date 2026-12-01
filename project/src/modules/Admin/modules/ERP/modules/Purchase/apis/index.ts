@@ -4,8 +4,8 @@ import type { PurchaseOrder, User } from "../../../../Server/core";
 import { transportStub } from "../../../../../stub";
 
 /** 采购单列表（dataScope 过滤在服务端） */
-export function QueryPurchaseOrders() {
-  return transportStub.request<PurchaseOrder[]>("query.list", { resource: "purchaseOrders" });
+export function QueryPurchaseOrders(sort?: { field: "createdAt" | "approvedAt"; order: "asc" | "desc" }) {
+  return transportStub.request<PurchaseOrder[]>("query.list", { resource: "purchaseOrders", sort });
 }
 
 /** 物料字典（新建页行项目下拉；域内自治查询，不做跨域缓存） */

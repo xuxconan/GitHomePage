@@ -55,11 +55,11 @@ class Controller {
     );
   }
 
-  async LoadOrders(): Promise<void> {
+  async LoadOrders(sort?: { field: "createdAt" | "approvedAt"; order: "asc" | "desc" }): Promise<void> {
     this.Loading = true;
     this.Error = "";
     try {
-      const result = await QuerySalesOrders();
+      const result = await QuerySalesOrders(sort);
       if (result.code === 0) {
         this.Orders = result.data as SalesOrder[];
       } else {

@@ -3,8 +3,8 @@ import type { ProductionOrder, User } from "../../../../Server/core";
 import { transportStub } from "../../../../../stub";
 
 /** 生产订单列表（dataScope 过滤在服务端） */
-export function QueryProductionOrders() {
-  return transportStub.request<ProductionOrder[]>("query.list", { resource: "productionOrders" });
+export function QueryProductionOrders(sort?: { field: "createdAt" | "approvedAt"; order: "asc" | "desc" }) {
+  return transportStub.request<ProductionOrder[]>("query.list", { resource: "productionOrders", sort });
 }
 
 /** 用户字典（创建人/审核人名字关联，D20） */

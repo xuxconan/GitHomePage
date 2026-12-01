@@ -47,3 +47,53 @@ describe("DataTable", () => {
     expect(wrapper.classes()).toContain("is-stripe");
   });
 });
+
+// v1.2-r14 排序：sortable th 点击循环 desc → asc → 取消，emit sort-change（受控，服务端执行排序）
+describe("DataTable 排序", () => {
+  const COLS = [
+    { key: "createdAtText", label: "创建时间", sortable: true, sortField: "createdAt" },
+    { key: "supplier", label: "供应商" },
+  ];
+  const ROWS = [
+    { createdAtText: "2026-01-02", supplier: "乙" },
+    { createdAtText: "2026-01-01", supplier: "甲" },
+  ];
+
+  function mountSort(sort: { key: string; order: "asc" | "desc" } | null) {
+    return mount(DataTable, { props: { columns: COLS, rows: ROWS, rowKey: "supplier", sort } });
+  }
+
+  it("非排序列点击无 emit；sortable th 点击 emit desc（首次），父级应用后指示 ▼", async () => {
+    const wrapper = mountSort(null);
+    await wrapper.find("th:nth-child(2)").trigger("click");
+    expect(wrapper.emitted("sort-change")).toBeUndefined(); // 供应商列不可排序
+    await wrapper.find("th:nth-child(1)").trigger("click");
+    expect(wrapper.emitted("sort-change")?.[0]).toEqual([{ key: "createdAt", order: "desc" }]);
+    // 受控组件：指示符跟随 sort prop（父级应用 emit 后回传）
+    await wrapper.setProps({ sort: { key: "createdAt", order: "desc" } });
+    expect(wrapper.text()).toContain("▼");
+    wrapper.unmount();
+  });
+
+  it("受控 sort prop 驱动循环：desc 点击 emit asc；asc 点击 emit 取消", async () => {
+    const wrapper = mountSort({ key: "createdAt", order: "desc" });
+    await wrapper.find("th:nth-child(1)").trigger("click");
+    expect(wrapper.emitted("sort-change")?.[0]).toEqual([{ key: "createdAt", order: "asc" }]);
+    await wrapper.setProps({ sort: { key: "createdAt", order: "asc" } });
+    expect(wrapper.text()).toContain("▲");
+    await wrapper.find("th:nth-child(1)").trigger("click");
+    expect(wrapper.emitted("sort-change")?.[1]).toEqual([null]); // 第三次点击取消
+    await wrapper.setProps({ sort: null });
+    expect(wrapper.text()).not.toContain("▲");
+    wrapper.unmount();
+  });
+
+  it("sort prop 驱动指示符渲染（asc ▲ / desc ▼）", () => {
+    const asc = mountSort({ key: "createdAt", order: "asc" });
+    expect(asc.text()).toContain("▲");
+    asc.unmount();
+    const desc = mountSort({ key: "createdAt", order: "desc" });
+    expect(desc.text()).toContain("▼");
+    desc.unmount();
+  });
+});

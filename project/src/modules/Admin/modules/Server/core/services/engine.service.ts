@@ -109,6 +109,8 @@ export function createEngineService(
         lines: lines.map((l) => ({ materialCode: l.materialCode, qty: l.qty, receivedQty: 0, price: 0 })),
         status: "pending", // 待审核（D19）
         reviewedBy: null,
+        approvedAt: null,
+        deleted: false,
         createdAt: at,
         createdBy: ctx.user.id,
         updatedAt: at,
@@ -136,6 +138,7 @@ export function createEngineService(
       po.supplier = a.supplier.trim();
       po.lines = lines.map((l) => ({ materialCode: l.materialCode, qty: l.qty, receivedQty: 0, price: 0 })); // 收发/价格清零（D21）
       po.status = "pending"; // 编辑（含 rejected）重归待审核（D21）——转移表只是守卫，handler 须自行落状态
+      po.approvedAt = null; // 重归待审核：审核通过时间清空（D24）
       bump(po);
       return { id: po.id };
     },
@@ -149,8 +152,10 @@ export function createEngineService(
           line.price = genPrice(material.price); // D16：成交单价随机落账（审核通过时）
         }
         po.status = "approved";
+        po.approvedAt = now(); // 审核通过时间（D24）
       } else {
         po.status = "rejected";
+        po.approvedAt = null; // 未通过无审核通过时间
       }
       bump(po);
       return { id: po.id };
@@ -159,7 +164,8 @@ export function createEngineService(
       const po = findOr404(db.purchaseOrders, targetIdOf(args), "po");
       // 不走转移表（物理删除无目标态）；手动守卫 + 专用码（D22）
       if (po.status !== "pending" && po.status !== "rejected") fail(ERROR_CODE.PO_NOT_DELETABLE, `status ${po.status}`, po.id);
-      db.purchaseOrders = db.purchaseOrders.filter((o) => o.id !== po.id);
+      po.deleted = true; // 软删除（D22 修订/D25）：查询接口恒不返回，物理删除仅 D18 容量压缩
+      bump(po);
       return { id: po.id };
     },
     "po.archive": (ctx, args, db) => {
@@ -212,6 +218,8 @@ export function createEngineService(
         lines: lines.map((l) => ({ productCode: l.productCode, qty: l.qty, shippedQty: 0, price: 0 })),
         status: "pending", // 待审核（D19）
         reviewedBy: null,
+        approvedAt: null,
+        deleted: false,
         createdAt: at,
         createdBy: ctx.user.id,
         updatedAt: at,
@@ -238,6 +246,7 @@ export function createEngineService(
       so.customer = a.customer.trim();
       so.lines = lines.map((l) => ({ productCode: l.productCode, qty: l.qty, shippedQty: 0, price: 0 })); // 清零（D21）
       so.status = "pending"; // 编辑重归待审核（D21）
+      so.approvedAt = null;
       bump(so);
       return { id: so.id };
     },
@@ -251,8 +260,10 @@ export function createEngineService(
           line.price = material.price; // D16：成品固定售价（审核通过时落账）
         }
         so.status = "approved";
+        so.approvedAt = now(); // 审核通过时间（D24）
       } else {
         so.status = "rejected";
+        so.approvedAt = null;
       }
       bump(so);
       return { id: so.id };
@@ -260,7 +271,8 @@ export function createEngineService(
     "so.delete": (ctx, args, db) => {
       const so = findOr404(db.salesOrders, targetIdOf(args), "so");
       if (so.status !== "pending" && so.status !== "rejected") fail(ERROR_CODE.SO_NOT_DELETABLE, `status ${so.status}`, so.id);
-      db.salesOrders = db.salesOrders.filter((o) => o.id !== so.id);
+      so.deleted = true; // 软删除（D22 修订/D25）
+      bump(so);
       return { id: so.id };
     },
     "so.archive": (ctx, args, db) => {
@@ -306,6 +318,8 @@ export function createEngineService(
         scrappedQty: 0,
         status: "pending", // 待审核（D19）
         reviewedBy: null,
+        approvedAt: null,
+        deleted: false,
         createdAt: at,
         createdBy: ctx.user.id,
         updatedAt: at,
@@ -327,6 +341,7 @@ export function createEngineService(
       mo.completedQty = 0;
       mo.scrappedQty = 0;
       mo.status = "pending"; // 编辑重归待审核（D21）
+      mo.approvedAt = null;
       bump(mo);
       return { id: mo.id };
     },
@@ -334,14 +349,21 @@ export function createEngineService(
       const a = (args ?? {}) as { id?: unknown; pass?: unknown };
       const mo = findOr404(db.productionOrders, targetIdOf(a), "mo");
       mo.reviewedBy = ctx.user.id; // D20
-      mo.status = a.pass === true ? "approved" : "rejected";
+      if (a.pass === true) {
+        mo.status = "approved";
+        mo.approvedAt = now(); // 审核通过时间（D24）
+      } else {
+        mo.status = "rejected";
+        mo.approvedAt = null;
+      }
       bump(mo);
       return { id: mo.id };
     },
     "mo.delete": (ctx, args, db) => {
       const mo = findOr404(db.productionOrders, targetIdOf(args), "mo");
       if (mo.status !== "pending" && mo.status !== "rejected") fail(ERROR_CODE.MO_NOT_DELETABLE, `status ${mo.status}`, mo.id);
-      db.productionOrders = db.productionOrders.filter((o) => o.id !== mo.id);
+      mo.deleted = true; // 软删除（D22 修订/D25）
+      bump(mo);
       return { id: mo.id };
     },
     "mo.archive": (ctx, args, db) => {
