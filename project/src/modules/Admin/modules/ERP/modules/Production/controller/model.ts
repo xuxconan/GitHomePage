@@ -6,6 +6,8 @@ import type { Material, ProductionOrder, User } from "../../../../Server/core";
 type IModelProps = {
   orders: ProductionOrder[];
   loading: boolean;
+  /** 抽屉操作进行中（v1.2-r13 验收）：审核/删除/归档等按钮统一禁点防重复请求 */
+  acting: boolean;
   error: string;
   materials: Material[];
   /** 用户字典（创建人/审核人名字关联，D20） */
@@ -31,6 +33,7 @@ class Model {
     const _reactive: any = reactive({
       orders: [],
       loading: false,
+      acting: false,
       error: "",
       materials: [],
       users: [],

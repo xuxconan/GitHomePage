@@ -21,8 +21,10 @@ const props = withDefaults(
     modelValue: Record<string, string>;
     /** 渲染筛选/重置按钮（v1.2-r13：筛选改动不立即生效，点筛选才查询；重置一键还原初始值） */
     queryable?: boolean;
+    /** 查询进行中（v1.2-r13 验收）：筛选/重置按钮禁点，防快速连击产生大量无效请求 */
+    loading?: boolean;
   }>(),
-  { queryable: false },
+  { queryable: false, loading: false },
 );
 
 const emit = defineEmits<{
@@ -50,8 +52,8 @@ function setField(key: string, value: string): void {
       </select>
     </label>
     <template v-if="queryable">
-      <button class="filter-bar__btn is-primary" type="button" @click="emit('query')">筛选</button>
-      <button class="filter-bar__btn" type="button" @click="emit('reset')">重置</button>
+      <button class="filter-bar__btn is-primary" type="button" :disabled="loading" @click="emit('query')">筛选</button>
+      <button class="filter-bar__btn" type="button" :disabled="loading" @click="emit('reset')">重置</button>
     </template>
     <div class="filter-bar__actions">
       <slot name="actions" />

@@ -29,6 +29,19 @@ describe("FilterBar", () => {
     expect(wrapper.find(".filter-bar__actions button.new").exists()).toBe(true);
   });
 
+  it("loading=true 时筛选/重置禁点（防连击产生大量请求，v1.2-r13 验收）", async () => {
+    const busy = mount(FilterBar, { props: { fields: FIELDS, modelValue: {}, queryable: true, loading: true } });
+    for (const btn of busy.findAll(".filter-bar__btn")) {
+      expect((btn.element as HTMLButtonElement).disabled).toBe(true);
+    }
+    busy.unmount();
+    const idle = mount(FilterBar, { props: { fields: FIELDS, modelValue: {}, queryable: true, loading: false } });
+    for (const btn of idle.findAll(".filter-bar__btn")) {
+      expect((btn.element as HTMLButtonElement).disabled).toBe(false);
+    }
+    idle.unmount();
+  });
+
   it("queryable 渲染筛选/重置按钮并 emit query/reset；缺省不渲染", async () => {
     const on = mount(FilterBar, { props: { fields: FIELDS, modelValue: {}, queryable: true } });
     const btns = on.findAll(".filter-bar__btn");

@@ -14,6 +14,8 @@ type IModelProps = {
   orders: PurchaseOrder[];
   /** 列表查询加载态 */
   loading: boolean;
+  /** 抽屉操作进行中（v1.2-r13 验收）：审核/删除/归档等按钮统一禁点防重复请求 */
+  acting: boolean;
   /** 列表查询/命令错误文案（业务码 → ERROR_MESSAGES，C14） */
   error: string;
   /** 物料字典（新建页下拉） */
@@ -41,6 +43,7 @@ class Model {
     const _reactive: any = reactive({
       orders: [],
       loading: false,
+      acting: false,
       error: "",
       materials: [],
       users: [],

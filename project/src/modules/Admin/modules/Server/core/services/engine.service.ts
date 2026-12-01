@@ -18,21 +18,24 @@ import type { InventoryServiceApi } from "./inventory.service";
 
 type CommandHandler = (ctx: CommandContext, args: unknown, db: FactoryDb) => unknown;
 
-/** 目标型命令 → 单据清单/args id 字段/实体名（横向数据权限定位 + 转移表查表用） */
-const TARGET_RESOURCE: Partial<Record<CommandType, { list: keyof FactoryDb; entity: string }>> = {
+/** 目标型命令 → 单据清单/args id 字段/实体名（横向数据权限定位 + 转移表查表用）；
+ * noTransition = 物理删除类命令（D22）：无目标态不进转移表，handler 手动守卫 + 专用错误码 */
+const TARGET_RESOURCE: Partial<
+  Record<CommandType, { list: keyof FactoryDb; entity: string; noTransition?: boolean }>
+> = {
   "po.update": { list: "purchaseOrders", entity: "po" },
   "po.audit": { list: "purchaseOrders", entity: "po" },
-  "po.delete": { list: "purchaseOrders", entity: "po" },
+  "po.delete": { list: "purchaseOrders", entity: "po", noTransition: true },
   "po.receive": { list: "purchaseOrders", entity: "po" },
   "po.archive": { list: "purchaseOrders", entity: "po" },
   "so.update": { list: "salesOrders", entity: "so" },
   "so.audit": { list: "salesOrders", entity: "so" },
-  "so.delete": { list: "salesOrders", entity: "so" },
+  "so.delete": { list: "salesOrders", entity: "so", noTransition: true },
   "so.ship": { list: "salesOrders", entity: "so" },
   "so.archive": { list: "salesOrders", entity: "so" },
   "mo.update": { list: "productionOrders", entity: "mo" },
   "mo.audit": { list: "productionOrders", entity: "mo" },
-  "mo.delete": { list: "productionOrders", entity: "mo" },
+  "mo.delete": { list: "productionOrders", entity: "mo", noTransition: true },
   "mo.release": { list: "productionOrders", entity: "mo" },
   "mo.cancel": { list: "productionOrders", entity: "mo" },
   "mo.archive": { list: "productionOrders", entity: "mo" },
@@ -628,12 +631,15 @@ export function createEngineService(
           fail(ERROR_CODE.FORBIDDEN, `dataScope own: ${targetSpec.entity} ${target1.id} not owned`);
         }
         target = { status: target1.status ?? "" };
-        // 转移表白名单（I3/I12）：create 类不在 TARGET_RESOURCE（无目标态），引擎事件不经 dispatch
-        const currentStatus = target.status;
-        const hit = TRANSITIONS.some(
-          (t) => t.entity === targetSpec.entity && t.event === method && t.from.includes(currentStatus),
-        );
-        if (!hit) fail(ERROR_CODE.INVALID_TRANSITION, `${targetSpec.entity}@${currentStatus} -${method}->`, target1.id);
+        // 转移表白名单（I3/I12）：create 类不在 TARGET_RESOURCE（无目标态），引擎事件不经 dispatch；
+        // noTransition（物理删除，D22）无目标态不查表，handler 手动守卫
+        if (!targetSpec.noTransition) {
+          const currentStatus = target.status;
+          const hit = TRANSITIONS.some(
+            (t) => t.entity === targetSpec.entity && t.event === method && t.from.includes(currentStatus),
+          );
+          if (!hit) fail(ERROR_CODE.INVALID_TRANSITION, `${targetSpec.entity}@${currentStatus} -${method}->`, target1.id);
+        }
       }
       // ⑤⑥ 守卫 + 副作用（handler 内先校验后落账）
       const handler = handlers[method];

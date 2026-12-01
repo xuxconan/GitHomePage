@@ -26,7 +26,7 @@ const FILTERS = [
   },
 ];
 
-function mountList(extraProps: Record<string, unknown> = {}, slots: Record<string, any> = {}) { // eslint-disable-line @typescript-eslint/no-explicit-any
+function mountList(extraProps: Record<string, unknown> = {}, slots: Record<string, any> = {}) {
   return mount(ListView, {
     props: { columns: COLUMNS, rows: ROWS, rowKey: "id", pageSize: 10, filters: FILTERS, ...extraProps },
     slots,

@@ -46,6 +46,11 @@
       color: var(--color-accent);
     }
 
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+
     &.is-primary {
       background: var(--color-accent);
       border-color: var(--color-accent);

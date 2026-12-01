@@ -100,6 +100,17 @@
     }
   }
 
+  &__ops.is-acting {
+    opacity: 0.6;
+    pointer-events: none; // 整组禁点：防审核/删除/归档连击产生重复请求（v1.2-r13 验收）
+  }
+
+  &__op:disabled,
+  &__line-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
   &__ops {
     display: flex;
     gap: 10px;

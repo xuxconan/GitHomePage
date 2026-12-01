@@ -156,6 +156,21 @@ describe("采购单列表页", () => {
     wrapper.unmount();
   });
 
+  it("操作进行中操作区禁点（Acting busy，防重复请求）", async () => {
+    let resolveAudit!: (v: { code: number; data: { id: string } }) => void;
+    vi.mocked(apis.AuditPo).mockImplementation(
+      () => new Promise((resolve) => { resolveAudit = resolve as never; }),
+    );
+    const { wrapper } = await mountList();
+    await wrapper.findAll(".data-table__row")[0]!.trigger("click");
+    await wrapper.findAll(".doc-list__op")[0]!.trigger("click"); // 审核通过（请求挂起）
+    expect(wrapper.findAll(".doc-list__op").every((b) => (b.element as HTMLButtonElement).disabled)).toBe(true);
+    resolveAudit({ code: 0, data: { id: "PO-0001" } });
+    await flushPromises();
+    expect(wrapper.findAll(".doc-list__op").every((b) => (b.element as HTMLButtonElement).disabled)).toBe(false);
+    wrapper.unmount();
+  });
+
   it("approved 抽屉：行级收货弹窗预填剩余量并提交 po.receive", async () => {
     const { wrapper } = await mountList();
     await wrapper.findAll(".data-table__row")[1]!.trigger("click");

@@ -157,6 +157,20 @@ describe("dispatch 命令总线（po:create 端到端）", () => {
     expect(afterUpdate?.supplier).toBe("修改后的供应商");
   });
 
+  it("po.delete（D22）：pending 物理删除生效；approved → 2008 专用码（不走转移表，v1.2-r13 回归）", async () => {
+    // 现有 PO-0002（前例创建，pending）可物理删除
+    const r1 = await call(h.core, "po.delete", { id: "PO-0002" });
+    expect(r1.body?.code).toBe(0);
+    const dbAfterDelete = readDataDb(h.storage).purchaseOrders as { id: string }[];
+    expect(dbAfterDelete.some((o) => o.id === "PO-0002")).toBe(false); // 物理移除
+
+    // PO-0001 审核通过 → 已审核后删除被专用码拦截（而非转移表 1002）
+    await call(h.core, "po.audit", { id: "PO-0001", pass: true });
+    const r2 = await call(h.core, "po.delete", { id: "PO-0001" });
+    expect(r2.body?.code).toBe(ERROR_CODE.PO_NOT_DELETABLE); // D22 手动守卫
+    expect((readDataDb(h.storage).purchaseOrders as { id: string }[]).some((o) => o.id === "PO-0001")).toBe(true);
+  });
+
   it("未知命令 → 1006 UNKNOWN_COMMAND 兜底（防御性，正常不可达）", async () => {
     const r = await call(h.core, "nope.nope", {});
     expect(r.body?.code).toBe(ERROR_CODE.UNKNOWN_COMMAND);
@@ -165,7 +179,7 @@ describe("dispatch 命令总线（po:create 端到端）", () => {
   it("query.list（免权限点需登录态）：已登录可查到采购单；非法资源 → 8005", async () => {
     const r = await call(h.core, "query.list", { resource: "purchaseOrders" });
     expect(r.body?.code).toBe(0);
-    expect(r.body?.data).toHaveLength(2);
+    expect(r.body?.data).toHaveLength(1); // 顺序依赖：PO-0002 已被 D22 删除用例物理移除
     const badResource = await call(h.core, "query.list", { resource: "nope" });
     expect(badResource.body?.code).toBe(ERROR_CODE.UNKNOWN_RESOURCE);
   });

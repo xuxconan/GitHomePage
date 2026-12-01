@@ -79,6 +79,7 @@ watch([filteredRows, totalPages], () => {
       v-model="filterModel"
       :fields="filters"
       queryable
+      :loading="loading"
       @query="applyFilters"
       @reset="resetFilters"
     >

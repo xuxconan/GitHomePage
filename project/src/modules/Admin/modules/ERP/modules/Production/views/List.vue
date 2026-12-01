@@ -206,31 +206,31 @@ onMounted(() => {
         </dl>
         <p class="doc-list__hint">进度推进（领料/开工/报工）在 MES 工单执行页操作</p>
 
-        <div class="doc-list__ops">
+        <div class="doc-list__ops" :class="{ 'is-acting': controller.Acting }">
           <!-- 待审核：审核通过/驳回 + 编辑/删除（D19~D22） -->
           <template v-if="current.status === 'pending'">
-            <button v-perm="'mo:audit'" class="doc-list__op is-primary" type="button" @click="auditOrder(true)">审核通过</button>
-            <button v-perm="'mo:audit'" class="doc-list__op is-danger" type="button" @click="auditOrder(false)">审核驳回</button>
-            <button v-perm="'mo:edit'" class="doc-list__op" type="button" @click="editOrder">编辑</button>
-            <button v-perm="'mo:delete'" class="doc-list__op is-danger" type="button" @click="deleteOrder">删除</button>
+            <button v-perm="'mo:audit'" class="doc-list__op is-primary" type="button" :disabled="controller.Acting" @click="auditOrder(true)">审核通过</button>
+            <button v-perm="'mo:audit'" class="doc-list__op is-danger" type="button" :disabled="controller.Acting" @click="auditOrder(false)">审核驳回</button>
+            <button v-perm="'mo:edit'" class="doc-list__op" type="button" :disabled="controller.Acting" @click="editOrder">编辑</button>
+            <button v-perm="'mo:delete'" class="doc-list__op is-danger" type="button" :disabled="controller.Acting" @click="deleteOrder">删除</button>
           </template>
           <!-- 未通过：编辑/删除 -->
           <template v-else-if="current.status === 'rejected'">
-            <button v-perm="'mo:edit'" class="doc-list__op is-primary" type="button" @click="editOrder">编辑</button>
-            <button v-perm="'mo:delete'" class="doc-list__op is-danger" type="button" @click="deleteOrder">删除</button>
+            <button v-perm="'mo:edit'" class="doc-list__op is-primary" type="button" :disabled="controller.Acting" @click="editOrder">编辑</button>
+            <button v-perm="'mo:delete'" class="doc-list__op is-danger" type="button" :disabled="controller.Acting" @click="deleteOrder">删除</button>
           </template>
           <!-- 已审核：下达 + 归档 -->
           <template v-else-if="current.status === 'approved'">
-            <button v-perm="'mo:release'" class="doc-list__op is-primary" type="button" @click="releaseOrder">下达</button>
-            <button v-perm="'mo:archive'" class="doc-list__op" type="button" @click="archiveOrder">归档</button>
+            <button v-perm="'mo:release'" class="doc-list__op is-primary" type="button" :disabled="controller.Acting" @click="releaseOrder">下达</button>
+            <button v-perm="'mo:archive'" class="doc-list__op" type="button" :disabled="controller.Acting" @click="archiveOrder">归档</button>
           </template>
           <!-- 已下达/生产中：取消 -->
           <template v-else-if="current.status === 'released' || current.status === 'in_production'">
-            <button v-perm="'mo:cancel'" class="doc-list__op is-danger" type="button" @click="cancelOrder">取消</button>
+            <button v-perm="'mo:cancel'" class="doc-list__op is-danger" type="button" :disabled="controller.Acting" @click="cancelOrder">取消</button>
           </template>
           <!-- 已完成：归档 -->
           <template v-else-if="current.status === 'completed'">
-            <button v-perm="'mo:archive'" class="doc-list__op" type="button" @click="archiveOrder">归档</button>
+            <button v-perm="'mo:archive'" class="doc-list__op" type="button" :disabled="controller.Acting" @click="archiveOrder">归档</button>
           </template>
         </div>
       </template>

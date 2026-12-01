@@ -25,6 +25,7 @@ class Controller {
 
   Orders = Model.Inst.Orders;
   Loading = Model.Inst.Loading;
+  Acting = Model.Inst.Acting;
   Error = Model.Inst.Error;
   Materials = Model.Inst.Materials;
   Users = Model.Inst.Users;
@@ -146,26 +147,41 @@ class Controller {
   // ── 列表状态推进（成功后整体重查，返回错误文案供视图 Toast） ──
   /** 审核（D19/D20）：pass=true 通过（落成交价+审核人）/ false 驳回（记审核人） */
   async Audit(id: string, pass: boolean): Promise<string> {
-    const result = await AuditPo(id, pass);
-    if (result.code !== 0) return this.MessageOf(result);
-    await this.LoadOrders();
-    return "";
+    this.Acting = true;
+    try {
+      const result = await AuditPo(id, pass);
+      if (result.code !== 0) return this.MessageOf(result);
+      await this.LoadOrders();
+      return "";
+    } finally {
+      this.Acting = false;
+    }
   }
 
   /** 删除（D22：物理删除，pending/rejected 专用） */
   async Delete(id: string): Promise<string> {
-    const result = await DeletePo(id);
-    if (result.code !== 0) return this.MessageOf(result);
-    await this.LoadOrders();
-    return "";
+    this.Acting = true;
+    try {
+      const result = await DeletePo(id);
+      if (result.code !== 0) return this.MessageOf(result);
+      await this.LoadOrders();
+      return "";
+    } finally {
+      this.Acting = false;
+    }
   }
 
   /** 归档（D22：approved/completed → archived） */
   async Archive(id: string): Promise<string> {
-    const result = await ArchivePo(id);
-    if (result.code !== 0) return this.MessageOf(result);
-    await this.LoadOrders();
-    return "";
+    this.Acting = true;
+    try {
+      const result = await ArchivePo(id);
+      if (result.code !== 0) return this.MessageOf(result);
+      await this.LoadOrders();
+      return "";
+    } finally {
+      this.Acting = false;
+    }
   }
 
   async Receive(id: string, materialCode: string, qty: number): Promise<string> {

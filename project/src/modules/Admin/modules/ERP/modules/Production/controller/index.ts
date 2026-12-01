@@ -26,6 +26,7 @@ class Controller {
 
   Orders = Model.Inst.Orders;
   Loading = Model.Inst.Loading;
+  Acting = Model.Inst.Acting;
   Error = Model.Inst.Error;
   Materials = Model.Inst.Materials;
   Users = Model.Inst.Users;
@@ -128,40 +129,65 @@ class Controller {
   // ── 列表状态推进 ──
   /** 审核（D19/D20） */
   async Audit(id: string, pass: boolean): Promise<string> {
-    const result = await AuditMo(id, pass);
-    if (result.code !== 0) return this.MessageOf(result);
-    await this.LoadOrders();
-    return "";
+    this.Acting = true;
+    try {
+      const result = await AuditMo(id, pass);
+      if (result.code !== 0) return this.MessageOf(result);
+      await this.LoadOrders();
+      return "";
+    } finally {
+      this.Acting = false;
+    }
   }
 
   /** 删除（D22：物理删除，pending/rejected 专用） */
   async Delete(id: string): Promise<string> {
-    const result = await DeleteMo(id);
-    if (result.code !== 0) return this.MessageOf(result);
-    await this.LoadOrders();
-    return "";
+    this.Acting = true;
+    try {
+      const result = await DeleteMo(id);
+      if (result.code !== 0) return this.MessageOf(result);
+      await this.LoadOrders();
+      return "";
+    } finally {
+      this.Acting = false;
+    }
   }
 
   /** 归档（D22：approved/completed → archived） */
   async Archive(id: string): Promise<string> {
-    const result = await ArchiveMo(id);
-    if (result.code !== 0) return this.MessageOf(result);
-    await this.LoadOrders();
-    return "";
+    this.Acting = true;
+    try {
+      const result = await ArchiveMo(id);
+      if (result.code !== 0) return this.MessageOf(result);
+      await this.LoadOrders();
+      return "";
+    } finally {
+      this.Acting = false;
+    }
   }
 
   async Release(id: string): Promise<string> {
-    const result = await ReleaseMo(id);
-    if (result.code !== 0) return this.MessageOf(result);
-    await this.LoadOrders();
-    return "";
+    this.Acting = true;
+    try {
+      const result = await ReleaseMo(id);
+      if (result.code !== 0) return this.MessageOf(result);
+      await this.LoadOrders();
+      return "";
+    } finally {
+      this.Acting = false;
+    }
   }
 
   async Cancel(id: string): Promise<string> {
-    const result = await CancelMo(id);
-    if (result.code !== 0) return this.MessageOf(result);
-    await this.LoadOrders();
-    return "";
+    this.Acting = true;
+    try {
+      const result = await CancelMo(id);
+      if (result.code !== 0) return this.MessageOf(result);
+      await this.LoadOrders();
+      return "";
+    } finally {
+      this.Acting = false;
+    }
   }
 }
 
