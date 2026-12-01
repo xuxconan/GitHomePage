@@ -18,16 +18,16 @@ function dbWithHistory(): FactoryDb {
   db.purchaseOrders.push(
     {
       id: "PO-0001", supplier: "宝山钢铁", lines: [{ materialCode: "A", qty: 100, receivedQty: 100, price: 10 }],
-      status: "completed", createdAt: 1, createdBy: "U-001", updatedAt: 1,
+      status: "completed", reviewedBy: null, createdAt: 1, createdBy: "U-001", updatedAt: 1,
     },
     {
       id: "PO-0002", supplier: "武汉钢材", lines: [{ materialCode: "B", qty: 40, receivedQty: 40, price: 25 }],
-      status: "cancelled", createdAt: 2, createdBy: "U-001", updatedAt: 2,
+      status: "rejected", reviewedBy: "U-001", createdAt: 2, createdBy: "U-001", updatedAt: 2,
     },
   );
   db.productionOrders.push({
     id: "MO-0001", productCode: "AA", qty: 10, completedQty: 0, scrappedQty: 0,
-    status: "released", createdAt: 3, createdBy: "U-001", updatedAt: 3,
+    status: "released", reviewedBy: null, createdAt: 3, createdBy: "U-001", updatedAt: 3,
   });
   db.workOrders.push({
     id: "WO-0001", productionOrderId: "MO-0001", productCode: "AA", qty: 10, bomId: "BOM-AA-v1",

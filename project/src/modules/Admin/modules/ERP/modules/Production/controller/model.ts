@@ -1,13 +1,15 @@
 // 生产域 Model（MVC，对齐采购/销售域结构）：单产品单数量（D6），无行项目编辑器。
 import { reactive } from "vue";
 
-import type { Material, ProductionOrder } from "../../../../Server/core";
+import type { Material, ProductionOrder, User } from "../../../../Server/core";
 
 type IModelProps = {
   orders: ProductionOrder[];
   loading: boolean;
   error: string;
   materials: Material[];
+  /** 用户字典（创建人/审核人名字关联，D20） */
+  users: User[];
   // ── 新建表单 ──
   productCode: string;
   qty: number;
@@ -31,6 +33,7 @@ class Model {
       loading: false,
       error: "",
       materials: [],
+      users: [],
       productCode: "",
       qty: 1,
       submitting: false,

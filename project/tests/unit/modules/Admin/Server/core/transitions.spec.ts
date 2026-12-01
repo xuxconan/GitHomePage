@@ -1,20 +1,20 @@
 // 转移表白名单烟测（架构文档 §4.3）：与冻结领域文档逐行对齐的 meta-test——
-// 文档与代码脱节会直接红。口径：白名单 28 行 + 自动转移 2 条。
+// 文档与代码脱节会直接红。口径：白名单 37 行 + 自动转移 2 条（v1.8 审核流）。
 import { describe, expect, it } from "vitest";
 
 import { AUTO_TRANSITIONS, TRANSITIONS } from "@/modules/Admin/modules/Server/core/domain/transitions";
 
 describe("transitions 转移表白名单", () => {
-  it("总量：白名单 28 行 + 自动转移 2 条（与冻结文档 §3 逐行对应）", () => {
-    expect(TRANSITIONS).toHaveLength(28);
+  it("总量：白名单 37 行 + 自动转移 2 条（与冻结文档 §3 逐行对应）", () => {
+    expect(TRANSITIONS).toHaveLength(37);
     expect(AUTO_TRANSITIONS).toHaveLength(2);
   });
 
-  it("逐实体行数：PO 5 / SO 5 / MO 2 / WO 7 / EQ 4 / ECO 5", () => {
+  it("逐实体行数：PO 7 / SO 7 / MO 7 / WO 7 / EQ 4 / ECO 5（v1.8 审核流）", () => {
     const count = (entity: string): number => TRANSITIONS.filter((t) => t.entity === entity).length;
-    expect(count("po")).toBe(5);
-    expect(count("so")).toBe(5);
-    expect(count("mo")).toBe(2);
+    expect(count("po")).toBe(7);
+    expect(count("so")).toBe(7);
+    expect(count("mo")).toBe(7);
     expect(count("wo")).toBe(7);
     expect(count("eq")).toBe(4);
     expect(count("eco")).toBe(5);
@@ -37,9 +37,9 @@ describe("transitions 转移表白名单", () => {
     }
   });
 
-  it("终态无出边（I12）：completed/cancelled/rejected 不作为任何规则的 from", () => {
+  it("终态无出边（I12）：archived/cancelled 不作为任何规则的 from（completed 可归档、rejected 可编辑重归待审核，均非终态）", () => {
     const fromStatuses = new Set(TRANSITIONS.flatMap((t) => t.from));
-    for (const terminal of ["completed", "cancelled", "rejected"]) {
+    for (const terminal of ["archived", "cancelled"]) {
       expect(fromStatuses.has(terminal)).toBe(false);
     }
   });

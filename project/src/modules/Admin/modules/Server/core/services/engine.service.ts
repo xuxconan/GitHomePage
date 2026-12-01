@@ -20,14 +20,22 @@ type CommandHandler = (ctx: CommandContext, args: unknown, db: FactoryDb) => unk
 
 /** 目标型命令 → 单据清单/args id 字段/实体名（横向数据权限定位 + 转移表查表用） */
 const TARGET_RESOURCE: Partial<Record<CommandType, { list: keyof FactoryDb; entity: string }>> = {
-  "po.confirm": { list: "purchaseOrders", entity: "po" },
+  "po.update": { list: "purchaseOrders", entity: "po" },
+  "po.audit": { list: "purchaseOrders", entity: "po" },
+  "po.delete": { list: "purchaseOrders", entity: "po" },
   "po.receive": { list: "purchaseOrders", entity: "po" },
-  "po.cancel": { list: "purchaseOrders", entity: "po" },
-  "so.confirm": { list: "salesOrders", entity: "so" },
+  "po.archive": { list: "purchaseOrders", entity: "po" },
+  "so.update": { list: "salesOrders", entity: "so" },
+  "so.audit": { list: "salesOrders", entity: "so" },
+  "so.delete": { list: "salesOrders", entity: "so" },
   "so.ship": { list: "salesOrders", entity: "so" },
-  "so.cancel": { list: "salesOrders", entity: "so" },
+  "so.archive": { list: "salesOrders", entity: "so" },
+  "mo.update": { list: "productionOrders", entity: "mo" },
+  "mo.audit": { list: "productionOrders", entity: "mo" },
+  "mo.delete": { list: "productionOrders", entity: "mo" },
   "mo.release": { list: "productionOrders", entity: "mo" },
   "mo.cancel": { list: "productionOrders", entity: "mo" },
+  "mo.archive": { list: "productionOrders", entity: "mo" },
   "wo.pick": { list: "workOrders", entity: "wo" },
   "wo.start": { list: "workOrders", entity: "wo" },
   "wo.report": { list: "workOrders", entity: "wo" },
@@ -96,23 +104,67 @@ export function createEngineService(
         id,
         supplier: a.supplier.trim(),
         lines: lines.map((l) => ({ materialCode: l.materialCode, qty: l.qty, receivedQty: 0, price: 0 })),
-        status: "draft",
+        status: "pending", // 待审核（D19）
+        reviewedBy: null,
         createdAt: at,
         createdBy: ctx.user.id,
         updatedAt: at,
       });
       return { id };
     },
-    "po.confirm": (ctx, args, db) => {
-      const po = findOr404(db.purchaseOrders, targetIdOf(args), "po");
-      for (const line of po.lines) {
-        const material = db.materials.find((m) => m.code === line.materialCode)!;
-        line.price = genPrice(material.price); // D16：成交单价随机落账
-      }
-      po.status = "confirmed";
+    "po.update": (ctx, args, db) => {
+      const a = (args ?? {}) as { id?: unknown; supplier?: unknown; lines?: unknown };
+      const po = findOr404(db.purchaseOrders, targetIdOf(a), "po");
+      // 状态合法性由转移表查表拦截（pending/rejected → pending）；此处做字段级校验与全量替换（D21）
+      if (typeof a.supplier !== "string" || a.supplier.trim() === "") fail(ERROR_CODE.PO_SUPPLIER_REQUIRED);
+      if (!Array.isArray(a.lines) || a.lines.length === 0) fail(ERROR_CODE.PO_LINES_EMPTY);
+      const lines = (a.lines as unknown[]).map((raw) => {
+        const line = raw as Record<string, unknown>;
+        const materialCode = line["materialCode"];
+        const qty = line["qty"];
+        if (typeof materialCode !== "string" || typeof qty !== "number" || !Number.isFinite(qty) || qty <= 0) {
+          fail(ERROR_CODE.PO_LINE_INVALID);
+        }
+        const material = db.materials.find((m) => m.code === materialCode);
+        if (!material) fail(ERROR_CODE.PO_MATERIAL_NOT_FOUND, `material not found: ${materialCode}`);
+        if (material.type !== "raw") fail(ERROR_CODE.PO_MATERIAL_NOT_RAW, `not raw: ${materialCode}`);
+        return { materialCode, qty };
+      });
+      po.supplier = a.supplier.trim();
+      po.lines = lines.map((l) => ({ materialCode: l.materialCode, qty: l.qty, receivedQty: 0, price: 0 })); // 收发/价格清零（D21）
       bump(po);
       return { id: po.id };
     },
+    "po.audit": (ctx, args, db) => {
+      const a = (args ?? {}) as { id?: unknown; pass?: unknown };
+      const po = findOr404(db.purchaseOrders, targetIdOf(a), "po");
+      po.reviewedBy = ctx.user.id; // 通过/驳回均记录审核人（D20）
+      if (a.pass === true) {
+        for (const line of po.lines) {
+          const material = db.materials.find((m) => m.code === line.materialCode)!;
+          line.price = genPrice(material.price); // D16：成交单价随机落账（审核通过时）
+        }
+        po.status = "approved";
+      } else {
+        po.status = "rejected";
+      }
+      bump(po);
+      return { id: po.id };
+    },
+    "po.delete": (ctx, args, db) => {
+      const po = findOr404(db.purchaseOrders, targetIdOf(args), "po");
+      // 不走转移表（物理删除无目标态）；手动守卫 + 专用码（D22）
+      if (po.status !== "pending" && po.status !== "rejected") fail(ERROR_CODE.PO_NOT_DELETABLE, `status ${po.status}`, po.id);
+      db.purchaseOrders = db.purchaseOrders.filter((o) => o.id !== po.id);
+      return { id: po.id };
+    },
+    "po.archive": (ctx, args, db) => {
+      const po = findOr404(db.purchaseOrders, targetIdOf(args), "po");
+      po.status = "archived"; // 转移表拦非法（approved/completed → archived，D22）
+      bump(po);
+      return { id: po.id };
+    },
+
     "po.receive": (ctx, args, db) => {
       const a = args as { id: string; materialCode: string; qty: number };
       const po = findOr404(db.purchaseOrders, a.id, "po");
@@ -128,12 +180,7 @@ export function createEngineService(
       if (po.lines.every((l) => l.receivedQty >= l.qty)) po.status = "completed"; // 【自动】全部收满
       return { id: po.id, receivedQty: line.receivedQty };
     },
-    "po.cancel": (ctx, args, db) => {
-      const po = findOr404(db.purchaseOrders, targetIdOf(args), "po");
-      po.status = "cancelled"; // 已收货部分不冲回（D5）
-      bump(po);
-      return { id: po.id };
-    },
+
 
     // ── 3xxx 销售 ──
     "so.create": (ctx, args, db) => {
@@ -159,20 +206,61 @@ export function createEngineService(
         id,
         customer: a.customer.trim(),
         lines: lines.map((l) => ({ productCode: l.productCode, qty: l.qty, shippedQty: 0, price: 0 })),
-        status: "draft",
+        status: "pending", // 待审核（D19）
+        reviewedBy: null,
         createdAt: at,
         createdBy: ctx.user.id,
         updatedAt: at,
       });
       return { id };
     },
-    "so.confirm": (ctx, args, db) => {
-      const so = findOr404(db.salesOrders, targetIdOf(args), "so");
-      for (const line of so.lines) {
-        const material = db.materials.find((m) => m.code === line.productCode)!;
-        line.price = material.price; // D16：成品固定售价
+    "so.update": (ctx, args, db) => {
+      const a = (args ?? {}) as { id?: unknown; customer?: unknown; lines?: unknown };
+      const so = findOr404(db.salesOrders, targetIdOf(a), "so");
+      if (typeof a.customer !== "string" || a.customer.trim() === "") fail(ERROR_CODE.VALIDATION, "customer required");
+      if (!Array.isArray(a.lines) || a.lines.length === 0) fail(ERROR_CODE.VALIDATION, "lines must not be empty");
+      const lines = (a.lines as unknown[]).map((raw) => {
+        const line = raw as Record<string, unknown>;
+        const productCode = line["productCode"];
+        const qty = line["qty"];
+        if (typeof productCode !== "string" || typeof qty !== "number" || !Number.isFinite(qty) || qty <= 0) {
+          fail(ERROR_CODE.SO_QTY_INVALID);
+        }
+        const material = db.materials.find((m) => m.code === productCode);
+        if (!material) fail(ERROR_CODE.SO_PRODUCT_NOT_FOUND, `product not found: ${productCode}`);
+        if (material.type !== "finished") fail(ERROR_CODE.SO_PRODUCT_NOT_FINISHED, `not finished: ${productCode}`);
+        return { productCode, qty };
+      });
+      so.customer = a.customer.trim();
+      so.lines = lines.map((l) => ({ productCode: l.productCode, qty: l.qty, shippedQty: 0, price: 0 })); // 清零（D21）
+      bump(so);
+      return { id: so.id };
+    },
+    "so.audit": (ctx, args, db) => {
+      const a = (args ?? {}) as { id?: unknown; pass?: unknown };
+      const so = findOr404(db.salesOrders, targetIdOf(a), "so");
+      so.reviewedBy = ctx.user.id; // D20
+      if (a.pass === true) {
+        for (const line of so.lines) {
+          const material = db.materials.find((m) => m.code === line.productCode)!;
+          line.price = material.price; // D16：成品固定售价（审核通过时落账）
+        }
+        so.status = "approved";
+      } else {
+        so.status = "rejected";
       }
-      so.status = "confirmed";
+      bump(so);
+      return { id: so.id };
+    },
+    "so.delete": (ctx, args, db) => {
+      const so = findOr404(db.salesOrders, targetIdOf(args), "so");
+      if (so.status !== "pending" && so.status !== "rejected") fail(ERROR_CODE.SO_NOT_DELETABLE, `status ${so.status}`, so.id);
+      db.salesOrders = db.salesOrders.filter((o) => o.id !== so.id);
+      return { id: so.id };
+    },
+    "so.archive": (ctx, args, db) => {
+      const so = findOr404(db.salesOrders, targetIdOf(args), "so");
+      so.status = "archived"; // D22
       bump(so);
       return { id: so.id };
     },
@@ -193,12 +281,6 @@ export function createEngineService(
       if (so.lines.every((l) => l.shippedQty >= l.qty)) so.status = "completed"; // 【自动】全部发满
       return { id: so.id, shippedQty: line.shippedQty };
     },
-    "so.cancel": (ctx, args, db) => {
-      const so = findOr404(db.salesOrders, targetIdOf(args), "so");
-      so.status = "cancelled"; // 已发货部分不回滚（D5）
-      bump(so);
-      return { id: so.id };
-    },
 
     // ── 4xxx 生产 ──
     "mo.create": (ctx, args, db) => {
@@ -217,12 +299,50 @@ export function createEngineService(
         qty: a.qty,
         completedQty: 0,
         scrappedQty: 0,
-        status: "draft",
+        status: "pending", // 待审核（D19）
+        reviewedBy: null,
         createdAt: at,
         createdBy: ctx.user.id,
         updatedAt: at,
       });
       return { id };
+    },
+    "mo.update": (ctx, args, db) => {
+      const a = (args ?? {}) as { id?: unknown; productCode?: unknown; qty?: unknown };
+      const mo = findOr404(db.productionOrders, targetIdOf(a), "mo");
+      if (typeof a.productCode !== "string") fail(ERROR_CODE.MO_PRODUCT_NOT_FOUND, "productCode required");
+      if (typeof a.qty !== "number" || !Number.isFinite(a.qty) || a.qty <= 0) fail(ERROR_CODE.MO_QTY_INVALID);
+      const material = db.materials.find((m) => m.code === a.productCode);
+      if (!material) fail(ERROR_CODE.MO_PRODUCT_NOT_FOUND, `product not found: ${a.productCode}`);
+      if (material.type !== "finished") fail(ERROR_CODE.MO_PRODUCT_NOT_FINISHED, `not finished: ${a.productCode}`);
+      // 全量替换（D21）；completedQty/scrappedQty 清零防脏账（pending/rejected 阶段本应为 0）
+      const productCode: string = a.productCode;
+      mo.productCode = productCode;
+      mo.qty = a.qty;
+      mo.completedQty = 0;
+      mo.scrappedQty = 0;
+      bump(mo);
+      return { id: mo.id };
+    },
+    "mo.audit": (ctx, args, db) => {
+      const a = (args ?? {}) as { id?: unknown; pass?: unknown };
+      const mo = findOr404(db.productionOrders, targetIdOf(a), "mo");
+      mo.reviewedBy = ctx.user.id; // D20
+      mo.status = a.pass === true ? "approved" : "rejected";
+      bump(mo);
+      return { id: mo.id };
+    },
+    "mo.delete": (ctx, args, db) => {
+      const mo = findOr404(db.productionOrders, targetIdOf(args), "mo");
+      if (mo.status !== "pending" && mo.status !== "rejected") fail(ERROR_CODE.MO_NOT_DELETABLE, `status ${mo.status}`, mo.id);
+      db.productionOrders = db.productionOrders.filter((o) => o.id !== mo.id);
+      return { id: mo.id };
+    },
+    "mo.archive": (ctx, args, db) => {
+      const mo = findOr404(db.productionOrders, targetIdOf(args), "mo");
+      mo.status = "archived"; // 转移表拦非法（approved/completed → archived，D22）
+      bump(mo);
+      return { id: mo.id };
     },
     "mo.release": (ctx, args, db) => {
       const mo = findOr404(db.productionOrders, targetIdOf(args), "mo");

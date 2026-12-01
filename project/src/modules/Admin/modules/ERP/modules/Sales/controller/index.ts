@@ -2,17 +2,20 @@
 // 发货为行级（so.ship {id, productCode, qty}），库存不足由服务端守卫回码（SO_SHIP_STOCK_SHORT）。
 import AdminController from "../../../../../controller";
 
-import type { BusinessResult, Material, SalesOrder } from "../../../../Server/core";
+import type { BusinessResult, Material, SalesOrder, User } from "../../../../Server/core";
 
 import Model from "./model";
 
 import {
-  CancelSo,
-  ConfirmSo,
+  ArchiveSo,
+  AuditSo,
   CreateSo,
+  DeleteSo,
   QueryMaterials,
   QuerySalesOrders,
+  QueryUsers,
   ShipSo,
+  UpdateSo,
 } from "../apis";
 
 class Controller {
@@ -23,6 +26,7 @@ class Controller {
   Loading = Model.Inst.Loading;
   Error = Model.Inst.Error;
   Materials = Model.Inst.Materials;
+  Users = Model.Inst.Users;
   Customer = Model.Inst.Customer;
   Lines = Model.Inst.Lines;
   Submitting = Model.Inst.Submitting;
@@ -70,6 +74,27 @@ class Controller {
     if (result.code === 0) this.Materials = result.data as Material[];
   }
 
+  /** 用户字典（创建人/审核人名字关联，D20） */
+  async LoadUsers(): Promise<void> {
+    const result = await QueryUsers();
+    if (result.code === 0) this.Users = result.data as User[];
+  }
+
+  /** id → displayName（未装载/未命中回退 id） */
+  NameOf(id: string | null): string {
+    if (!id) return "—";
+    return this.Users.find((u) => u.id === id)?.displayName ?? id;
+  }
+
+  /** 编辑模式装载：拉单据回填表单（Create 页 query.id，D21） */
+  FillFrom(id: string): boolean {
+    const order = this.Orders.find((o) => o.id === id);
+    if (!order) return false;
+    this.Customer = order.customer;
+    this.Lines = order.lines.map((l) => ({ productCode: l.productCode, qty: l.qty }));
+    return true;
+  }
+
   // ── 新建表单 ──
   ResetForm(): void {
     this.Customer = "";
@@ -98,13 +123,15 @@ class Controller {
     return "";
   }
 
-  async Submit(): Promise<{ id: string } | { error: string }> {
+  /** 提交（新建/编辑二合一，D21） */
+  async Submit(editId: string | null): Promise<{ id: string } | { error: string }> {
     const invalid = this.ValidateForm();
     if (invalid) return { error: invalid };
     this.Submitting = true;
     this.CreateError = "";
     try {
-      const result = await CreateSo({ customer: this.Customer.trim(), lines: this.Lines });
+      const args = { customer: this.Customer.trim(), lines: this.Lines };
+      const result = editId ? await UpdateSo(editId, args) : await CreateSo(args);
       if (result.code !== 0) return { error: this.MessageOf(result) };
       return result.data as { id: string };
     } finally {
@@ -113,15 +140,25 @@ class Controller {
   }
 
   // ── 列表状态推进 ──
-  async Confirm(id: string): Promise<string> {
-    const result = await ConfirmSo(id);
+  /** 审核（D19/D20） */
+  async Audit(id: string, pass: boolean): Promise<string> {
+    const result = await AuditSo(id, pass);
     if (result.code !== 0) return this.MessageOf(result);
     await this.LoadOrders();
     return "";
   }
 
-  async Cancel(id: string): Promise<string> {
-    const result = await CancelSo(id);
+  /** 删除（D22：物理删除，pending/rejected 专用） */
+  async Delete(id: string): Promise<string> {
+    const result = await DeleteSo(id);
+    if (result.code !== 0) return this.MessageOf(result);
+    await this.LoadOrders();
+    return "";
+  }
+
+  /** 归档（D22） */
+  async Archive(id: string): Promise<string> {
+    const result = await ArchiveSo(id);
     if (result.code !== 0) return this.MessageOf(result);
     await this.LoadOrders();
     return "";

@@ -1,4 +1,4 @@
-// 生产域页面（D4）：下达/取消按状态显隐（含无 active BOM 错误路径）、单产品单数量新建。
+// 生产域页面（D4/v1.8 审核流）：审核/下达/删除/归档按状态显隐（无 active BOM 错误路径）、单产品单数量新建/编辑。
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createMemoryHistory, createRouter } from "vue-router";
@@ -8,7 +8,11 @@ import Create from "@/modules/Admin/modules/ERP/modules/Production/views/Create.
 import ProductionController from "@/modules/Admin/modules/ERP/modules/Production/controller";
 import { useToasts } from "@/modules/Admin/components/Toast/toast";
 
-import type { ProductionOrder } from "@/modules/Admin/modules/Server/core";
+import type { ProductionOrder, User } from "@/modules/Admin/modules/Server/core";
+
+const MOCK_USERS: User[] = [
+  { id: "U-001", username: "admin", passwordHash: "x", phone: "18500000000", displayName: "超级管理员", roleIds: [] },
+];
 
 const MOCK_ORDERS: ProductionOrder[] = [
   {
@@ -17,9 +21,10 @@ const MOCK_ORDERS: ProductionOrder[] = [
     qty: 20,
     completedQty: 0,
     scrappedQty: 0,
-    status: "draft",
+    status: "pending",
+    reviewedBy: null,
     createdAt: 1700000000000,
-    createdBy: "admin",
+    createdBy: "U-001",
     updatedAt: 1700000000000,
   },
   {
@@ -29,8 +34,9 @@ const MOCK_ORDERS: ProductionOrder[] = [
     completedQty: 4,
     scrappedQty: 1,
     status: "in_production",
+    reviewedBy: "U-001",
     createdAt: 1700000001000,
-    createdBy: "admin",
+    createdBy: "U-001",
     updatedAt: 1700000002000,
   },
 ];
@@ -38,9 +44,14 @@ const MOCK_ORDERS: ProductionOrder[] = [
 vi.mock("@/modules/Admin/modules/ERP/modules/Production/apis", () => ({
   QueryProductionOrders: vi.fn(),
   QueryMaterials: vi.fn(),
+  QueryUsers: vi.fn(),
   CreateMo: vi.fn(),
+  UpdateMo: vi.fn(),
+  AuditMo: vi.fn(),
+  DeleteMo: vi.fn(),
   ReleaseMo: vi.fn(),
   CancelMo: vi.fn(),
+  ArchiveMo: vi.fn(),
 }));
 
 import * as apis from "@/modules/Admin/modules/ERP/modules/Production/apis";
@@ -53,11 +64,17 @@ function restubApis(): void {
     data: [
       { code: "A", name: "原料A", type: "raw", price: 40 },
       { code: "AA", name: "成品AA", type: "finished", price: 100 },
+      { code: "BB", name: "成品BB", type: "finished", price: 90 },
     ],
   });
+  vi.mocked(apis.QueryUsers).mockResolvedValue({ code: 0, data: MOCK_USERS });
   vi.mocked(apis.CreateMo).mockResolvedValue({ code: 0, data: { id: "MO-0100" } });
+  vi.mocked(apis.UpdateMo).mockResolvedValue({ code: 0, data: { id: "MO-0001" } });
+  vi.mocked(apis.AuditMo).mockResolvedValue({ code: 0, data: { id: "MO-0001" } });
+  vi.mocked(apis.DeleteMo).mockResolvedValue({ code: 0, data: { id: "MO-0001" } });
   vi.mocked(apis.ReleaseMo).mockResolvedValue({ code: 0, data: { id: "MO-0001" } });
   vi.mocked(apis.CancelMo).mockResolvedValue({ code: 0, data: { id: "MO-0001" } });
+  vi.mocked(apis.ArchiveMo).mockResolvedValue({ code: 0, data: { id: "MO-0001" } });
 }
 
 function freshRouter() {
@@ -78,6 +95,7 @@ function resetModel(): void {
   c.Loading = false;
   c.Error = "";
   c.Materials = [];
+  c.Users = [];
   c.ProductCode = "";
   c.Qty = 1;
   c.Submitting = false;
@@ -92,7 +110,7 @@ describe("生产订单列表页", () => {
     resetModel();
   });
 
-  it("渲染数量/已完成/报废列与累计报废统计", async () => {
+  it("渲染数量/已完成/报废列与审核人名字", async () => {
     const router = freshRouter();
     await router.push("/admin/erp/production/list");
     await router.isReady();
@@ -102,12 +120,13 @@ describe("生产订单列表页", () => {
     await flushPromises();
     expect(wrapper.findAll(".data-table__row")).toHaveLength(2);
     expect(wrapper.find(".data-table__row").text()).toContain("MO-0001");
+    expect(wrapper.find(".data-table__row").text()).toContain("超级管理员");
     const statText = wrapper.find(".doc-list__stats").text();
     expect(statText).toContain("累计报废");
     wrapper.unmount();
   });
 
-  it("draft 抽屉显示下达；下达失败（无 active BOM）Toast error 且保留抽屉", async () => {
+  it("pending 抽屉：审核通过/驳回 + 编辑/删除；审核通过后下达失败（无 active BOM）Toast error 保留抽屉", async () => {
     vi.mocked(apis.ReleaseMo).mockResolvedValue({ code: ERROR_CODE.MO_NO_ACTIVE_BOM, data: undefined });
     const router = freshRouter();
     await router.push("/admin/erp/production/list");
@@ -118,15 +137,30 @@ describe("生产订单列表页", () => {
     await flushPromises();
     await wrapper.findAll(".data-table__row")[0]!.trigger("click");
     const ops = wrapper.findAll(".doc-list__op").map((b) => b.text());
-    expect(ops).toEqual(["下达", "取消"]);
+    expect(ops).toEqual(["审核通过", "审核驳回", "编辑", "删除"]);
+    // 先审核通过 → 重查（mock 更新为 approved 快照）→ 操作区切为 [下达, 归档]
     await wrapper.findAll(".doc-list__op")[0]!.trigger("click");
     await flushPromises();
-    expect(useToasts().items[0]!.type).toBe("error");
-    expect(wrapper.find(".detail-drawer").exists()).toBe(true); // 抽屉保留
+    expect(useToasts().items[0]!.type).toBe("success");
+    vi.mocked(apis.QueryProductionOrders).mockResolvedValue({
+      code: 0,
+      data: [{ ...MOCK_ORDERS[0]!, status: "approved" }],
+    });
+    await ProductionController.Inst.LoadOrders();
+    await flushPromises();
+    // 重新点击行 → 抽屉 current 同步为 approved 快照（视图态语义）
+    await wrapper.findAll(".data-table__row")[0]!.trigger("click");
+    const opsAfter = wrapper.findAll(".doc-list__op").map((b) => b.text());
+    expect(opsAfter).toEqual(["下达", "归档"]);
+    // 下达失败（无 active BOM）→ error Toast + 抽屉保留
+    await wrapper.findAll(".doc-list__op")[0]!.trigger("click");
+    await flushPromises();
+    expect(useToasts().items[1]!.type).toBe("error");
+    expect(wrapper.find(".detail-drawer").exists()).toBe(true);
     wrapper.unmount();
   });
 
-  it("in_production 单据抽屉无推进按钮（MES 域职责，只读）", async () => {
+  it("in_production 抽屉：仅取消（MES 域职责，只读推进）", async () => {
     const router = freshRouter();
     await router.push("/admin/erp/production/list");
     await router.isReady();
@@ -135,12 +169,13 @@ describe("生产订单列表页", () => {
     });
     await flushPromises();
     await wrapper.findAll(".data-table__row")[1]!.trigger("click");
-    expect(wrapper.findAll(".doc-list__op")).toHaveLength(1); // 仅剩取消
+    const ops = wrapper.findAll(".doc-list__op").map((b) => b.text());
+    expect(ops).toEqual(["取消"]);
     wrapper.unmount();
   });
 });
 
-describe("生产订单新建页", () => {
+describe("生产订单新建/编辑页", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     restubApis();
@@ -164,6 +199,21 @@ describe("生产订单新建页", () => {
     await flushPromises();
     expect(vi.mocked(apis.CreateMo)).toHaveBeenCalledWith("AA", 20);
     expect(router.currentRoute.value.name).toBe("erp-production-list");
+    wrapper.unmount();
+  });
+
+  it("编辑模式（query.id）：回填并走 mo.update", async () => {
+    const router = freshRouter();
+    await router.push("/admin/erp/production/create?id=MO-0002");
+    await router.isReady();
+    const wrapper = mount(Create, { global: { plugins: [router], directives: NOOP_PERM } });
+    await flushPromises();
+    expect((wrapper.find("select").element as HTMLSelectElement).value).toBe("BB"); // 回填
+    await wrapper.find("select").setValue("AA");
+    await wrapper.find(".doc-create__qty").setValue(12);
+    await wrapper.find(".doc-create__submit").trigger("click");
+    await flushPromises();
+    expect(vi.mocked(apis.UpdateMo)).toHaveBeenCalledWith("MO-0002", "AA", 12);
     wrapper.unmount();
   });
 });

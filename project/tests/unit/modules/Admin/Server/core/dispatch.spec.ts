@@ -123,7 +123,7 @@ describe("dispatch 命令总线（po:create 端到端）", () => {
     const db = readDataDb(h.storage);
     const orders = db.purchaseOrders as Array<{ id: string; status: string; lines: Array<{ price: number }> }>;
     expect(orders).toHaveLength(2);
-    expect(orders.every((o) => o.status === "draft")).toBe(true);
+    expect(orders.every((o) => o.status === "pending")).toBe(true);
     expect(orders.every((o) => o.lines.every((l) => l.price === 0))).toBe(true);
   });
 

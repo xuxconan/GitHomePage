@@ -20,18 +20,20 @@ const props = withDefaults(
     emptyText?: string;
     /** 筛选定义；缺省不渲染筛选栏 */
     filters?: FilterField[];
+    /** 筛选初始值（缺省全 "" = 全部；如归档筛选默认选"未归档"，v1.2-r13） */
+    filterInitial?: Record<string, string>;
     pageSize?: number;
   }>(),
-  { pageSize: 10, filters: () => [] },
+  { pageSize: 10, filters: () => [], filterInitial: () => ({}) },
 );
 
 const emit = defineEmits<{
   (e: "row-click", row: Record<string, unknown>): void;
 }>();
 
-// 筛选值：初始全 ""（= 全部）
+// 筛选值：初始 = filterInitial 覆盖（未指定的键全 "" = 全部）
 const filterModel = ref<Record<string, string>>(
-  Object.fromEntries(props.filters.map((f) => [f.key, ""])),
+  Object.fromEntries(props.filters.map((f) => [f.key, props.filterInitial[f.key] ?? ""])),
 );
 const page = ref(1);
 

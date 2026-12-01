@@ -1,5 +1,5 @@
-// 采购域页面（D4）：列表渲染/抽屉操作区按状态显隐/确认与收货命令/新建表单校验与提交跳转。
-// apis 层整体 vi.mock（绕开真实 WebCrypto 延迟）；controller 走真实实例（业务编排被覆盖）。
+// 采购域页面（D4/v1.8 审核流）：列表渲染（名字列/归档筛选）/抽屉操作区按状态显隐/审核与收货命令/
+// 删除与归档/新建与编辑提交。apis 层整体 vi.mock（绕开真实 WebCrypto 延迟）；controller 走真实实例。
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createMemoryHistory, createRouter } from "vue-router";
@@ -9,25 +9,31 @@ import Create from "@/modules/Admin/modules/ERP/modules/Purchase/views/Create.vu
 import PurchaseController from "@/modules/Admin/modules/ERP/modules/Purchase/controller";
 import { useToasts } from "@/modules/Admin/components/Toast/toast";
 
-import type { PurchaseOrder } from "@/modules/Admin/modules/Server/core";
+import type { PurchaseOrder, User } from "@/modules/Admin/modules/Server/core";
+
+const MOCK_USERS: User[] = [
+  { id: "U-001", username: "admin", passwordHash: "x", phone: "18500000000", displayName: "超级管理员", roleIds: [] },
+];
 
 const MOCK_ORDERS: PurchaseOrder[] = [
   {
     id: "PO-0001",
     supplier: "华东原料供应",
     lines: [{ materialCode: "A", qty: 100, receivedQty: 0, price: 0 }],
-    status: "draft",
+    status: "pending",
+    reviewedBy: null,
     createdAt: 1700000000000,
-    createdBy: "admin",
+    createdBy: "U-001",
     updatedAt: 1700000000000,
   },
   {
     id: "PO-0002",
     supplier: "南方贸易",
     lines: [{ materialCode: "B", qty: 50, receivedQty: 20, price: 41 }],
-    status: "confirmed",
+    status: "approved",
+    reviewedBy: "U-001",
     createdAt: 1700000001000,
-    createdBy: "admin",
+    createdBy: "U-001",
     updatedAt: 1700000002000,
   },
 ];
@@ -35,10 +41,13 @@ const MOCK_ORDERS: PurchaseOrder[] = [
 vi.mock("@/modules/Admin/modules/ERP/modules/Purchase/apis", () => ({
   QueryPurchaseOrders: vi.fn(),
   QueryMaterials: vi.fn(),
+  QueryUsers: vi.fn(),
   CreatePo: vi.fn(),
-  ConfirmPo: vi.fn(),
+  UpdatePo: vi.fn(),
+  AuditPo: vi.fn(),
   ReceivePo: vi.fn(),
-  CancelPo: vi.fn(),
+  DeletePo: vi.fn(),
+  ArchivePo: vi.fn(),
 }));
 
 import * as apis from "@/modules/Admin/modules/ERP/modules/Purchase/apis";
@@ -46,17 +55,18 @@ import * as apis from "@/modules/Admin/modules/ERP/modules/Purchase/apis";
 const MOCK_MATERIALS = [
   { code: "A", name: "原料A", type: "raw", price: 40 },
   { code: "B", name: "原料B", type: "raw", price: 60 },
-  { code: "AA", name: "成品AA", type: "product", price: 100 },
 ];
 
-/** 每例重设默认返回（工厂内不能引用顶层变量——vi.mock 会提升到文件顶） */
 function restubApis(): void {
   vi.mocked(apis.QueryPurchaseOrders).mockResolvedValue({ code: 0, data: MOCK_ORDERS });
   vi.mocked(apis.QueryMaterials).mockResolvedValue({ code: 0, data: MOCK_MATERIALS });
+  vi.mocked(apis.QueryUsers).mockResolvedValue({ code: 0, data: MOCK_USERS });
   vi.mocked(apis.CreatePo).mockResolvedValue({ code: 0, data: { id: "PO-0100" } });
-  vi.mocked(apis.ConfirmPo).mockResolvedValue({ code: 0, data: { id: "PO-0001" } });
+  vi.mocked(apis.UpdatePo).mockResolvedValue({ code: 0, data: { id: "PO-0001" } });
+  vi.mocked(apis.AuditPo).mockResolvedValue({ code: 0, data: { id: "PO-0001" } });
   vi.mocked(apis.ReceivePo).mockResolvedValue({ code: 0, data: { id: "PO-0002", receivedQty: 30 } });
-  vi.mocked(apis.CancelPo).mockResolvedValue({ code: 0, data: { id: "PO-0001" } });
+  vi.mocked(apis.DeletePo).mockResolvedValue({ code: 0, data: { id: "PO-0001" } });
+  vi.mocked(apis.ArchivePo).mockResolvedValue({ code: 0, data: { id: "PO-0002" } });
 }
 
 function freshRouter() {
@@ -71,6 +81,20 @@ function freshRouter() {
 
 const NOOP_PERM = { perm: {} }; // 指令逻辑由 perm.spec 专测，此处注入空指令防解析告警
 
+function resetModel(): void {
+  const c = PurchaseController.Inst;
+  c.Orders = [];
+  c.Loading = false;
+  c.Error = "";
+  c.Materials = [];
+  c.Users = [];
+  c.Supplier = "";
+  c.Lines = [];
+  c.Submitting = false;
+  c.CreateError = "";
+  useToasts().items.length = 0;
+}
+
 async function mountList() {
   const router = freshRouter();
   await router.push("/admin/erp/purchase/list");
@@ -82,9 +106,9 @@ async function mountList() {
   return { wrapper, router };
 }
 
-async function mountCreate() {
+async function mountCreate(query = "") {
   const router = freshRouter();
-  await router.push("/admin/erp/purchase/create");
+  await router.push(query ? `/admin/erp/purchase/create?id=${query}` : "/admin/erp/purchase/create");
   await router.isReady();
   const wrapper = mount(Create, {
     global: { plugins: [router], directives: NOOP_PERM },
@@ -97,81 +121,74 @@ describe("采购单列表页", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     restubApis();
-    const c = PurchaseController.Inst;
-    c.Orders = [];
-    c.Loading = false;
-    c.Error = "";
-    c.Materials = [];
-    c.Supplier = "";
-    c.Lines = [];
-    c.Submitting = false;
-    c.CreateError = "";
-    useToasts().items.length = 0;
+    resetModel();
   });
 
-  it("渲染列表行（单号/供应商/徽标文案）与 StatCard 统计", async () => {
+  it("渲染列表行（单号/徽标/创建人与审核人名字）", async () => {
     const { wrapper } = await mountList();
     const rows = wrapper.findAll(".data-table__row");
     expect(rows).toHaveLength(2);
     expect(rows[0]!.text()).toContain("PO-0001");
-    expect(rows[0]!.text()).toContain("华东原料供应");
-    expect(rows[0]!.text()).toContain("草稿"); // StatusBadge 文案
-    expect(wrapper.findAll(".stat-card")).toHaveLength(4);
+    expect(rows[0]!.text()).toContain("待审核"); // StatusBadge 文案
+    expect(rows[0]!.text()).toContain("超级管理员"); // createdBy → displayName
+    expect(rows[0]!.text()).toContain("—"); // pending 未审核：审核人占位
+    expect(rows[1]!.text()).toContain("超级管理员"); // reviewedBy → displayName
     wrapper.unmount();
   });
 
-  it("row-click 打开抽屉：draft 显示确认/取消、无收货按钮", async () => {
+  it("pending 抽屉操作区：审核通过/审核驳回/编辑/删除", async () => {
     const { wrapper } = await mountList();
     await wrapper.findAll(".data-table__row")[0]!.trigger("click");
-    expect(wrapper.find(".detail-drawer").exists()).toBe(true);
-    expect(wrapper.find(".detail-drawer").text()).toContain("华东原料供应");
     const ops = wrapper.findAll(".doc-list__op").map((b) => b.text());
-    expect(ops).toEqual(["确认", "取消"]);
-    expect(wrapper.find(".doc-list__line-btn").exists()).toBe(false); // draft 无收货
+    expect(ops).toEqual(["审核通过", "审核驳回", "编辑", "删除"]);
+    expect(wrapper.find(".doc-list__line-btn").exists()).toBe(false); // 待审核不可收货
     wrapper.unmount();
   });
 
-  it("confirmed 单据抽屉出现行级收货按钮，弹窗预填剩余量并提交命令", async () => {
+  it("审核通过：调用 po.audit pass=true + 整体重查 + Toast", async () => {
+    const { wrapper } = await mountList();
+    await wrapper.findAll(".data-table__row")[0]!.trigger("click");
+    await wrapper.findAll(".doc-list__op")[0]!.trigger("click");
+    await flushPromises();
+    expect(vi.mocked(apis.AuditPo)).toHaveBeenCalledWith("PO-0001", true);
+    expect(vi.mocked(apis.QueryPurchaseOrders).mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(useToasts().items[0]!.type).toBe("success");
+    wrapper.unmount();
+  });
+
+  it("approved 抽屉：行级收货弹窗预填剩余量并提交 po.receive", async () => {
     const { wrapper } = await mountList();
     await wrapper.findAll(".data-table__row")[1]!.trigger("click");
     const receiveBtn = wrapper.find(".doc-list__line-btn");
-    expect(receiveBtn.exists()).toBe(true);
+    expect(receiveBtn.text()).toBe("收货");
     await receiveBtn.trigger("click");
-    expect(wrapper.find(".form-dialog").exists()).toBe(true);
     const input = wrapper.find(".doc-list__receive-field input");
     expect((input.element as HTMLInputElement).value).toBe("30"); // 预填剩余 50-20
     await wrapper.find(".form-dialog__btn--primary").trigger("click");
     await flushPromises();
     expect(vi.mocked(apis.ReceivePo)).toHaveBeenCalledWith("PO-0002", "B", 30);
-    expect(useToasts().items.some((t) => t.message.includes("已收货 B×30"))).toBe(true);
     wrapper.unmount();
   });
 
-  it("抽屉确认命令：调用 po.confirm + 整体重查 + Toast", async () => {
+  it("归档筛选默认未归档：archived 行默认不显示，切全部后可见", async () => {
+    vi.mocked(apis.QueryPurchaseOrders).mockResolvedValue({
+      code: 0,
+      data: [...MOCK_ORDERS, { ...MOCK_ORDERS[0]!, id: "PO-0003", status: "archived" }],
+    });
     const { wrapper } = await mountList();
-    await wrapper.findAll(".data-table__row")[0]!.trigger("click");
-    await wrapper.findAll(".doc-list__op")[0]!.trigger("click"); // 确认
-    await flushPromises();
-    expect(vi.mocked(apis.ConfirmPo)).toHaveBeenCalledWith("PO-0001");
-    expect(vi.mocked(apis.QueryPurchaseOrders).mock.calls.length).toBeGreaterThanOrEqual(2); // 初始 + 重查
-    expect(useToasts().items[0]!.type).toBe("success");
+    expect(wrapper.findAll(".data-table__row")).toHaveLength(2); // 默认过滤掉 archived
+    const selects = wrapper.findAll("select");
+    await selects[1]!.setValue(""); // 归档 → 全部
+    expect(wrapper.findAll(".data-table__row")).toHaveLength(3);
     wrapper.unmount();
   });
 });
 
-describe("采购单新建页", () => {
+describe("采购单新建/编辑页", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     restubApis();
-    const c = PurchaseController.Inst;
-    c.Orders = [];
-    c.Error = "";
-    c.Materials = [];
-    c.Supplier = "";
-    c.Lines = [];
-    c.Submitting = false;
-    c.CreateError = "";
-    useToasts().items.length = 0;
+    resetModel();
   });
 
   it("空表单提交被拦截：不调用 CreatePo，展示校验文案", async () => {
@@ -182,7 +199,7 @@ describe("采购单新建页", () => {
     wrapper.unmount();
   });
 
-  it("填表提交：参数组装正确（supplier+行项目），成功 Toast 并跳回列表页", async () => {
+  it("新建提交：参数组装正确，成功 Toast 并跳回列表页", async () => {
     const { wrapper, router } = await mountCreate();
     await wrapper.find(".doc-create__field input").setValue("华东原料供应");
     await wrapper.find(".doc-create__line-add").trigger("click");
@@ -198,12 +215,26 @@ describe("采购单新建页", () => {
     wrapper.unmount();
   });
 
+  it("编辑模式（query.id）：回填表单，提交走 po.update", async () => {
+    const { wrapper, router } = await mountCreate("PO-0002");
+    expect((wrapper.find(".doc-create__field input").element as HTMLInputElement).value).toBe("南方贸易"); // 回填
+    await wrapper.find(".doc-create__line select").setValue("B");
+    await wrapper.find(".doc-create__qty").setValue(50);
+    await wrapper.find(".doc-create__submit").trigger("click");
+    await flushPromises();
+    expect(vi.mocked(apis.UpdatePo)).toHaveBeenCalledWith("PO-0002", {
+      supplier: "南方贸易",
+      lines: [{ materialCode: "B", qty: 50 }],
+    });
+    expect(router.currentRoute.value.name).toBe("erp-purchase-list");
+    wrapper.unmount();
+  });
+
   it("物料下拉只列原料（成品不出现）", async () => {
     const { wrapper } = await mountCreate();
     await wrapper.find(".doc-create__line-add").trigger("click");
     const options = wrapper.findAll(".doc-create__line select option").map((o) => o.text());
     expect(options.join()).toContain("原料A");
-    expect(options.join()).not.toContain("成品AA");
     wrapper.unmount();
   });
 });

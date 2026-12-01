@@ -16,9 +16,9 @@ export interface CommandContext {
  * auth.* / sms.send / query.list 免权限点，走 TransportMethod 但不入本联合（架构文档 §4.7 分级）。
  */
 export type CommandType =
-  | "po.create" | "po.confirm" | "po.receive" | "po.cancel"
-  | "so.create" | "so.confirm" | "so.ship" | "so.cancel"
-  | "mo.create" | "mo.release" | "mo.cancel"
+  | "po.create" | "po.update" | "po.audit" | "po.delete" | "po.receive" | "po.archive"
+  | "so.create" | "so.update" | "so.audit" | "so.delete" | "so.ship" | "so.archive"
+  | "mo.create" | "mo.update" | "mo.audit" | "mo.delete" | "mo.release" | "mo.cancel" | "mo.archive"
   | "wo.create" | "wo.pick" | "wo.start" | "wo.report" | "wo.cancel"
   | "eco.create" | "eco.submit" | "eco.approve" | "eco.reject" | "eco.release" | "eco.cancel"
   | "eq.maintain" | "eq.resume"

@@ -1,38 +1,52 @@
 <script setup lang="ts">
-// 采购单新建页（D4，v1.2-r12）：供应商 + 行项目编辑器（原料字典下拉 + 正整数数量）。
-// client 预校验（controller.ValidateForm）→ po.create → 成功 Toast + 跳回列表页（评审决议②）；
-// 服务端校验为最终防线，业务码文案展示在表单顶部。
+// 采购单新建/编辑页（D4/v1.2-r13）：供应商 + 行项目编辑器（原料字典下拉 + 正整数数量）。
+// 编辑模式（D21）：路由带 ?id=<单号> 时回填待审核/未通过单据，提交走 po.update，
+// 成功后重归待审核；client 预校验（controller.ValidateForm）→ 服务端校验为最终防线。
 import { onMounted } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 
 import { showToast } from "../../../../../components/Toast/toast";
 import PurchaseController from "../controller";
 
 const router = useRouter();
+const route = useRoute();
 const controller = PurchaseController.Inst;
 
 const RAW_MATERIALS_PLACEHOLDER = "请选择原料";
 
+/** 编辑单号（query.id）：非空 = 编辑模式（D21） */
+const editId = typeof route.query.id === "string" && route.query.id ? route.query.id : null;
+const isEdit = editId !== null;
+
 async function submit(): Promise<void> {
-  const result = await controller.Submit();
+  const result = await controller.Submit(editId);
   if ("error" in result) {
     controller.CreateError = result.error;
     return;
   }
-  showToast(`采购单 ${result.id} 创建成功`);
+  showToast(isEdit ? `采购单 ${result.id} 已修改，重新提交审核` : `采购单 ${result.id} 创建成功`);
   await router.push({ name: "erp-purchase-list" });
 }
 
-onMounted(() => {
+onMounted(async () => {
   controller.ResetForm();
-  void controller.LoadMaterials();
+  const tasks: Promise<void>[] = [controller.LoadMaterials(), controller.LoadUsers()];
+  if (isEdit) {
+    // 编辑模式：先拉列表再按 id 回填（单据字典来自 query.list 快照）
+    tasks.push(controller.LoadOrders().then(() => {
+      if (!controller.FillFrom(editId!)) {
+        controller.CreateError = `未找到采购单 ${editId}（可能已删除或已归档）`;
+      }
+    }));
+  }
+  await Promise.all(tasks);
 });
 </script>
 
 <template>
   <main class="doc-create">
     <header class="doc-create__head">
-      <h2 class="doc-create__title">新建采购单</h2>
+      <h2 class="doc-create__title">{{ isEdit ? "编辑采购单" : "新建采购单" }}</h2>
       <button class="doc-create__back" type="button" @click="router.back()">返回列表</button>
     </header>
 
@@ -74,7 +88,7 @@ onMounted(() => {
 
       <footer class="doc-create__footer">
         <button class="doc-create__submit" type="button" :disabled="controller.Submitting" @click="submit">
-          {{ controller.Submitting ? "提交中…" : "提交采购单" }}
+          {{ controller.Submitting ? "提交中…" : isEdit ? "提交修改" : "提交采购单" }}
         </button>
       </footer>
     </section>

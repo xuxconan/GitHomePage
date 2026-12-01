@@ -60,18 +60,19 @@ export function createDemoService(deps: {
     };
 
     run("po.create", { supplier: "华东原料", lines: [{ materialCode: "A", qty: 100 }, { materialCode: "B", qty: 100 }] });
-    run("po.confirm", { id: "PO-0001" });
+    run("po.audit", { id: "PO-0001", pass: true }); // v1.8 审核流
     run("po.receive", { id: "PO-0001", materialCode: "A", qty: 50 });
     run("po.receive", { id: "PO-0001", materialCode: "A", qty: 50 });
     run("po.receive", { id: "PO-0001", materialCode: "B", qty: 100 });
     run("mo.create", { productCode: "AA", qty: 10 });
+    run("mo.audit", { id: "MO-0001", pass: true });
     run("mo.release", { id: "MO-0001" });
     run("wo.create", { productionOrderId: "MO-0001", qty: 10 });
     run("wo.pick", { id: "WO-0001" });
     run("wo.start", { id: "WO-0001" });
     run("wo.report", { id: "WO-0001", qualified: 10, defective: 0 });
     run("so.create", { customer: "南方电子", lines: [{ productCode: "AA", qty: 6 }] });
-    run("so.confirm", { id: "SO-0001" });
+    run("so.audit", { id: "SO-0001", pass: true });
     run("so.ship", { id: "SO-0001", productCode: "AA", qty: 6 });
     run("eco.create", {
       productCode: "AB",
@@ -82,6 +83,7 @@ export function createDemoService(deps: {
     run("eco.approve", { id: "ECO-0001" });
     run("eco.release", { id: "ECO-0001" });
     run("mo.create", { productCode: "AB", qty: 2 });
+    run("mo.audit", { id: "MO-0002", pass: true });
     run("mo.release", { id: "MO-0002" });
     run("wo.create", { productionOrderId: "MO-0002", qty: 2 });
     run("wo.pick", { id: "WO-0002" }); // 按 v2 领料（出库 4A+2B）——L3 演示

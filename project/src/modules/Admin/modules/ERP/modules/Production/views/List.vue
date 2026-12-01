@@ -22,23 +22,37 @@ const router = useRouter();
 const controller = ProductionController.Inst;
 
 const STATUS_META: Record<string, BadgeMeta> = {
-  draft: { label: "草稿", type: "info" },
+  pending: { label: "待审核", type: "info" },
+  approved: { label: "已审核", type: "primary" },
+  rejected: { label: "未通过", type: "danger" },
   released: { label: "已下达", type: "primary" },
   in_production: { label: "生产中", type: "warning" },
   completed: { label: "已完成", type: "success" },
   cancelled: { label: "已取消", type: "danger" },
+  archived: { label: "已归档", type: "info" },
 };
 
 const FILTERS: FilterField[] = [
   { key: "status", label: "状态", options: [
     { label: "全部", value: "" },
-    { label: "草稿", value: "draft" },
+    { label: "待审核", value: "pending" },
+    { label: "已审核", value: "approved" },
+    { label: "未通过", value: "rejected" },
     { label: "已下达", value: "released" },
     { label: "生产中", value: "in_production" },
     { label: "已完成", value: "completed" },
     { label: "已取消", value: "cancelled" },
+    { label: "已归档", value: "archived" },
+  ] },
+  { key: "archivedText", label: "归档", options: [
+    { label: "未归档", value: "未归档" },
+    { label: "已归档", value: "已归档" },
+    { label: "全部", value: "" },
   ] },
 ];
+
+// 归档筛选默认"未归档"（D22）
+const FILTER_INITIAL = { archivedText: "未归档" };
 
 const COLUMNS: DataTableColumn[] = [
   { key: "id", label: "单号", width: 110 },
@@ -46,19 +60,25 @@ const COLUMNS: DataTableColumn[] = [
   { key: "qty", label: "数量", width: 90, align: "right" },
   { key: "completedQty", label: "已完成", width: 90, align: "right" },
   { key: "scrappedQty", label: "报废", width: 80, align: "right" },
-  { key: "status", label: "状态", width: 100 },
+  { key: "status", label: "状态", width: 96 },
+  { key: "createdByName", label: "创建人", width: 104 },
+  { key: "reviewedByName", label: "审核人", width: 104 },
   { key: "createdAtText", label: "创建时间", width: 150 },
 ];
 
 const tableRows = computed(() =>
   controller.Orders.map((order) => ({
     ...order,
+    createdByName: controller.NameOf(order.createdBy),
+    reviewedByName: controller.NameOf(order.reviewedBy),
+    archivedText: order.status === "archived" ? "已归档" : "未归档",
     createdAtText: formatDateTime(order.createdAt),
   })),
 );
 
 const stats = computed(() => [
-  { label: "单据总数", value: controller.Orders.length },
+  { label: "单据总数", value: controller.Orders.filter((o) => o.status !== "archived").length },
+  { label: "待审核", value: controller.Orders.filter((o) => o.status === "pending").length },
   { label: "生产中", value: controller.Orders.filter((o) => o.status === "in_production").length },
   { label: "已完成", value: controller.Orders.filter((o) => o.status === "completed").length },
   { label: "累计报废", value: controller.Orders.reduce((sum, o) => sum + o.scrappedQty, 0) },
@@ -98,8 +118,49 @@ async function cancelOrder(): Promise<void> {
   }
 }
 
+/** 审核（D20） */
+async function auditOrder(pass: boolean): Promise<void> {
+  if (!current.value) return;
+  const error = await controller.Audit(current.value.id, pass);
+  if (error) showToast(error, "error");
+  else {
+    showToast(pass ? "审核通过，可下达拆分工单" : "已驳回，单据转入未通过");
+    syncCurrent();
+  }
+}
+
+/** 编辑（D21）：跳新建页编辑模式 */
+function editOrder(): void {
+  if (!current.value) return;
+  drawerVisible.value = false;
+  void router.push({ name: "erp-production-create", query: { id: current.value.id } });
+}
+
+/** 删除（D22：pending/rejected 专用） */
+async function deleteOrder(): Promise<void> {
+  if (!current.value) return;
+  const error = await controller.Delete(current.value.id);
+  if (error) showToast(error, "error");
+  else {
+    showToast("生产订单已删除", "info");
+    drawerVisible.value = false;
+  }
+}
+
+/** 归档（D22：approved/completed） */
+async function archiveOrder(): Promise<void> {
+  if (!current.value) return;
+  const error = await controller.Archive(current.value.id);
+  if (error) showToast(error, "error");
+  else {
+    showToast("生产订单已归档", "info");
+    drawerVisible.value = false;
+  }
+}
+
 onMounted(() => {
   void controller.LoadOrders();
+  void controller.LoadUsers();
 });
 </script>
 
@@ -114,6 +175,7 @@ onMounted(() => {
       :rows="tableRows"
       row-key="id"
       :filters="FILTERS"
+      :filter-initial="FILTER_INITIAL"
       :loading="controller.Loading"
       empty-text="暂无生产订单，点击「新建生产订单」或重新登录生成演示数据"
       @row-click="openDrawer"
@@ -139,13 +201,37 @@ onMounted(() => {
           <div><dt>成品</dt><dd>{{ current.productCode }}</dd></div>
           <div><dt>数量</dt><dd>{{ current.qty }}（已完成 {{ current.completedQty }} / 报废 {{ current.scrappedQty }}）</dd></div>
           <div><dt>状态</dt><dd>{{ STATUS_META[current.status]?.label ?? current.status }}</dd></div>
-          <div><dt>创建</dt><dd>{{ current.createdBy }} · {{ formatDateTime(current.createdAt) }}</dd></div>
+          <div><dt>创建人</dt><dd>{{ controller.NameOf(current.createdBy) }} · {{ formatDateTime(current.createdAt) }}</dd></div>
+          <div><dt>审核人</dt><dd>{{ controller.NameOf(current.reviewedBy) }}</dd></div>
         </dl>
         <p class="doc-list__hint">进度推进（领料/开工/报工）在 MES 工单执行页操作</p>
 
         <div class="doc-list__ops">
-          <button v-if="current.status === 'draft'" v-perm="'mo:release'" class="doc-list__op is-primary" type="button" @click="releaseOrder">下达</button>
-          <button v-if="current.status === 'draft' || current.status === 'released' || current.status === 'in_production'" v-perm="'mo:cancel'" class="doc-list__op is-danger" type="button" @click="cancelOrder">取消</button>
+          <!-- 待审核：审核通过/驳回 + 编辑/删除（D19~D22） -->
+          <template v-if="current.status === 'pending'">
+            <button v-perm="'mo:audit'" class="doc-list__op is-primary" type="button" @click="auditOrder(true)">审核通过</button>
+            <button v-perm="'mo:audit'" class="doc-list__op is-danger" type="button" @click="auditOrder(false)">审核驳回</button>
+            <button v-perm="'mo:edit'" class="doc-list__op" type="button" @click="editOrder">编辑</button>
+            <button v-perm="'mo:delete'" class="doc-list__op is-danger" type="button" @click="deleteOrder">删除</button>
+          </template>
+          <!-- 未通过：编辑/删除 -->
+          <template v-else-if="current.status === 'rejected'">
+            <button v-perm="'mo:edit'" class="doc-list__op is-primary" type="button" @click="editOrder">编辑</button>
+            <button v-perm="'mo:delete'" class="doc-list__op is-danger" type="button" @click="deleteOrder">删除</button>
+          </template>
+          <!-- 已审核：下达 + 归档 -->
+          <template v-else-if="current.status === 'approved'">
+            <button v-perm="'mo:release'" class="doc-list__op is-primary" type="button" @click="releaseOrder">下达</button>
+            <button v-perm="'mo:archive'" class="doc-list__op" type="button" @click="archiveOrder">归档</button>
+          </template>
+          <!-- 已下达/生产中：取消 -->
+          <template v-else-if="current.status === 'released' || current.status === 'in_production'">
+            <button v-perm="'mo:cancel'" class="doc-list__op is-danger" type="button" @click="cancelOrder">取消</button>
+          </template>
+          <!-- 已完成：归档 -->
+          <template v-else-if="current.status === 'completed'">
+            <button v-perm="'mo:archive'" class="doc-list__op" type="button" @click="archiveOrder">归档</button>
+          </template>
         </div>
       </template>
     </DetailDrawer>

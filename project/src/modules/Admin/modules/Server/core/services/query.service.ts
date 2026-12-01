@@ -5,6 +5,7 @@ import { ok, type BusinessResult, type QueryListArgs } from "../dtos";
 import type { FactoryDb, SessionUser } from "../domain/types";
 
 const QUERY_RESOURCES = [
+  "users",
   "materials",
   "boms",
   "inventoryItems",

@@ -4,12 +4,12 @@
 import type { CommandType } from "../dtos";
 import type { DataScope, Role, SessionUser, User } from "./types";
 
-// 权限字符串表（领域文档 v1.7：三类共 48 项）——菜单与接口共用同一清单
+// 权限字符串表（领域文档 v1.8/D23：三类共 56 项）——菜单与接口共用同一清单
 export const PERMISSIONS = [
-  // 接口操作点（25）
-  "po:create", "po:confirm", "po:receive", "po:cancel",
-  "so:create", "so:confirm", "so:ship", "so:cancel",
-  "mo:create", "mo:release", "mo:cancel",
+  // 接口操作点（33）
+  "po:create", "po:edit", "po:audit", "po:delete", "po:receive", "po:archive",
+  "so:create", "so:edit", "so:audit", "so:delete", "so:ship", "so:archive",
+  "mo:create", "mo:edit", "mo:audit", "mo:delete", "mo:release", "mo:cancel", "mo:archive",
   "wo:create", "wo:pick", "wo:start", "wo:report", "wo:cancel",
   "eco:create", "eco:submit", "eco:approve", "eco:reject", "eco:release", "eco:cancel",
   "eq:maintain", "eq:resume",
@@ -30,16 +30,24 @@ export type Permission = (typeof PERMISSIONS)[number];
 
 export const COMMAND_PERMISSION = {
   "po.create": "po:create",
-  "po.confirm": "po:confirm",
+  "po.update": "po:edit",
+  "po.audit": "po:audit",
+  "po.delete": "po:delete",
   "po.receive": "po:receive",
-  "po.cancel": "po:cancel",
+  "po.archive": "po:archive",
   "so.create": "so:create",
-  "so.confirm": "so:confirm",
+  "so.update": "so:edit",
+  "so.audit": "so:audit",
+  "so.delete": "so:delete",
   "so.ship": "so:ship",
-  "so.cancel": "so:cancel",
+  "so.archive": "so:archive",
   "mo.create": "mo:create",
+  "mo.update": "mo:edit",
+  "mo.audit": "mo:audit",
+  "mo.delete": "mo:delete",
   "mo.release": "mo:release",
   "mo.cancel": "mo:cancel",
+  "mo.archive": "mo:archive",
   "wo.create": "wo:create",
   "wo.pick": "wo:pick",
   "wo.start": "wo:start",
@@ -83,6 +91,7 @@ export function buildSessionUser(user: User, roles: readonly Role[]): SessionUse
   return {
     id: user.id,
     username: user.username,
+    displayName: user.displayName,
     roleIds: [...user.roleIds],
     permissions: [...permissions],
     dataScope: widestDataScope(roles.map((r) => r.dataScope)),

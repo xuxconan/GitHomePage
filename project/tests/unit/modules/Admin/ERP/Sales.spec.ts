@@ -1,4 +1,4 @@
-// 销售域页面（D4）：列表渲染/发货弹窗预填/确认命令/新建校验与提交（与采购域同构，覆盖域内差异点）。
+// 销售域页面（D4/v1.8 审核流）：列表/审核命令/发货弹窗/删除归档/编辑模式（与采购域同构，覆盖域内差异点）。
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createMemoryHistory, createRouter } from "vue-router";
@@ -8,16 +8,21 @@ import Create from "@/modules/Admin/modules/ERP/modules/Sales/views/Create.vue";
 import SalesController from "@/modules/Admin/modules/ERP/modules/Sales/controller";
 import { useToasts } from "@/modules/Admin/components/Toast/toast";
 
-import type { SalesOrder } from "@/modules/Admin/modules/Server/core";
+import type { SalesOrder, User } from "@/modules/Admin/modules/Server/core";
+
+const MOCK_USERS: User[] = [
+  { id: "U-001", username: "admin", passwordHash: "x", phone: "18500000000", displayName: "超级管理员", roleIds: [] },
+];
 
 const MOCK_ORDERS: SalesOrder[] = [
   {
     id: "SO-0001",
     customer: "北方经销",
     lines: [{ productCode: "AA", qty: 30, shippedQty: 10, price: 100 }],
-    status: "confirmed",
+    status: "approved",
+    reviewedBy: "U-001",
     createdAt: 1700000000000,
-    createdBy: "admin",
+    createdBy: "U-001",
     updatedAt: 1700000000000,
   },
 ];
@@ -25,10 +30,13 @@ const MOCK_ORDERS: SalesOrder[] = [
 vi.mock("@/modules/Admin/modules/ERP/modules/Sales/apis", () => ({
   QuerySalesOrders: vi.fn(),
   QueryMaterials: vi.fn(),
+  QueryUsers: vi.fn(),
   CreateSo: vi.fn(),
-  ConfirmSo: vi.fn(),
+  UpdateSo: vi.fn(),
+  AuditSo: vi.fn(),
   ShipSo: vi.fn(),
-  CancelSo: vi.fn(),
+  DeleteSo: vi.fn(),
+  ArchiveSo: vi.fn(),
 }));
 
 import * as apis from "@/modules/Admin/modules/ERP/modules/Sales/apis";
@@ -43,10 +51,13 @@ function restubApis(): void {
       { code: "AA", name: "成品AA", type: "finished", price: 100 },
     ],
   });
+  vi.mocked(apis.QueryUsers).mockResolvedValue({ code: 0, data: MOCK_USERS });
   vi.mocked(apis.CreateSo).mockResolvedValue({ code: 0, data: { id: "SO-0100" } });
-  vi.mocked(apis.ConfirmSo).mockResolvedValue({ code: 0, data: { id: "SO-0001" } });
+  vi.mocked(apis.UpdateSo).mockResolvedValue({ code: 0, data: { id: "SO-0001" } });
+  vi.mocked(apis.AuditSo).mockResolvedValue({ code: 0, data: { id: "SO-0001" } });
   vi.mocked(apis.ShipSo).mockResolvedValue({ code: 0, data: { id: "SO-0001", shippedQty: 30 } });
-  vi.mocked(apis.CancelSo).mockResolvedValue({ code: 0, data: { id: "SO-0001" } });
+  vi.mocked(apis.DeleteSo).mockResolvedValue({ code: 0, data: { id: "SO-0001" } });
+  vi.mocked(apis.ArchiveSo).mockResolvedValue({ code: 0, data: { id: "SO-0001" } });
 }
 
 function freshRouter() {
@@ -67,6 +78,7 @@ function resetModel(): void {
   c.Loading = false;
   c.Error = "";
   c.Materials = [];
+  c.Users = [];
   c.Customer = "";
   c.Lines = [];
   c.Submitting = false;
@@ -81,7 +93,7 @@ describe("销售单列表页", () => {
     resetModel();
   });
 
-  it("渲染列表行（客户/徽标）+ 抽屉 confirmed 显示发货按钮，弹窗预填剩余量并提交 so.ship", async () => {
+  it("approved 抽屉：发货按钮 + 行级发货弹窗预填剩余量并提交 so.ship", async () => {
     const router = freshRouter();
     await router.push("/admin/erp/sales/list");
     await router.isReady();
@@ -91,6 +103,7 @@ describe("销售单列表页", () => {
     await flushPromises();
     expect(wrapper.findAll(".data-table__row")).toHaveLength(1);
     expect(wrapper.find(".data-table__row").text()).toContain("北方经销");
+    expect(wrapper.find(".data-table__row").text()).toContain("超级管理员");
 
     await wrapper.find(".data-table__row").trigger("click");
     expect(wrapper.find(".doc-list__line-btn").text()).toBe("发货");
@@ -104,7 +117,7 @@ describe("销售单列表页", () => {
     wrapper.unmount();
   });
 
-  it("失败路径：服务端库存不足回码 → 文案 Toast（error）且不重查", async () => {
+  it("失败路径：服务端库存不足回码 → 错误展示在弹窗内且无成功 Toast", async () => {
     vi.mocked(apis.ShipSo).mockResolvedValue({ code: ERROR_CODE.SO_SHIP_STOCK_SHORT, data: undefined });
     const router = freshRouter();
     await router.push("/admin/erp/sales/list");
@@ -117,14 +130,27 @@ describe("销售单列表页", () => {
     await wrapper.find(".doc-list__line-btn").trigger("click");
     await wrapper.find(".form-dialog__btn--primary").trigger("click");
     await flushPromises();
-    // 库存不足错误展示在弹窗内（不关闭），无成功 Toast
     expect(wrapper.find(".doc-list__receive-error").text()).not.toBe("");
     expect(useToasts().items.filter((t) => t.type === "success")).toHaveLength(0);
     wrapper.unmount();
   });
+
+  it("approved 抽屉操作区：仅归档（发货在行级）", async () => {
+    const router = freshRouter();
+    await router.push("/admin/erp/sales/list");
+    await router.isReady();
+    const wrapper = mount(List, {
+      global: { plugins: [router], directives: NOOP_PERM, stubs: { teleport: true } },
+    });
+    await flushPromises();
+    await wrapper.find(".data-table__row").trigger("click");
+    const ops = wrapper.findAll(".doc-list__op").map((b) => b.text());
+    expect(ops).toEqual(["归档"]);
+    wrapper.unmount();
+  });
 });
 
-describe("销售单新建页", () => {
+describe("销售单新建/编辑页", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     restubApis();
@@ -153,6 +179,24 @@ describe("销售单新建页", () => {
       lines: [{ productCode: "AA", qty: 30 }],
     });
     expect(router.currentRoute.value.name).toBe("erp-sales-list");
+    wrapper.unmount();
+  });
+
+  it("编辑模式（query.id）：回填并走 so.update", async () => {
+    const router = freshRouter();
+    await router.push("/admin/erp/sales/create?id=SO-0001");
+    await router.isReady();
+    const wrapper = mount(Create, { global: { plugins: [router], directives: NOOP_PERM } });
+    await flushPromises();
+    expect((wrapper.find(".doc-create__field input").element as HTMLInputElement).value).toBe("北方经销");
+    await wrapper.find(".doc-create__line select").setValue("AA");
+    await wrapper.find(".doc-create__qty").setValue(25);
+    await wrapper.find(".doc-create__submit").trigger("click");
+    await flushPromises();
+    expect(vi.mocked(apis.UpdateSo)).toHaveBeenCalledWith("SO-0001", {
+      customer: "北方经销",
+      lines: [{ productCode: "AA", qty: 25 }],
+    });
     wrapper.unmount();
   });
 });

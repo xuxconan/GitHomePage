@@ -12,9 +12,9 @@ import {
 import type { SessionUser } from "@/modules/Admin/modules/Server/core/domain/types";
 
 const ALL_COMMANDS: CommandType[] = [
-  "po.create", "po.confirm", "po.receive", "po.cancel",
-  "so.create", "so.confirm", "so.ship", "so.cancel",
-  "mo.create", "mo.release", "mo.cancel",
+  "po.create", "po.update", "po.audit", "po.delete", "po.receive", "po.archive",
+  "so.create", "so.update", "so.audit", "so.delete", "so.ship", "so.archive",
+  "mo.create", "mo.update", "mo.audit", "mo.delete", "mo.release", "mo.cancel", "mo.archive",
   "wo.create", "wo.pick", "wo.start", "wo.report", "wo.cancel",
   "eco.create", "eco.submit", "eco.approve", "eco.reject", "eco.release", "eco.cancel",
   "eq.maintain", "eq.resume",
@@ -34,7 +34,7 @@ describe("permissions 权限映射", () => {
 
   it('["*"] 通配恒通过；缺权拒绝；无用户拒绝（I13）', () => {
     const superUser: SessionUser = {
-      id: "U-001", username: "admin", roleIds: ["role-superadmin"],
+      id: "U-001", username: "admin", displayName: "超级管理员", roleIds: ["role-superadmin"],
       permissions: ["*"], dataScope: "all",
     };
     const lowUser: SessionUser = { ...superUser, id: "U-002", permissions: ["po:create"] };
@@ -59,10 +59,10 @@ describe("permissions 权限映射", () => {
       },
       [
         { id: "a", name: "A", permissions: ["po:create"], dataScope: "own" },
-        { id: "b", name: "B", permissions: ["so:ship", "po:confirm"], dataScope: "department" },
+        { id: "b", name: "B", permissions: ["so:ship", "po:audit"], dataScope: "department" },
       ],
     );
-    expect([...session.permissions].sort()).toEqual(["po:confirm", "po:create", "so:ship"]);
+    expect([...session.permissions].sort()).toEqual(["po:audit", "po:create", "so:ship"]);
     expect(session.dataScope).toBe("department");
   });
 });

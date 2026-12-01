@@ -1,7 +1,7 @@
 // 销售域 Model（MVC，对齐 Login/采购域结构）：reactive 状态 + defineProperty 按大写键暴露。
 import { reactive } from "vue";
 
-import type { Material, SalesOrder } from "../../../../Server/core";
+import type { Material, SalesOrder, User } from "../../../../Server/core";
 
 /** 新建页行项目草稿 */
 export interface SoLineDraft {
@@ -14,6 +14,8 @@ type IModelProps = {
   loading: boolean;
   error: string;
   materials: Material[];
+  /** 用户字典（创建人/审核人名字关联，D20） */
+  users: User[];
   // ── 新建表单 ──
   customer: string;
   lines: SoLineDraft[];
@@ -37,6 +39,7 @@ class Model {
       loading: false,
       error: "",
       materials: [],
+      users: [],
       customer: "",
       lines: [],
       submitting: false,

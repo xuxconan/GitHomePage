@@ -28,10 +28,11 @@ async function fresh(): Promise<TestHarness> {
 /** 主链路铺到"WO-0001 已开工"（供设备/报工类不变式使用） */
 async function chainToStarted(h: TestHarness): Promise<void> {
   await call(h.core, "po.create", { supplier: "宝山钢铁", lines: [{ materialCode: "A", qty: 100 }, { materialCode: "B", qty: 100 }] });
-  await call(h.core, "po.confirm", { id: "PO-0001" });
+  await call(h.core, "po.audit", { id: "PO-0001", pass: true });
   await call(h.core, "po.receive", { id: "PO-0001", materialCode: "A", qty: 100 });
   await call(h.core, "po.receive", { id: "PO-0001", materialCode: "B", qty: 100 });
   await call(h.core, "mo.create", { productCode: "AA", qty: 10 });
+  await call(h.core, "mo.audit", { id: "MO-0001", pass: true });
   await call(h.core, "mo.release", { id: "MO-0001" });
   await call(h.core, "wo.create", { productionOrderId: "MO-0001", qty: 10 });
   await call(h.core, "wo.pick", { id: "WO-0001" });
@@ -48,7 +49,7 @@ describe("I1 库存恒非负（出库守卫）", () => {
   it("发货超库存 → 3005，库存不变", async () => {
     // chainToStarted 后 AA 库存为 0（已领料未报工）；行剩余 5 > ship 5（先过行守卫），库存守卫拦截
     await call(h.core, "so.create", { customer: "客户甲", lines: [{ productCode: "AA", qty: 5 }] });
-    await call(h.core, "so.confirm", { id: "SO-0001" });
+    await call(h.core, "so.audit", { id: "SO-0001", pass: true });
     const r = await call(h.core, "so.ship", { id: "SO-0001", productCode: "AA", qty: 5 });
     expect(r.body?.code).toBe(ERROR_CODE.SO_SHIP_STOCK_SHORT);
     const inv = readDataDb(h.storage).inventoryItems as Array<{ materialCode: string; qty: number }>;
@@ -87,7 +88,7 @@ describe("I3 白名单 / I12 终态封闭", () => {
     await chainToStarted(h);
   });
 
-  it("draft PO 直接收货 → 1002（跳步不在白名单）", async () => {
+  it("pending PO 直接收货 → 1002（跳步不在白名单）", async () => {
     await call(h.core, "po.create", { supplier: "宝钢", lines: [{ materialCode: "A", qty: 10 }] });
     const r = await call(h.core, "po.receive", { id: "PO-0002", materialCode: "A", qty: 5 });
     expect(r.body?.code).toBe(ERROR_CODE.INVALID_TRANSITION);
@@ -100,7 +101,7 @@ describe("I3 白名单 / I12 终态封闭", () => {
 
     await call(h.core, "wo.report", { id: "WO-0001", qualified: 10, defective: 0 }); // AA 入库 10，供发货
     await call(h.core, "so.create", { customer: "客户甲", lines: [{ productCode: "AA", qty: 5 }] });
-    await call(h.core, "so.confirm", { id: "SO-0001" });
+    await call(h.core, "so.audit", { id: "SO-0001", pass: true });
     await call(h.core, "so.ship", { id: "SO-0001", productCode: "AA", qty: 5 }); // 发满 → completed
     const r2 = await call(h.core, "so.ship", { id: "SO-0001", productCode: "AA", qty: 1 });
     expect(r2.body?.code).toBe(ERROR_CODE.INVALID_TRANSITION); // I12
@@ -123,10 +124,11 @@ describe("I5 报工守恒", () => {
     const h = await fresh();
     // 独立小链（MO×4，避免 chainToStarted 的 qty 10 满额占用配额）
     await call(h.core, "po.create", { supplier: "宝山钢铁", lines: [{ materialCode: "A", qty: 100 }] });
-    await call(h.core, "po.confirm", { id: "PO-0001" });
+    await call(h.core, "po.audit", { id: "PO-0001", pass: true });
     await call(h.core, "po.receive", { id: "PO-0001", materialCode: "A", qty: 100 });
     await call(h.core, "mo.create", { productCode: "AA", qty: 4 });
-    await call(h.core, "mo.release", { id: "MO-0001" });
+    await call(h.core, "mo.audit", { id: "MO-0001", pass: true });
+  await call(h.core, "mo.release", { id: "MO-0001" });
     await call(h.core, "wo.create", { productionOrderId: "MO-0001", qty: 4 });
     await call(h.core, "wo.pick", { id: "WO-0001" });
     await call(h.core, "wo.start", { id: "WO-0001" });
@@ -229,6 +231,7 @@ describe("I9 设备与工单引用双向一致", () => {
     await call(h.core, "wo.create", { productionOrderId: "MO-0001", qty: 10 });
     // 超配额不可开工单（10 已满）——改走取消路径验证：建 MO×2 链
     await call(h.core, "mo.create", { productCode: "BB", qty: 2 });
+    await call(h.core, "mo.audit", { id: "MO-0002", pass: true });
     await call(h.core, "mo.release", { id: "MO-0002" });
     await call(h.core, "wo.create", { productionOrderId: "MO-0002", qty: 2 });
     await call(h.core, "wo.pick", { id: "WO-0002" });
@@ -247,7 +250,7 @@ describe("I10 行级数量守卫", () => {
     expect(r1.body?.code).toBe(ERROR_CODE.INVALID_TRANSITION); // PO-0001 已 completed（I12 先拦）
     await call(h.core, "wo.report", { id: "WO-0001", qualified: 10, defective: 0 }); // 补库存，使行守卫先于库存守卫命中
     await call(h.core, "so.create", { customer: "客户甲", lines: [{ productCode: "AA", qty: 5 }] });
-    await call(h.core, "so.confirm", { id: "SO-0001" });
+    await call(h.core, "so.audit", { id: "SO-0001", pass: true });
     await call(h.core, "so.ship", { id: "SO-0001", productCode: "AA", qty: 3 });
     const r2 = await call(h.core, "so.ship", { id: "SO-0001", productCode: "AA", qty: 3 }); // 剩余 2
     expect(r2.body?.code).toBe(ERROR_CODE.SO_SHIP_EXCEEDS);
@@ -280,26 +283,26 @@ describe("I13 横向越权（own 数据权限）", () => {
     const now = Date.now();
     const engine = createEngineService(createInventoryService(() => now), () => now, Math.random);
     const db = buildSeedDb();
-    // 种子态造一张他人（U-001/admin）采购单：admin ctx 建单后，切换 own 用户 U-002 尝试取消
-    const adminCtx = { user: { id: "U-001", username: "admin", roleIds: [], permissions: ["po:create", "po:cancel"], dataScope: "all" as const } };
+    // 种子态造一张他人（U-001/admin）采购单：admin ctx 建单后，切换 own 用户 U-002 尝试审核（v1.8：cancel 废除改用 audit）
+    const adminCtx = { user: { id: "U-001", username: "admin", displayName: "管理员", roleIds: [], permissions: ["po:create", "po:audit"], dataScope: "all" as const } };
     expect(engine.dispatch(db, adminCtx, "po.create", { supplier: "S", lines: [{ materialCode: "A", qty: 5 }] }).code).toBe(OK);
-    const intruderCtx = { user: { id: "U-002", username: "intruder", roleIds: [], permissions: ["po:create", "po:cancel"], dataScope: "own" as const } };
+    const intruderCtx = { user: { id: "U-002", username: "intruder", displayName: "入侵者", roleIds: [], permissions: ["po:create", "po:audit"], dataScope: "own" as const } };
     const before = (db.purchaseOrders[0] as { status: string }).status;
-    const r = engine.dispatch(db, intruderCtx, "po.cancel", { id: "PO-0001" }); // 他人单据
+    const r = engine.dispatch(db, intruderCtx, "po.audit", { id: "PO-0001", pass: true }); // 他人单据
     expect(r.code).toBe(ERROR_CODE.FORBIDDEN);
     expect((db.purchaseOrders[0] as { status: string }).status).toBe(before); // 状态零变更
-    // 本人单据放行：U-002 自建单据可取消
+    // 本人单据放行：U-002 自建单据可审核
     expect(engine.dispatch(db, intruderCtx, "po.create", { supplier: "自建", lines: [{ materialCode: "A", qty: 1 }] }).code).toBe(OK);
-    expect(engine.dispatch(db, intruderCtx, "po.cancel", { id: "PO-0002" }).code).toBe(OK);
+    expect(engine.dispatch(db, intruderCtx, "po.audit", { id: "PO-0002", pass: true }).code).toBe(OK);
   });
 });
 
 describe("I14 成交价区间（D16，随机源可注入）", () => {
-  it("po.confirm 后每行 price ∈ 基准价 × [0.9, 1.1)，2 位小数", async () => {
+  it("po.audit 通过后每行 price ∈ 基准价 × [0.9, 1.1)，2 位小数", async () => {
     const h = await fresh();
     await chainToStarted(h);
     await call(h.core, "po.create", { supplier: "宝钢", lines: [{ materialCode: "A", qty: 10 }] });
-    await call(h.core, "po.confirm", { id: "PO-0002" });
+    await call(h.core, "po.audit", { id: "PO-0002", pass: true });
     const po = (readDataDb(h.storage).purchaseOrders as Array<{ id: string; lines: Array<{ materialCode: string; price: number }> }>)
       .find((p) => p.id === "PO-0002")!;
     const base = 10; // A 基准价（种子）

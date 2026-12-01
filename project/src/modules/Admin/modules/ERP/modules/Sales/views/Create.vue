@@ -3,36 +3,49 @@
 // client 预校验（controller.ValidateForm）→ po.create → 成功 Toast + 跳回列表页（评审决议②）；
 // 服务端校验为最终防线，业务码文案展示在表单顶部。
 import { onMounted } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 
 import { showToast } from "../../../../../components/Toast/toast";
 import SalesController from "../controller";
 
 const router = useRouter();
+const route = useRoute();
 const controller = SalesController.Inst;
 
 const FINISHED_PLACEHOLDER = "请选择成品";
 
+/** 编辑单号（query.id）：非空 = 编辑模式（D21） */
+const editId = typeof route.query.id === "string" && route.query.id ? route.query.id : null;
+const isEdit = editId !== null;
+
 async function submit(): Promise<void> {
-  const result = await controller.Submit();
+  const result = await controller.Submit(editId);
   if ("error" in result) {
     controller.CreateError = result.error;
     return;
   }
-  showToast(`销售单 ${result.id} 创建成功`);
+  showToast(isEdit ? `销售单 ${result.id} 已修改，重新提交审核` : `销售单 ${result.id} 创建成功`);
   await router.push({ name: "erp-sales-list" });
 }
 
-onMounted(() => {
+onMounted(async () => {
   controller.ResetForm();
-  void controller.LoadMaterials();
+  const tasks: Promise<void>[] = [controller.LoadMaterials(), controller.LoadUsers()];
+  if (isEdit) {
+    tasks.push(controller.LoadOrders().then(() => {
+      if (!controller.FillFrom(editId!)) {
+        controller.CreateError = `未找到销售单 ${editId}（可能已删除或已归档）`;
+      }
+    }));
+  }
+  await Promise.all(tasks);
 });
 </script>
 
 <template>
   <main class="doc-create">
     <header class="doc-create__head">
-      <h2 class="doc-create__title">新建销售单</h2>
+      <h2 class="doc-create__title">{{ isEdit ? "编辑销售单" : "新建销售单" }}</h2>
       <button class="doc-create__back" type="button" @click="router.back()">返回列表</button>
     </header>
 
@@ -74,7 +87,7 @@ onMounted(() => {
 
       <footer class="doc-create__footer">
         <button class="doc-create__submit" type="button" :disabled="controller.Submitting" @click="submit">
-          {{ controller.Submitting ? "提交中…" : "提交销售单" }}
+          {{ controller.Submitting ? "提交中…" : isEdit ? "提交修改" : "提交销售单" }}
         </button>
       </footer>
     </section>

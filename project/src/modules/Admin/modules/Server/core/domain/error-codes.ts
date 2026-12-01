@@ -24,6 +24,7 @@ export const ERROR_CODE = {
   PO_MATERIAL_NOT_RAW: 2005, // 采购单仅支持原材料
   PO_LINE_NOT_FOUND: 2006, // 收货物料不在采购单行内
   PO_RECEIVE_EXCEEDS: 2007, // 收货数量超出该行剩余量
+  PO_NOT_DELETABLE: 2008, // 仅待审核/未通过的采购单可删除（已审核只能归档，D22）
   // ── 3xxx 销售 ──
   SO_PRODUCT_NOT_FOUND: 3001, // 销售物料不存在
   SO_PRODUCT_NOT_FINISHED: 3002, // 销售单仅售成品
@@ -32,12 +33,14 @@ export const ERROR_CODE = {
   SO_SHIP_STOCK_SHORT: 3005, // 发货时成品库存不足
   SO_LINE_NOT_FOUND: 3006, // 发货物料不在销售单行内
   SO_SHIP_QTY_INVALID: 3007, // 发货数量必须为正
+  SO_NOT_DELETABLE: 3008, // 仅待审核/未通过的销售单可删除（D22）
   // ── 4xxx 生产 ──
   MO_PRODUCT_NOT_FOUND: 4001, // 生产物料不存在
   MO_PRODUCT_NOT_FINISHED: 4002, // 生产订单仅产成品
   MO_QTY_INVALID: 4003, // 生产数量必须为正
   MO_NO_ACTIVE_BOM: 4004, // 该产品无生效 BOM，不可下达
   MO_HAS_ACTIVE_WO: 4005, // 存在未了结工单，须先逐一取消
+  MO_NOT_DELETABLE: 4006, // 仅待审核/未通过的生产订单可删除（D22）
   // ── 5xxx 工单 ──
   WO_QTY_INVALID: 5001, // 工单批量必须为正
   WO_MO_NOT_RELEASED: 5002, // 生产订单未下达（或已完工/取消），不可开工单
@@ -88,6 +91,7 @@ export const ERROR_MESSAGES: Readonly<Record<ErrorCodeValue, string>> = {
   [ERROR_CODE.PO_MATERIAL_NOT_RAW]: "采购单仅支持原材料",
   [ERROR_CODE.PO_LINE_NOT_FOUND]: "收货物料不在采购单行内",
   [ERROR_CODE.PO_RECEIVE_EXCEEDS]: "收货数量超出该行剩余量",
+  [ERROR_CODE.PO_NOT_DELETABLE]: "仅待审核或未通过的采购单可删除，已审核单据请使用归档",
   [ERROR_CODE.SO_PRODUCT_NOT_FOUND]: "销售物料不存在",
   [ERROR_CODE.SO_PRODUCT_NOT_FINISHED]: "销售单仅售成品",
   [ERROR_CODE.SO_QTY_INVALID]: "销售行数量必须为正",
@@ -95,11 +99,13 @@ export const ERROR_MESSAGES: Readonly<Record<ErrorCodeValue, string>> = {
   [ERROR_CODE.SO_SHIP_STOCK_SHORT]: "成品库存不足，无法发货",
   [ERROR_CODE.SO_LINE_NOT_FOUND]: "发货物料不在销售单行内",
   [ERROR_CODE.SO_SHIP_QTY_INVALID]: "发货数量必须为正",
+  [ERROR_CODE.SO_NOT_DELETABLE]: "仅待审核或未通过的销售单可删除，已审核单据请使用归档",
   [ERROR_CODE.MO_PRODUCT_NOT_FOUND]: "生产物料不存在",
   [ERROR_CODE.MO_PRODUCT_NOT_FINISHED]: "生产订单仅产成品",
   [ERROR_CODE.MO_QTY_INVALID]: "生产数量必须为正",
   [ERROR_CODE.MO_NO_ACTIVE_BOM]: "该产品无生效 BOM，不可下达",
   [ERROR_CODE.MO_HAS_ACTIVE_WO]: "存在未了结工单，须先逐一取消",
+  [ERROR_CODE.MO_NOT_DELETABLE]: "仅待审核或未通过的生产订单可删除，已审核单据请使用归档",
   [ERROR_CODE.WO_QTY_INVALID]: "工单批量必须为正",
   [ERROR_CODE.WO_MO_NOT_RELEASED]: "生产订单未下达，不可开工单",
   [ERROR_CODE.WO_QUOTA_EXCEEDED]: "超出补产配额",

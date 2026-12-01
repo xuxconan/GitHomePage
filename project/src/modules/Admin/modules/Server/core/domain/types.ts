@@ -60,47 +60,53 @@ export interface AuditFields {
   updatedAt: number;
 }
 
-export type PurchaseOrderStatus = "draft" | "confirmed" | "completed" | "cancelled";
+export type PurchaseOrderStatus = "pending" | "approved" | "rejected" | "completed" | "archived";
 export interface PurchaseOrderLine {
   materialCode: string;
   qty: number;
   receivedQty: number;
-  price: number; // draft 期恒为 0，confirm 时按基准价 ±10% 随机生成（D16）
+  price: number; // 待审核期恒为 0，审核通过时按基准价 ±10% 随机生成（D16）
 }
 export interface PurchaseOrder extends AuditFields {
   readonly id: string; // PO-0001 递增短号
   supplier: string;
   lines: PurchaseOrderLine[];
   status: PurchaseOrderStatus;
+  reviewedBy: string | null; // 审核人用户 id（D20）：审核（通过/驳回）时落账，待审核期为 null
 }
 
-export type SalesOrderStatus = "draft" | "confirmed" | "completed" | "cancelled";
+export type SalesOrderStatus = "pending" | "approved" | "rejected" | "completed" | "archived";
 export interface SalesOrderLine {
   productCode: string;
   qty: number;
   shippedQty: number;
-  price: number; // confirm 落账成品固定售价（D16）
+  price: number; // 审核通过落账成品固定售价（D16）
 }
 export interface SalesOrder extends AuditFields {
   readonly id: string; // SO-0001
   customer: string;
   lines: SalesOrderLine[];
   status: SalesOrderStatus;
+  reviewedBy: string | null; // 审核人用户 id（D20）
 }
 
 export type ProductionOrderStatus =
-  | "draft"
+  | "pending"
+  | "approved"
+  | "rejected"
   | "released"
   | "in_production"
   | "completed"
-  | "cancelled";
+  | "cancelled"
+  | "archived";
 export interface ProductionOrder extends AuditFields {
   readonly id: string; // MO-0001
-  readonly productCode: string; // 单产品单数量（D6）
-  readonly qty: number;
+  productCode: string; // 单产品单数量（D6）；v1.8/D21 起可编辑（pending/rejected 阶段）
+  qty: number;
   completedQty: number; // 累计合格入库（工单报工累加）
   scrappedQty: number; // 累计报废
   status: ProductionOrderStatus;
+  reviewedBy: string | null; // 审核人用户 id（D20）
 }
 
 export type WorkOrderStatus = "created" | "picked" | "in_progress" | "completed" | "cancelled";
@@ -157,6 +163,7 @@ export interface Role {
 export interface SessionUser {
   readonly id: string;
   readonly username: string;
+  readonly displayName: string; // 展示名（列表显示创建人/审核人名字，D20）
   readonly roleIds: string[];
   readonly permissions: readonly string[]; // 角色并集
   readonly dataScope: DataScope;
