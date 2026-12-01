@@ -1,9 +1,9 @@
-# 领域状态机定稿 · v1.8（已冻结）
+# 领域状态机定稿 · v1.9（已冻结）
 
 > 工厂模拟系统（ERP / MES / PLM）领域设计文档。本文档是写码前的唯一领域依据：
 > `Server/core` 引擎按第 3 节转移表实现，单测按第 5 节不变式编写，UI 按第 4 节联动展示。
 >
-> **状态：已冻结（v1.8，2026-12-01）。** D1~D23 裁决与全部定义已评审通过（v1.2 登录/短信/历史压缩；v1.3 算法二分类；v1.4 四要素合一；v1.5 验证码绑定 uuid 与错误分离；v1.6 错误码分段制；v1.7 权限三类；v1.8 订单审核流 D19~D23）；此后领域变更必须先改本文档（变更记录登记）再改码。
+> **状态：已冻结（v1.9，2026-12-01）。** D1~D23 裁决与全部定义已评审通过（v1.2 登录/短信/历史压缩；v1.3 算法二分类；v1.4 四要素合一；v1.5 验证码绑定 uuid 与错误分离；v1.6 错误码分段制；v1.7 权限三类；v1.8 订单审核流 D19~D23；v1.9 软删除/审核时间/查询排序 D24~D25）；此后领域变更必须先改本文档（变更记录登记）再改码。
 
 ## 目录
 
@@ -112,6 +112,8 @@ flowchart LR
 | `lines` | `{ materialCode: string; qty: number; receivedQty: number; price: number }[]` | 多行，可一单同采 A 和 B；`price` 为成交单价，待审核期恒为 0，**审核通过时**按基准价 ±10% 随机生成（D16） |
 | `status` | `"pending" \| "approved" \| "rejected" \| "completed" \| "archived"` | 待审核/已审核/未通过/已完成(收满自动)/已归档（D19~D22） |
 | `reviewedBy` | `string \| null` | 审核人用户 id（D20）：审核（通过或驳回）时落账；待审核期为 `null` |
+| `approvedAt` | `number \| null` | **审核通过时间**（D24，v1.9）：`audit(pass=true)` 时落账；驳回/编辑重归待审核时清 `null`——供"最近审核通过"查询与排序 |
+| `deleted` | `boolean` | **软删除标记**（D22 修订/D25，v1.9）：create 恒 `false`；`delete` 命令置 `true`（不再物理移除）；查询接口恒不返回已删除数据——防旧数据想查查不到；物理删除仅 D18 容量压缩执行 |
 
 ### 2.5 SalesOrder 销售单
 
@@ -122,6 +124,8 @@ flowchart LR
 | `lines` | `{ productCode: string; qty: number; shippedQty: number; price: number }[]` | `price` 取成品固定售价，confirm 成交即落账（D16） |
 | `status` | `"pending" \| "approved" \| "rejected" \| "completed" \| "archived"` | 待审核/已审核/未通过/已完成(发满自动)/已归档（D19~D22） |
 | `reviewedBy` | `string \| null` | 审核人用户 id（D20），审核时落账 |
+| `approvedAt` | `number \| null` | 审核通过时间（D24，v1.9），`audit(pass=true)` 落账 |
+| `deleted` | `boolean` | 软删除标记（D22 修订/D25，v1.9），查询接口恒不返回已删除数据 |
 
 ### 2.6 ProductionOrder 生产订单
 
@@ -134,6 +138,8 @@ flowchart LR
 | `scrappedQty` | `number` | 累计报废数 |
 | `status` | `"pending" \| "approved" \| "rejected" \| "released" \| "in_production" \| "completed" \| "cancelled" \| "archived"` | 待审核/已审核/未通过/已下达/生产中/已完成/已取消/已归档（D19~D22） |
 | `reviewedBy` | `string \| null` | 审核人用户 id（D20），审核时落账 |
+| `approvedAt` | `number \| null` | 审核通过时间（D24，v1.9），`audit(pass=true)` 落账 |
+| `deleted` | `boolean` | 软删除标记（D22 修订/D25，v1.9），查询接口恒不返回已删除数据 |
 
 两个工单口径定义（后续多处引用，勿混用）：
 
@@ -271,7 +277,7 @@ stateDiagram-v2
 | `pending` / `rejected` | `update(supplier, lines)` | 同 create 字段校验（原料存在、数量 > 0） | 字段全量替换，`receivedQty`/`price` 清零；rejected 编辑后**重归待审核**（D21） | `pending` |
 | `approved` | `receive(materialCode, qty)` | `qty > 0` 且 `qty ≤ 行.qty − 行.receivedQty` | 行 `receivedQty += qty`；原料入库 + 流水(`po_receiving`)；若全部行收满 → 【自动】转 `completed` | `approved` / `completed` |
 | `approved` / `completed` | `archive` | — | 转已归档（数据保留，默认列表不再显示，D22） | `archived` |
-| `pending` / `rejected` | `delete` | —（不走转移表，**物理删除**单据数据，D22；专用守卫码防他态误删） | 删除单据行 | 无（记录消失） |
+| `pending` / `rejected` | `delete` | —（不走转移表；专用守卫码防他态误删） | 置软删除标记 `deleted = true`（数据保留，D22 修订/D25：查询接口恒不返回已删除数据，物理删除仅 D18 容量压缩） | 状态不变（行保留） |
 | `approved` / `completed` / `archived` | `update` / `delete` | 非法（D20：已审核不可修改） | — | — |
 
 ### 3.2 销售单
@@ -298,7 +304,7 @@ stateDiagram-v2
 | `pending` / `rejected` | `update(customer, lines)` | 同 create 字段校验（成品存在、数量 > 0） | 字段全量替换，`shippedQty`/`price` 清零；重归待审核（D21） | `pending` |
 | `approved` | `ship(materialCode, qty)` | `qty > 0` 且 `qty ≤ 行.qty − 行.shippedQty` 且 `qty ≤ 该成品当前库存` | 成品出库 + 流水(`so_shipping`)；若全部行发满 → 【自动】转 `completed` | `approved` / `completed` |
 | `approved` / `completed` | `archive` | — | 转已归档（数据保留，D22） | `archived` |
-| `pending` / `rejected` | `delete` | —（物理删除，D22） | 删除单据行 | 无 |
+| `pending` / `rejected` | `delete` | —（软删除标记，D22 修订/D25） | 置 `deleted = true` | 状态不变 |
 | `approved` / `completed` / `archived` | `update` / `delete` | 非法（D20） | — | — |
 
 ### 3.3 生产订单
@@ -502,8 +508,10 @@ stateDiagram-v2
 | D19 | 订单审核流 | 订单类单据（PO/SO/MO）创建后为**待审核**（`pending`）；拥有审核权限的用户审核：通过 → **已审核**（`approved`，PO/SO 的价格落账移至审核通过时）并记录审核人；驳回 → **未通过**（`rejected`）；待审核/未通过可**编辑**（update），编辑后重归待审核；已审核及之后一切状态**不可修改**。原 `draft/confirmed/cancelled` 状态值废弃（PO/SO），`cancel` 命令由 delete/archive 替代（MO 保留 cancel） | 工作人员录入错误需要纠错通道 + 关键单据需要复核闸口；审核人可追溯（见 D20）；状态值语义化（pending/approved/rejected）直白可辨 |
 | D20 | 审核人记录 + 用户名字 | 订单表新增 `reviewedBy`（审核人用户 id，审核动作落账，通过/驳回均记）；创建人 id 即既有 AuditFields.`createdBy`（不新加列）。用户表 `displayName`（名字）字段 v1.2 即已存在，v1.8 起进入会话（SessionUser）并在列表展示**创建人名字/审核人名字**（客户端经 `query.list("users")` 关联 id → displayName）；admin 默认"超级管理员" | 单据责任可追溯到人；名字展示比 id 可读；复用既有字段零迁移成本 |
 | D21 | 订单编辑 | `po.update` / `so.update` / `mo.update`：仅 `pending`/`rejected` 可编辑，字段全量替换（PO 行 receivedQty/price 清零、SO 行 shippedQty/price 清零），rejected 编辑后重归 `pending` 重新走审核；权限点 `*:edit`；已审核及之后不可编辑 | "至少修改一次后变回待审核"的用户要求；全量替换语义最简（行项目重建），部分收发数据清零防脏账 |
-| D22 | 订单删除与归档 | **未审核通过**（pending/rejected）订单可**物理删除**（`po.delete` 等命令，不走转移表、手动守卫 + 专用错误码防他态误删）；**审核通过后**（approved/completed）不可删除，只能**归档**（`po.archive` 等 → `archived`，数据保留）；列表默认只显示未归档，可筛选已归档/全部；权限点 `*:delete` / `*:archive`；MO 的 `cancel` 保留（无活动工单守卫不变） | 删错数据的风险用审核闸口前置拦截：未审核=未生效可删；已审核=已生效只能归档留痕 |
+| D22 | 订单删除与归档 | **未审核通过**（pending/rejected）订单可**删除**（`po.delete` 等命令，不走转移表、手动守卫 + 专用错误码防他态误删；v1.9 修订为软删除标记——查询接口恒不返回已删除数据，物理删除仅 D18 容量压缩）；**审核通过后**（approved/completed）不可删除，只能**归档**（`po.archive` 等 → `archived`，数据保留）；列表默认只显示未归档，可筛选已归档/全部；权限点 `*:delete` / `*:archive`；MO 的 `cancel` 保留（无活动工单守卫不变） | 删错数据的风险用审核闸口前置拦截：未审核=未生效可删；已审核=已生效只能归档留痕 |
 | D23 | 操作权限点扩充 | 权限点 48 → **56** 项：删除 `po:confirm`/`po:cancel`/`so:confirm`/`so:cancel`（4），新增 `po:edit`/`po:audit`/`po:delete`/`po:archive`、`so:edit`/`so:audit`/`so:delete`/`so:archive`、`mo:edit`/`mo:audit`/`mo:delete`/`mo:archive`（12）；COMMAND_PERMISSION 同步（po.audit/po.update/po.delete/po.archive 等新命令，po.confirm/po.cancel/so.confirm/so.cancel 命令废除） | 审核/编辑/删除/归档四类操作按钮各自独立授权（用户要求"这些按钮都需要权限"）；段内命名与既有 `资源:动作` 惯例一致 |
+| D24 | 审核通过时间 + 查询排序 | 订单表增 `approvedAt`（审核**通过**时间戳，`audit(pass=true)` 落账；驳回/编辑重归待审核时清 `null`）——供列表展示"审核通过日期"与"最近审核通过"查询；`query.list` 增**服务端排序**：`sort: { field, order }`，field 白名单 `createdAt` / `approvedAt`（防任意字段排序），order ∈ `asc/desc`，非法参数判 1005 VALIDATION；**必须服务端排序**——客户端排序在分页场景下页内有序但跨页乱序 | "查看最近几单审核通过的订单"需要审核通过时间维度；服务端排序保证分页正确性；白名单防任意字段排序的注入面 |
+| D25 | 查询过滤软删除 | `query.list` 对含 `deleted` 字段的资源恒过滤 `deleted !== true`——接口层不返回已删除数据（先于 dataScope 与排序执行）；真正的物理删除仅 D18 容量压缩执行 | 用户裁决：删除=标记防"旧数据想查查不到"；物理删除保留给存储兜底 |
 
 单据编号格式统一为 `前缀-0001` 递增短号（PO/SO/MO/WO/ECO/MV 各自独立序列）：演示可读优先，日期序列（`PO-20261125-001`）留作润色项。
 
@@ -531,6 +539,7 @@ stateDiagram-v2
 
 | 日期 | 版本 | 说明 |
 |---|---|---|
+| 2026-12-01 | v1.9（冻结） | **软删除 + 审核时间 + 查询排序**（D22 删除语义修订 + D24~D25，用户裁决）：①删除改**软标记**——订单表增 `deleted`（create 恒 false，delete 命令置 true 不再物理移除；pending/rejected 可删守卫不变），`query.list` 恒过滤已删除数据（先于 dataScope 与排序），物理删除仅 D18 容量压缩 ②订单表增 `approvedAt`（审核**通过**时间，pass 落账；驳回/重归待审核清 null）供列表展示"审核通过日期"与最近审核通过查询 ③`query.list` 增**服务端排序** `sort: { field: "createdAt"\|"approvedAt", order: "asc"\|"desc" }`（field 白名单，非法判 1005）——服务端排序保证分页跨页顺序正确；§2.4/2.5/2.6 字段表、§3.1/3.2 删除行同步 |
 | 2026-12-01 | v1.8（冻结） | **订单审核流**（D19~D23，用户裁决）：PO/SO/MO 创建后为待审核（pending）；审核（audit，权限 `*:audit`）通过 → 已审核（approved，PO/SO 价格落账移至审核通过时）并记录审核人（reviewedBy，D20）；驳回 → 未通过（rejected）；pending/rejected 可编辑（update，D21）后重归待审核，approved 及之后不可修改；pending/rejected 可物理删除（D22），approved/completed 只能归档（archived）；列表默认只显示未归档可筛选；权限点 48→56（D23：删 confirm/cancel 4 项，增 edit/audit/delete/archive 12 项）；用户 displayName 进入 SessionUser 并在列表展示创建人/审核人名字；状态值废弃 draft/confirmed/cancelled（PO/SO），原 cancel 语义由 delete/archive 替代（MO cancel 保留）；§3.1/3.2/3.3 状态机与转移表全量重绘，§3 前言反转"不设 update"原则 |
 
 | 日期 | 版本 | 说明 |
