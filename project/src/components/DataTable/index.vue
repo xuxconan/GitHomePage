@@ -68,7 +68,17 @@ const alignClass = (col: DataTableColumn) => (col.align ? `is-${col.align}` : ""
             :aria-sort="sort && sort.key === (col.sortField ?? col.key) ? (sort.order === 'asc' ? 'ascending' : 'descending') : undefined"
             @click="toggleSort(col)"
           >
-            {{ col.label }}<span v-if="col.sortable && sort && sort.key === (col.sortField ?? col.key)" class="data-table__sort-ind">{{ sort.order === "asc" ? "▲" : "▼" }}</span>
+            {{ col.label }}<span
+              v-if="col.sortable"
+              class="data-table__sort"
+              :class="{ 'is-active': sort && sort.key === (col.sortField ?? col.key) }"
+            ><span
+              class="data-table__sort-arrow"
+              :class="{ 'is-on': sort && sort.key === (col.sortField ?? col.key) && sort.order === 'asc' }"
+            >↑</span><span
+              class="data-table__sort-arrow"
+              :class="{ 'is-on': sort && sort.key === (col.sortField ?? col.key) && sort.order === 'desc' }"
+            >↓</span></span>
           </th>
         </tr>
       </thead>

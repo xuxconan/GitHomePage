@@ -18,6 +18,36 @@
     text-align: left;
     border-bottom: 1px solid var(--color-border);
     white-space: nowrap;
+
+    &.is-sortable {
+      cursor: pointer;
+      user-select: none;
+
+      &:hover {
+        color: var(--color-accent);
+      }
+    }
+  }
+
+  // 排序双箭头（v1.2-r14 验收）：细箭头上下堆叠；未排序暗显，排序时对应方向高亮 accent
+  &__sort {
+    display: inline-flex;
+    flex-direction: column;
+    margin-left: 4px;
+    line-height: 1;
+    vertical-align: middle;
+  }
+
+  &__sort-arrow {
+    font-size: 9px;
+    line-height: 1.1;
+    color: var(--color-text-dim);
+    opacity: 0.45;
+
+    &.is-on {
+      color: var(--color-accent);
+      opacity: 1;
+    }
   }
 
   &__td {
