@@ -1,9 +1,9 @@
-# 领域状态机定稿 · v1.7（已冻结）
+# 领域状态机定稿 · v1.8（已冻结）
 
 > 工厂模拟系统（ERP / MES / PLM）领域设计文档。本文档是写码前的唯一领域依据：
 > `Server/core` 引擎按第 3 节转移表实现，单测按第 5 节不变式编写，UI 按第 4 节联动展示。
 >
-> **状态：已冻结（v1.7，2026-11-29）。** D1~D18 裁决与全部定义已评审通过（v1.2 登录/短信/历史压缩；v1.3 算法二分类；v1.4 四要素合一；v1.5 验证码绑定 uuid 与错误分离；v1.6 错误码分段制）；此后领域变更必须先改本文档（变更记录登记）再改码。
+> **状态：已冻结（v1.8，2026-12-01）。** D1~D23 裁决与全部定义已评审通过（v1.2 登录/短信/历史压缩；v1.3 算法二分类；v1.4 四要素合一；v1.5 验证码绑定 uuid 与错误分离；v1.6 错误码分段制；v1.7 权限三类；v1.8 订单审核流 D19~D23）；此后领域变更必须先改本文档（变更记录登记）再改码。
 
 ## 目录
 
@@ -109,8 +109,9 @@ flowchart LR
 |---|---|---|
 | `id` | `string` | `PO-0001` 递增短号（编号规则见 §7 末段） |
 | `supplier` | `string` | 供应商名（演示用固定两家） |
-| `lines` | `{ materialCode: string; qty: number; receivedQty: number; price: number }[]` | 多行，可一单同采 A 和 B；`price` 为成交单价，draft 期恒为 0，confirm 时按基准价 ±10% 随机生成（D16） |
-| `status` | `"draft" \| "confirmed" \| "completed" \| "cancelled"` | |
+| `lines` | `{ materialCode: string; qty: number; receivedQty: number; price: number }[]` | 多行，可一单同采 A 和 B；`price` 为成交单价，待审核期恒为 0，**审核通过时**按基准价 ±10% 随机生成（D16） |
+| `status` | `"pending" \| "approved" \| "rejected" \| "completed" \| "archived"` | 待审核/已审核/未通过/已完成(收满自动)/已归档（D19~D22） |
+| `reviewedBy` | `string \| null` | 审核人用户 id（D20）：审核（通过或驳回）时落账；待审核期为 `null` |
 
 ### 2.5 SalesOrder 销售单
 
@@ -119,7 +120,8 @@ flowchart LR
 | `id` | `string` | `SO-0001` |
 | `customer` | `string` | 客户名 |
 | `lines` | `{ productCode: string; qty: number; shippedQty: number; price: number }[]` | `price` 取成品固定售价，confirm 成交即落账（D16） |
-| `status` | `"draft" \| "confirmed" \| "completed" \| "cancelled"` | |
+| `status` | `"pending" \| "approved" \| "rejected" \| "completed" \| "archived"` | 待审核/已审核/未通过/已完成(发满自动)/已归档（D19~D22） |
+| `reviewedBy` | `string \| null` | 审核人用户 id（D20），审核时落账 |
 
 ### 2.6 ProductionOrder 生产订单
 
@@ -130,7 +132,8 @@ flowchart LR
 | `qty` | `number` | 目标数量 |
 | `completedQty` | `number` | 累计合格入库数（由工单报工累加） |
 | `scrappedQty` | `number` | 累计报废数 |
-| `status` | `"draft" \| "released" \| "in_production" \| "completed" \| "cancelled"` | |
+| `status` | `"pending" \| "approved" \| "rejected" \| "released" \| "in_production" \| "completed" \| "cancelled" \| "archived"` | 待审核/已审核/未通过/已下达/生产中/已完成/已取消/已归档（D19~D22） |
+| `reviewedBy` | `string \| null` | 审核人用户 id（D20），审核时落账 |
 
 两个工单口径定义（后续多处引用，勿混用）：
 
@@ -197,18 +200,18 @@ flowchart LR
 | `permissions` | `string[]` | 权限点集合，`["*"]` 表示通配全部 |
 | `dataScope` | `"all" \| "department" \| "own"` | 数据权限范围（D14）；用户挂多角色时取最宽（`all > department > own`） |
 
-**权限点清单**（v1.7 扩充为三类；与 §3 命令面一一对应，新增命令/页面/菜单必须同步新增权限点——零遗漏的关键）：
+**权限点清单**（v1.7 扩充为三类；v1.8 随审核流调整操作点——删 confirm/cancel 增 audit/edit/delete/archive；与 §3 命令面一一对应，新增命令/页面/菜单必须同步新增权限点——零遗漏的关键）：
 
 - **接口操作点**（`资源:动作`，如 po:create）——守护 §3 命令面，全部经 COMMAND_PERMISSION 映射；
 - **页面访问点**（`资源:list`，如 po:list / wo:execute / hrm:list）——守护业务页面路由的可见性；
 - **菜单结构点**（`menu:域[-组]`，如 menu:erp / menu:erp-purchase）——守护菜单树的分组节点；
-- 完整清单以 `core/domain/permissions.ts` 的 `PERMISSIONS` 常量为准（48 项），文档不再逐项罗列；超级管理员 `["*"]` 恒通过。
+- 完整清单以 `core/domain/permissions.ts` 的 `PERMISSIONS` 常量为准（56 项），文档不再逐项罗列；超级管理员 `["*"]` 恒通过。
 
 | 资源 | 权限点 |
 |---|---|
-| 采购单 | `po:create` / `po:confirm` / `po:receive` / `po:cancel` |
-| 销售单 | `so:create` / `so:confirm` / `so:ship` / `so:cancel` |
-| 生产订单 | `mo:create` / `mo:release` / `mo:cancel` |
+| 采购单 | `po:create` / `po:edit` / `po:audit` / `po:delete` / `po:receive` / `po:archive` |
+| 销售单 | `so:create` / `so:edit` / `so:audit` / `so:delete` / `so:ship` / `so:archive` |
+| 生产订单 | `mo:create` / `mo:edit` / `mo:audit` / `mo:delete` / `mo:release` / `mo:cancel` / `mo:archive` |
 | 工单 | `wo:create` / `wo:pick` / `wo:start` / `wo:report` / `wo:cancel` |
 | 变更单 | `eco:create` / `eco:submit` / `eco:approve` / `eco:reject` / `eco:release` / `eco:cancel` |
 | 设备 | `eq:maintain` / `eq:resume` |
@@ -242,71 +245,91 @@ flowchart LR
 
 **引擎约定**：下列转移表是**白名单**。任何 `(实体, 当前状态, 事件)` 组合若未命中表中行，引擎一律拒绝并抛领域错误（I3），UI 按钮的禁用逻辑只是第二道防线。标注【自动】的转移由引擎在触发事件同一事务内检查执行，UI 无对应按钮。
 
-**create 约定**：各单据的 `create` 事件（无 → 初始态 `draft`；WO 为 `created`）不占转移表行，统一做字段级校验（引用存在、数量 > 0、行非空等；物料类型必须匹配：MO 的 `productCode` 须为成品，PO 行物料须为原料，SO 行物料须为成品——在 create 即拦截，不等到 confirm/release 才暴露）+ §3.8 权限校验后落入初始态；WO 的 `create` 因守卫复杂（配额、BOM 快照）在 §3.4 单列。**全部单据不设修改（update）类命令**，录入纠错 = 取消重建——避免编辑语义与状态机白名单的交互复杂度。**事务性**：任一层校验失败（权限 / 字段 / 状态守卫），本次命令零副作用。
+**create 约定**：各单据的 `create` 事件（无 → 初始态 `draft`；WO 为 `created`）不占转移表行，统一做字段级校验（引用存在、数量 > 0、行非空等；物料类型必须匹配：MO 的 `productCode` 须为成品，PO 行物料须为原料，SO 行物料须为成品——在 create 即拦截，不等到 confirm/release 才暴露）+ §3.8 权限校验后落入初始态；WO 的 `create` 因守卫复杂（配额、BOM 快照）在 §3.4 单列。v1.8 起订单类单据（PO/SO/MO）设**编辑命令**（update，D21）：仅 `pending`（待审核）/`rejected`（未通过）可编辑，字段全量替换后**回到 pending 重新走审核**；`approved` 及之后一切状态不可编辑（已审核单据不可修改，D20）。WO/ECO 仍无 update（纠错 = 取消重建）。**事务性**：任一层校验失败（权限 / 字段 / 状态守卫），本次命令零副作用。
 
 ### 3.1 采购单
 
 ```mermaid
 stateDiagram-v2
-    [*] --> draft: create
-    draft --> confirmed: confirm
-    draft --> cancelled: cancel
-    confirmed --> confirmed: receive(部分收货)
-    confirmed --> completed: receive(全部收满,自动)
-    confirmed --> cancelled: cancel(剩余作废)
-    completed --> [*]
-    cancelled --> [*]
+    [*] --> pending: create
+    pending --> approved: audit(通过,落成交价,记审核人)
+    pending --> rejected: audit(驳回,记审核人)
+    pending --> pending: update(编辑)
+    rejected --> pending: update(编辑后重归待审核)
+
+    approved --> approved: receive(部分收货)
+    approved --> completed: receive(全部收满,自动)
+    approved --> archived: archive
+    completed --> archived: archive
+
+    archived --> [*]
 ```
 
 | 当前状态 | 事件 | 守卫 | 副作用（同一事务） | 目标状态 |
 |---|---|---|---|---|
-| `draft` | `confirm` | 每行 `qty > 0` 且物料存在且为原料（采购单仅采原料） | 逐行生成成交单价落账 `price`：在该物料基准价 ±10% 区间随机（随机源可注入，D16） | `confirmed` |
-| `draft` | `cancel` | — | — | `cancelled` |
-| `confirmed` | `receive(materialCode, qty)` | `qty > 0` 且 `qty ≤ 行.qty − 行.receivedQty` | 行 `receivedQty += qty`；原料入库 + 流水(`po_receiving`)；若全部行收满 → 【自动】转 `completed` | `confirmed` / `completed` |
-| `confirmed` | `cancel` | — | 已收货部分**不冲回**（D5），剩余作废 | `cancelled` |
-| `completed` / `cancelled` | 任何 | 非法（I12） | — | — |
+| `pending` | `audit(pass)` | —（权限 `po:audit`，D20） | 通过：逐行生成成交单价落账 `price`（基准价 ±10% 随机，D16）并落 `reviewedBy`；驳回：仅落 `reviewedBy` | `approved` / `rejected` |
+| `pending` / `rejected` | `update(supplier, lines)` | 同 create 字段校验（原料存在、数量 > 0） | 字段全量替换，`receivedQty`/`price` 清零；rejected 编辑后**重归待审核**（D21） | `pending` |
+| `approved` | `receive(materialCode, qty)` | `qty > 0` 且 `qty ≤ 行.qty − 行.receivedQty` | 行 `receivedQty += qty`；原料入库 + 流水(`po_receiving`)；若全部行收满 → 【自动】转 `completed` | `approved` / `completed` |
+| `approved` / `completed` | `archive` | — | 转已归档（数据保留，默认列表不再显示，D22） | `archived` |
+| `pending` / `rejected` | `delete` | —（不走转移表，**物理删除**单据数据，D22；专用守卫码防他态误删） | 删除单据行 | 无（记录消失） |
+| `approved` / `completed` / `archived` | `update` / `delete` | 非法（D20：已审核不可修改） | — | — |
 
 ### 3.2 销售单
 
 ```mermaid
 stateDiagram-v2
-    [*] --> draft: create
-    draft --> confirmed: confirm
-    draft --> cancelled: cancel
-    confirmed --> confirmed: ship(部分发货)
-    confirmed --> completed: ship(全部发满,自动)
-    confirmed --> cancelled: cancel(剩余作废)
-    completed --> [*]
-    cancelled --> [*]
+    [*] --> pending: create
+    pending --> approved: audit(通过,落售价,记审核人)
+    pending --> rejected: audit(驳回,记审核人)
+    pending --> pending: update(编辑)
+    rejected --> pending: update(编辑后重归待审核)
+
+    approved --> approved: ship(部分发货)
+    approved --> completed: ship(全部发满,自动)
+    approved --> archived: archive
+    completed --> archived: archive
+
+    archived --> [*]
 ```
 
 | 当前状态 | 事件 | 守卫 | 副作用 | 目标状态 |
 |---|---|---|---|---|
-| `draft` | `confirm` | 每行 `qty > 0` 且成品物料存在。**不校验库存**（不做预留，D4） | 逐行落账 `price` = 成品固定售价（D16） | `confirmed` |
-| `draft` | `cancel` | — | — | `cancelled` |
-| `confirmed` | `ship(materialCode, qty)` | `qty > 0` 且 `qty ≤ 行.qty − 行.shippedQty` 且 `qty ≤ 该成品当前库存` | 成品出库 + 流水(`so_shipping`)；若全部行发满 → 【自动】转 `completed` | `confirmed` / `completed` |
-| `confirmed` | `cancel` | — | 已发货部分**不回滚**（D5） | `cancelled` |
-| `completed` / `cancelled` | 任何 | 非法 | — | — |
+| `pending` | `audit(pass)` | —（权限 `so:audit`，D20） | 通过：逐行落账 `price` = 成品固定售价（D16）并落 `reviewedBy`；驳回：仅落 `reviewedBy` | `approved` / `rejected` |
+| `pending` / `rejected` | `update(customer, lines)` | 同 create 字段校验（成品存在、数量 > 0） | 字段全量替换，`shippedQty`/`price` 清零；重归待审核（D21） | `pending` |
+| `approved` | `ship(materialCode, qty)` | `qty > 0` 且 `qty ≤ 行.qty − 行.shippedQty` 且 `qty ≤ 该成品当前库存` | 成品出库 + 流水(`so_shipping`)；若全部行发满 → 【自动】转 `completed` | `approved` / `completed` |
+| `approved` / `completed` | `archive` | — | 转已归档（数据保留，D22） | `archived` |
+| `pending` / `rejected` | `delete` | —（物理删除，D22） | 删除单据行 | 无 |
+| `approved` / `completed` / `archived` | `update` / `delete` | 非法（D20） | — | — |
 
 ### 3.3 生产订单
 
 ```mermaid
 stateDiagram-v2
-    [*] --> draft: create
-    draft --> released: release
-    draft --> cancelled: cancel
+    [*] --> pending: create
+    pending --> approved: audit(通过,记审核人)
+    pending --> rejected: audit(驳回,记审核人)
+    pending --> pending: update(编辑)
+    rejected --> pending: update(编辑后重归待审核)
+    approved --> released: release
+    pending --> cancelled: cancel
     released --> in_production: 【自动】首个工单开工
     released --> cancelled: cancel(无活动工单)
     in_production --> completed: 【自动】合格入库≥qty 且无活动工单
     in_production --> cancelled: cancel(无活动工单)
+    approved --> archived: archive
+    completed --> archived: archive
     completed --> [*]
+    archived --> [*]
     cancelled --> [*]
 ```
 
 | 当前状态 | 事件 | 触发方 | 守卫 | 副作用 | 目标状态 |
 |---|---|---|---|---|---|
-| `draft` | `release` | 用户 | 该产品存在 `active` BOM | — | `released` |
-| `draft` / `released` / `in_production` | `cancel` | 用户 | 无活动工单（否则要求先逐一取消工单，级联取消不做） | 已入库合格品与其库存保留（D5） | `cancelled` |
+| `pending` | `audit(pass)` | 用户 | —（权限 `mo:audit`，D20） | 落 `reviewedBy` | `approved` / `rejected` |
+| `pending` / `rejected` | `update(productCode, qty)` | 用户 | 同 create 字段校验（成品、数量 > 0） | 字段全量替换；重归待审核（D21） | `pending` |
+| `approved` | `release` | 用户 | 该产品存在 `active` BOM | — | `released` |
+| `pending` / `released` / `in_production` | `cancel` | 用户 | 无活动工单（否则要求先逐一取消工单，级联取消不做） | 已入库合格品与其库存保留（D5） | `cancelled` |
+| `approved` / `completed` | `archive` | 用户 | — | 转已归档（D22） | `archived` |
 | `released` | — | 【自动】 | 某工单发生 `start` | — | `in_production` |
 | `in_production` | — | 【自动】 | `completedQty ≥ qty` 且无活动工单（I8） | — | `completed` |
 
@@ -476,6 +499,11 @@ stateDiagram-v2
 | D16 | 物料价格 | Material 增 `price`：原料为**基准价**，采购 `confirm` 时逐行按基准价 ±10% 随机生成成交价落账；成品为**固定售价**，销售 `confirm` 落账；随机源可注入（默认 `Math.random`，单测注入固定序列） | 每次采购价不同更真实，金额口径为 Dashboard 预留扩展；可注入随机源保证单测确定性。财务/成本核算仍不做（§8） |
 | D17 | 登录与短信验证码 | **四要素登录**（账号+密码+手机号+短信验证码同时验证）+ **验证码绑定发送会话 uuid**（v1.5 修订）。验证码假通道：服务端生成 6 位码 + **随机 uuid** → 一并回显给客户端并标注"模拟发送"；码 TTL 5 分钟、一次性、最多 5 次尝试失败作废、同手机号 60 秒冷却（服务端强制）；发送前置校验手机号格式（前端本地拦截 + 服务端兜底）；**uuid 由发起发送的页面内存持有，登录时须随请求回传**，无 uuid/uuid 不匹配/码错/过期/已消费均判验证码错误（9002 SMS_INVALID）——验证码只能在点击"发送验证码"的页面上使用，防截获验证码后在他人页面登录。校验顺序与错误分离：字段完整性（8002）→ 手机号格式（8003）→ **登录信息匹配**（账号+密码(hash)+手机号指向同一用户，对不上 → 8001 AUTH_FAILED"账号、密码或手机号不匹配"，**不消费验证码、不计尝试次数**）→ **验证码校验**（uuid+码 → 9002 SMS_INVALID"验证码错误或已失效"，计入尝试次数）→ 全部通过才消费验证码并建会话；**两类都对不上时优先提示验证码错误（9002 先验）**。手机号唯一，admin 默认 `18500000000`。登录页同时是未登录/会话失效的重定向落点（越权测试的返回页） | 四要素=双因子叠加（所知密码+所持手机验证码）；uuid 绑定发送会话堵住"截获验证码异地登录"；先验登录信息使**密码错误不消耗验证码**（改对密码即可用原码重试，码 TTL 5 分钟兜底防爆破）；错误分离 + 优先级（9002 SMS_INVALID 优先）为用户裁决；运行时对象语义见 §2.12 |
 | D18 | 库存历史压缩（容量越界） | localStorage 超阈值（暂定 4MB，写死）时触发**可替换压缩策略**：默认策略删最旧的**终态**单据（MO 须全部工单终态）及其**强关联数据**（子工单、关联流水），被删流水净额折入 `openingBalance` 保 I2；进行中单据、ECO/BOM/物料/设备/用户永不删 | localStorage 有上限且审计流水是唯一无限增长的数据——压缩对象选流水与终态单据；openingBalance 折算使"重放对账"在压缩后仍成立（I2 已更新口径）。策略接口可注入满足"支持替换"，默认策略写死满足"暂不写新策略" |
+| D19 | 订单审核流 | 订单类单据（PO/SO/MO）创建后为**待审核**（`pending`）；拥有审核权限的用户审核：通过 → **已审核**（`approved`，PO/SO 的价格落账移至审核通过时）并记录审核人；驳回 → **未通过**（`rejected`）；待审核/未通过可**编辑**（update），编辑后重归待审核；已审核及之后一切状态**不可修改**。原 `draft/confirmed/cancelled` 状态值废弃（PO/SO），`cancel` 命令由 delete/archive 替代（MO 保留 cancel） | 工作人员录入错误需要纠错通道 + 关键单据需要复核闸口；审核人可追溯（见 D20）；状态值语义化（pending/approved/rejected）直白可辨 |
+| D20 | 审核人记录 + 用户名字 | 订单表新增 `reviewedBy`（审核人用户 id，审核动作落账，通过/驳回均记）；创建人 id 即既有 AuditFields.`createdBy`（不新加列）。用户表 `displayName`（名字）字段 v1.2 即已存在，v1.8 起进入会话（SessionUser）并在列表展示**创建人名字/审核人名字**（客户端经 `query.list("users")` 关联 id → displayName）；admin 默认"超级管理员" | 单据责任可追溯到人；名字展示比 id 可读；复用既有字段零迁移成本 |
+| D21 | 订单编辑 | `po.update` / `so.update` / `mo.update`：仅 `pending`/`rejected` 可编辑，字段全量替换（PO 行 receivedQty/price 清零、SO 行 shippedQty/price 清零），rejected 编辑后重归 `pending` 重新走审核；权限点 `*:edit`；已审核及之后不可编辑 | "至少修改一次后变回待审核"的用户要求；全量替换语义最简（行项目重建），部分收发数据清零防脏账 |
+| D22 | 订单删除与归档 | **未审核通过**（pending/rejected）订单可**物理删除**（`po.delete` 等命令，不走转移表、手动守卫 + 专用错误码防他态误删）；**审核通过后**（approved/completed）不可删除，只能**归档**（`po.archive` 等 → `archived`，数据保留）；列表默认只显示未归档，可筛选已归档/全部；权限点 `*:delete` / `*:archive`；MO 的 `cancel` 保留（无活动工单守卫不变） | 删错数据的风险用审核闸口前置拦截：未审核=未生效可删；已审核=已生效只能归档留痕 |
+| D23 | 操作权限点扩充 | 权限点 48 → **56** 项：删除 `po:confirm`/`po:cancel`/`so:confirm`/`so:cancel`（4），新增 `po:edit`/`po:audit`/`po:delete`/`po:archive`、`so:edit`/`so:audit`/`so:delete`/`so:archive`、`mo:edit`/`mo:audit`/`mo:delete`/`mo:archive`（12）；COMMAND_PERMISSION 同步（po.audit/po.update/po.delete/po.archive 等新命令，po.confirm/po.cancel/so.confirm/so.cancel 命令废除） | 审核/编辑/删除/归档四类操作按钮各自独立授权（用户要求"这些按钮都需要权限"）；段内命名与既有 `资源:动作` 惯例一致 |
 
 单据编号格式统一为 `前缀-0001` 递增短号（PO/SO/MO/WO/ECO/MV 各自独立序列）：演示可读优先，日期序列（`PO-20261125-001`）留作润色项。
 
@@ -500,6 +528,10 @@ stateDiagram-v2
 ---
 
 ## 变更记录
+
+| 日期 | 版本 | 说明 |
+|---|---|---|
+| 2026-12-01 | v1.8（冻结） | **订单审核流**（D19~D23，用户裁决）：PO/SO/MO 创建后为待审核（pending）；审核（audit，权限 `*:audit`）通过 → 已审核（approved，PO/SO 价格落账移至审核通过时）并记录审核人（reviewedBy，D20）；驳回 → 未通过（rejected）；pending/rejected 可编辑（update，D21）后重归待审核，approved 及之后不可修改；pending/rejected 可物理删除（D22），approved/completed 只能归档（archived）；列表默认只显示未归档可筛选；权限点 48→56（D23：删 confirm/cancel 4 项，增 edit/audit/delete/archive 12 项）；用户 displayName 进入 SessionUser 并在列表展示创建人/审核人名字；状态值废弃 draft/confirmed/cancelled（PO/SO），原 cancel 语义由 delete/archive 替代（MO cancel 保留）；§3.1/3.2/3.3 状态机与转移表全量重绘，§3 前言反转"不设 update"原则 |
 
 | 日期 | 版本 | 说明 |
 |---|---|---|
