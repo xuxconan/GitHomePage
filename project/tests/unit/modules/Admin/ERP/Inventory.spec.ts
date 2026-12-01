@@ -77,7 +77,7 @@ describe("库存查询页", () => {
 
   it("StatCard 统计：物料种数/库存总量/低预警数", async () => {
     const wrapper = await mountPage();
-    const text = wrapper.find(".inv__stats").text();
+    const text = wrapper.find(".doc-list__stats").text();
     expect(text).toContain("物料种数");
     expect(text).toContain("低预警");
     wrapper.unmount();

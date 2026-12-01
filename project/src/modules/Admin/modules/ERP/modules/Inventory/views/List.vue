@@ -76,7 +76,7 @@ onMounted(() => {
 
 <template>
   <main class="inv">
-    <div class="inv__stats">
+    <div class="doc-list__stats">
       <StatCard v-for="s in stats" :key="s.label" :label="s.label" :value="s.value" />
     </div>
     <p v-if="controller.Error" class="inv__error">{{ controller.Error }}</p>

@@ -1,5 +1,8 @@
 // StatCard 默认样式：数值强调 + 标签弱化 + 趋势语义色。
 .stat-card {
+  // 等宽分栏约束由父容器（flex:1）给定；本组件负责溢出省略（v1.2-r13）
+  min-width: 0;
+  overflow: hidden;
   padding: 16px 18px;
   background: var(--color-card);
   border: 1px solid var(--color-border);
@@ -9,6 +12,9 @@
     margin: 0 0 8px;
     font-size: 13px;
     color: var(--color-text-dim);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   &__value {
@@ -17,6 +23,9 @@
     font-weight: 600;
     color: var(--color-text);
     line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   &__unit {

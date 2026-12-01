@@ -10,6 +10,14 @@
     gap: 16px;
     flex-wrap: wrap;
     padding-bottom: 16px;
+
+    // 统计块等宽分栏 + 最大宽度封顶（溢出由 StatCard 内部省略，v1.2-r13 用户裁决）
+    :deep(.stat-card),
+    > .stat-card {
+      flex: 1 1 0;
+      min-width: 0;
+      max-width: 240px;
+    }
   }
 
   &__error {
@@ -223,9 +231,13 @@
   }
 
   &__label {
-    flex: 0 0 96px;
     font-size: 13px;
     color: var(--color-text-dim);
+  }
+
+  // 字段行的 label 定宽（仅横向 field 行；纵向 lines 容器内的标签不吃 basis——此前泄漏导致标签下拉高 96px 出现大段空白）
+  &__field .doc-create__label {
+    flex: 0 0 96px;
   }
 
   &__input {

@@ -5,6 +5,8 @@
 @use "sass:color";
 
 :root {
+  // 深色色彩方案：原生控件（select 弹出层/滚动条/number 步进器等）跟随深色渲染（v1.2-r13）
+  color-scheme: dark;
   // 全局导航栏高度：NavBar自身与页面的ButtonLayout公式共用（无导航栏的页面在自身样式中覆盖为0）
   --navbar-h: 48px;
   // 主题色板：深色科技风，强调色沿用PWA manifest的theme_color

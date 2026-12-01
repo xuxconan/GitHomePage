@@ -1,5 +1,6 @@
 // DataTable 默认样式：边框式表格，行可点击（hover 高亮），条纹可选。
 .data-table {
+  position: relative; // Loading absolute 遮罩的定位上下文（v1.2-r13）
   width: 100%;
   overflow: auto;
 
@@ -44,11 +45,6 @@
     padding: 24px 0;
   }
 
-  &__loading {
-    padding: 12px;
-    text-align: center;
-    color: var(--color-text-dim);
-  }
 }
 
 .is-right {
