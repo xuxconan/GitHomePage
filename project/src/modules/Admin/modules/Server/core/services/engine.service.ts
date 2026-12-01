@@ -132,6 +132,7 @@ export function createEngineService(
       });
       po.supplier = a.supplier.trim();
       po.lines = lines.map((l) => ({ materialCode: l.materialCode, qty: l.qty, receivedQty: 0, price: 0 })); // 收发/价格清零（D21）
+      po.status = "pending"; // 编辑（含 rejected）重归待审核（D21）——转移表只是守卫，handler 须自行落状态
       bump(po);
       return { id: po.id };
     },
@@ -233,6 +234,7 @@ export function createEngineService(
       });
       so.customer = a.customer.trim();
       so.lines = lines.map((l) => ({ productCode: l.productCode, qty: l.qty, shippedQty: 0, price: 0 })); // 清零（D21）
+      so.status = "pending"; // 编辑重归待审核（D21）
       bump(so);
       return { id: so.id };
     },
@@ -321,6 +323,7 @@ export function createEngineService(
       mo.qty = a.qty;
       mo.completedQty = 0;
       mo.scrappedQty = 0;
+      mo.status = "pending"; // 编辑重归待审核（D21）
       bump(mo);
       return { id: mo.id };
     },

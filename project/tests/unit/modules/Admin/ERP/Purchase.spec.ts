@@ -178,8 +178,12 @@ describe("采购单列表页", () => {
     const { wrapper } = await mountList();
     expect(wrapper.findAll(".data-table__row")).toHaveLength(2); // 默认过滤掉 archived
     const selects = wrapper.findAll("select");
-    await selects[1]!.setValue(""); // 归档 → 全部
+    await selects[1]!.setValue(""); // 归档 → 全部（改动不立即生效）
+    expect(wrapper.findAll(".data-table__row")).toHaveLength(2);
+    await wrapper.findAll(".filter-bar button")[0]!.trigger("click"); // 点筛选 → 3 条
     expect(wrapper.findAll(".data-table__row")).toHaveLength(3);
+    await wrapper.findAll(".filter-bar button")[1]!.trigger("click"); // 重置 → 回默认未归档
+    expect(wrapper.findAll(".data-table__row")).toHaveLength(2);
     wrapper.unmount();
   });
 });

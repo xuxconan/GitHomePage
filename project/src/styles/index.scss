@@ -5,8 +5,6 @@
 @use "sass:color";
 
 :root {
-  // 深色色彩方案：原生控件（select 弹出层/滚动条/number 步进器等）跟随深色渲染（v1.2-r13）
-  color-scheme: dark;
   // 全局导航栏高度：NavBar自身与页面的ButtonLayout公式共用（无导航栏的页面在自身样式中覆盖为0）
   --navbar-h: 48px;
   // 主题色板：深色科技风，强调色沿用PWA manifest的theme_color
@@ -23,6 +21,11 @@
   --color-accent-strong: #8aadd0; // hsl(150, 43%, 68%)：强调文字亮变体（themes.scss 同规则）
   --color-mask: rgba(15, 20, 25, 0.65);
   --shadow-accent: 0 8px 24px rgba(77, 186, 135, 0.18);
+}
+
+// 原生下拉弹出层深色渲染：color-scheme 只挂 select——挂 root 会连 input 等原生控件底色一并改掉（v1.2-r13 用户报）
+select {
+  color-scheme: dark;
 }
 
 body {

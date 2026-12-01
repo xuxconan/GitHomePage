@@ -14,14 +14,21 @@ export interface FilterField {
   options: FilterOption[];
 }
 
-const props = defineProps<{
-  fields: FilterField[];
-  /** 各筛选键当前值（"" = 全部，v-model） */
-  modelValue: Record<string, string>;
-}>();
+const props = withDefaults(
+  defineProps<{
+    fields: FilterField[];
+    /** 各筛选键当前值（"" = 全部，v-model） */
+    modelValue: Record<string, string>;
+    /** 渲染筛选/重置按钮（v1.2-r13：筛选改动不立即生效，点筛选才查询；重置一键还原初始值） */
+    queryable?: boolean;
+  }>(),
+  { queryable: false },
+);
 
 const emit = defineEmits<{
   (e: "update:modelValue", value: Record<string, string>): void;
+  (e: "query"): void;
+  (e: "reset"): void;
 }>();
 
 function setField(key: string, value: string): void {
@@ -42,6 +49,10 @@ function setField(key: string, value: string): void {
         <option v-for="opt in field.options" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
       </select>
     </label>
+    <template v-if="queryable">
+      <button class="filter-bar__btn is-primary" type="button" @click="emit('query')">筛选</button>
+      <button class="filter-bar__btn" type="button" @click="emit('reset')">重置</button>
+    </template>
     <div class="filter-bar__actions">
       <slot name="actions" />
     </div>

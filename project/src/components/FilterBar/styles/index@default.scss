@@ -32,6 +32,32 @@
     }
   }
 
+  &__btn {
+    padding: 6px 16px;
+    border: 1px solid var(--color-border);
+    border-radius: 4px;
+    background: transparent;
+    color: var(--color-text);
+    font-size: 13px;
+    cursor: pointer;
+
+    &:hover {
+      border-color: var(--color-accent);
+      color: var(--color-accent);
+    }
+
+    &.is-primary {
+      background: var(--color-accent);
+      border-color: var(--color-accent);
+      color: #fff;
+
+      &:hover {
+        background: var(--color-accent-strong);
+        color: #fff;
+      }
+    }
+  }
+
   &__actions {
     margin-left: auto;
     display: flex;

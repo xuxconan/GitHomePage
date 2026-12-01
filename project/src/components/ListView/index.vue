@@ -31,16 +31,30 @@ const emit = defineEmits<{
   (e: "row-click", row: Record<string, unknown>): void;
 }>();
 
-// 筛选值：初始 = filterInitial 覆盖（未指定的键全 "" = 全部）
-const filterModel = ref<Record<string, string>>(
-  Object.fromEntries(props.filters.map((f) => [f.key, props.filterInitial[f.key] ?? ""])),
-);
+// 筛选值两层（v1.2-r13）：filterModel = 编辑中（改动不立即生效）；appliedFilters = 点「筛选」后才应用——
+// 避免筛选条件多、数据量大时每次改动都触发无效全量过滤
+const initialFilters = (): Record<string, string> =>
+  Object.fromEntries(props.filters.map((f) => [f.key, props.filterInitial[f.key] ?? ""]));
+
+const filterModel = ref<Record<string, string>>(initialFilters());
+const appliedFilters = ref<Record<string, string>>({ ...filterModel.value });
 const page = ref(1);
+
+function applyFilters(): void {
+  appliedFilters.value = { ...filterModel.value };
+  page.value = 1;
+}
+
+/** 一键还原初始筛选并立即生效 */
+function resetFilters(): void {
+  filterModel.value = initialFilters();
+  applyFilters();
+}
 
 const filteredRows = computed(() =>
   props.rows.filter((row) =>
     props.filters.every((f) => {
-      const selected = filterModel.value[f.key];
+      const selected = appliedFilters.value[f.key];
       return !selected || row[f.key] === selected;
     }),
   ),
@@ -52,10 +66,7 @@ const pagedRows = computed(() =>
   filteredRows.value.slice((page.value - 1) * props.pageSize, page.value * props.pageSize),
 );
 
-// 筛选变化 → 回第 1 页；rows/筛选变化后页码越界 → 钳制
-watch(filterModel, () => {
-  page.value = 1;
-});
+// rows/筛选应用后页码越界 → 钳制
 watch([filteredRows, totalPages], () => {
   if (page.value > totalPages.value) page.value = totalPages.value;
 });
@@ -63,7 +74,14 @@ watch([filteredRows, totalPages], () => {
 
 <template>
   <div class="list-view">
-    <FilterBar v-if="filters.length > 0" v-model="filterModel" :fields="filters">
+    <FilterBar
+      v-if="filters.length > 0"
+      v-model="filterModel"
+      :fields="filters"
+      queryable
+      @query="applyFilters"
+      @reset="resetFilters"
+    >
       <template #actions>
         <slot name="actions" />
       </template>

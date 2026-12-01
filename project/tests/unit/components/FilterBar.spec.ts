@@ -28,4 +28,19 @@ describe("FilterBar", () => {
     });
     expect(wrapper.find(".filter-bar__actions button.new").exists()).toBe(true);
   });
+
+  it("queryable 渲染筛选/重置按钮并 emit query/reset；缺省不渲染", async () => {
+    const on = mount(FilterBar, { props: { fields: FIELDS, modelValue: {}, queryable: true } });
+    const btns = on.findAll(".filter-bar__btn");
+    expect(btns.map((b) => b.text())).toEqual(["筛选", "重置"]);
+    await btns[0]!.trigger("click");
+    expect(on.emitted("query")).toHaveLength(1);
+    await btns[1]!.trigger("click");
+    expect(on.emitted("reset")).toHaveLength(1);
+    on.unmount();
+
+    const off = mount(FilterBar, { props: { fields: FIELDS, modelValue: {} } });
+    expect(off.findAll(".filter-bar__btn")).toHaveLength(0);
+    off.unmount();
+  });
 });

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref } from "vue";
+import { onBeforeUnmount, onMounted, ref } from "vue";
 
 // 延迟式loading（防闪显方案）：
 // show()后先静默计时，超过delay或用户点击屏幕才显示——快速加载不闪显，长时间/用户点击时给反馈防"假死"感
@@ -14,8 +14,10 @@ const props = withDefaults(
     mask?: boolean;
     // 定位方式：全屏用fixed；挂到局部容器内用absolute（容器需为定位元素）
     position?: "fixed" | "absolute";
+    // 直接显示（v1.2-r13）：跳过静默计时/点击立即显示——用于数据加载遮罩（父组件 v-if 控制生命周期）
+    immediate?: boolean;
   }>(),
-  { delay: 1000, teleportTo: "body", mask: true, position: "fixed" }
+  { delay: 1000, teleportTo: "body", mask: true, position: "fixed", immediate: false }
 );
 
 // pending: 静默计时中（不显示）；visible: 显示中
@@ -59,6 +61,10 @@ function hide() {
 onBeforeUnmount(() => {
   if (timer) clearTimeout(timer);
   document.removeEventListener("pointerdown", onUserActivate);
+});
+
+onMounted(() => {
+  if (props.immediate) visible.value = true; // 直接显示：跳过静默期（v1.2-r13）
 });
 
 defineExpose({ show, hide });

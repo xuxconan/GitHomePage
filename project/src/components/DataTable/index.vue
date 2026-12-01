@@ -72,7 +72,7 @@ const alignClass = (col: DataTableColumn) => (col.align ? `is-${col.align}` : ""
         </tr>
       </tbody>
     </table>
-    <Loading v-if="loading" :teleport-to="`#${containerId}`" position="absolute" :delay="200" />
+    <Loading v-if="loading" :teleport-to="`#${containerId}`" position="absolute" :delay="200" immediate />
   </div>
 </template>
 

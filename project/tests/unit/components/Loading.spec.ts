@@ -87,3 +87,15 @@ describe("Loading", () => {
     wrapper.unmount();
   });
 });
+
+describe("Loading immediate（v1.2-r13）", () => {
+  it("immediate=true 挂载即显示，不走静默期（组件内使用场景：父级 v-if 控制生命周期）", async () => {
+    vi.useFakeTimers();
+    const { wrapper } = await mountLoading({ immediate: true, mask: false, delay: 5000 });
+    // 不调用 show()/不推进计时器：immediate 应已直接显示
+    expect(document.querySelector(".loading--visible")).not.toBeNull();
+    vi.advanceTimersByTime(5000); // 计时器推进不影响已显示状态
+    expect(document.querySelector(".loading--visible")).not.toBeNull();
+    wrapper.unmount();
+  });
+});

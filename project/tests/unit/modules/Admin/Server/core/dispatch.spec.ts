@@ -139,6 +139,24 @@ describe("dispatch 命令总线（po:create 端到端）", () => {
     expect(db.purchaseOrders).toHaveLength(2);
   });
 
+  it("审核流闭环（D19~D21）：pending → 驳回 rejected → 编辑 update 重归 pending（v1.2-r13 回归：handler 须落状态）", async () => {
+    const r1 = await call(h.core, "po.audit", { id: "PO-0001", pass: false });
+    expect(r1.body?.code).toBe(0);
+    const afterReject = (readDataDb(h.storage).purchaseOrders as { id: string; status: string; reviewedBy: string | null }[]).find((o) => o.id === "PO-0001");
+    expect(afterReject?.status).toBe("rejected");
+    expect(afterReject?.reviewedBy).toBe("U-001"); // 驳回也记录审核人（D20）
+
+    const r2 = await call(h.core, "po.update", {
+      id: "PO-0001",
+      supplier: "修改后的供应商",
+      lines: [{ materialCode: "A", qty: 80 }],
+    });
+    expect(r2.body?.code).toBe(0);
+    const afterUpdate = (readDataDb(h.storage).purchaseOrders as { id: string; status: string; supplier: string }[]).find((o) => o.id === "PO-0001");
+    expect(afterUpdate?.status).toBe("pending"); // v1.2-r13 回归：编辑后重归待审核（handler 须自行落状态）
+    expect(afterUpdate?.supplier).toBe("修改后的供应商");
+  });
+
   it("未知命令 → 1006 UNKNOWN_COMMAND 兜底（防御性，正常不可达）", async () => {
     const r = await call(h.core, "nope.nope", {});
     expect(r.body?.code).toBe(ERROR_CODE.UNKNOWN_COMMAND);
