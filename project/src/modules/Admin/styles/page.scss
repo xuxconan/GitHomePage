@@ -1,6 +1,6 @@
-// ERP 页面共享样式（v1.2-r12）：.doc-list 列表页 / .doc-create 新建页 —— 各域 views 的
-// styles/index@default.scss 以 @use 引入本文件（Sass 3.0 将移除 @import），域内不再复制；颜色消费主题变量，语义色除外。
-// 采购域页面样式（List/Create 共用，v1.2-r12）：颜色一律消费主题变量，语义色除外。
+// Admin 单据页共享样式（v1.2-r12 D4 定型；v1.2-r15 自 ERP/styles 上移为 Admin 层共享）：
+// .doc-list 列表页 / .doc-create 新建页 —— 各系统域 views 的 styles/index@default.scss
+// 以 @use 引入本文件（Sass 3.0 将移除 @import），域内不再复制；颜色消费主题变量，语义色除外。
 .doc-list {
   display: flex;
   flex-direction: column;

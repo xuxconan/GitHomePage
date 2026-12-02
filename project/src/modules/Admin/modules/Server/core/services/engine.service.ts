@@ -401,10 +401,11 @@ export function createEngineService(
       }
       const bom = activeBomOf(db, mo.productCode);
       if (!bom) fail(ERROR_CODE.WO_NO_ACTIVE_BOM, `no active bom: ${mo.productCode}`, mo.id);
-      // 补产配额（D2）：Σ有效工单.qty + 新增 ≤ MO.qty + MO.scrappedQty（有效=未取消，含 completed）
+      // 补产配额（D2/D29）：额度消耗 = Σ有效工单.qty + Σ取消工单.申报和（取消补报的产出已消耗产能），
+      // 加新增 ≤ MO.qty + MO.scrappedQty（有效=未取消，含 completed）
       const used = db.workOrders
-        .filter((w) => w.productionOrderId === mo.id && w.status !== "cancelled")
-        .reduce((sum, w) => sum + w.qty, 0);
+        .filter((w) => w.productionOrderId === mo.id)
+        .reduce((sum, w) => sum + (w.status === "cancelled" ? w.completedQty + w.scrappedQty : w.qty), 0);
       if (used + a.qty > mo.qty + mo.scrappedQty) {
         fail(ERROR_CODE.WO_QUOTA_EXCEEDED, `used ${used} + ${a.qty} > quota ${mo.qty + mo.scrappedQty}`, mo.id);
       }
@@ -488,10 +489,30 @@ export function createEngineService(
       return { id: wo.id, qualified: a.qualified, defective: a.defective };
     },
     "wo.cancel": (ctx, args, db) => {
+      // 取消结清（D26/D28，对齐 SAP TECO）：created 未投产恒 0 直接取消；picked/in_progress 可申报
+      // 产出（合格入库 + 报废落账）；退料口径 = 未开始部分用料（物料守恒：领料总量 = 已消耗 + 退回，
+      // 纯取消 0/0 全额退回与 D3 一致）；释放设备（I9）。
+      const a = (args ?? {}) as { id?: unknown; qualified?: unknown; defective?: unknown };
       const wo = findOr404(db.workOrders, targetIdOf(args), "wo");
-      // 全额退料（D3）：picked/in_progress 取消时未消耗物料归还，流水 wo_return，pickedQty 清零
-      for (const [materialCode, qty] of Object.entries(wo.pickedQty)) {
-        if (qty > 0) inventory.receive(db, materialCode, qty, "wo_return", wo.id);
+      const qualified = typeof a.qualified === "number" ? a.qualified : 0;
+      const defective = typeof a.defective === "number" ? a.defective : 0;
+      const reported = qualified + defective;
+      if (!Number.isInteger(qualified) || qualified < 0 || !Number.isInteger(defective) || defective < 0) {
+        fail(ERROR_CODE.WO_CANCEL_REPORT_INVALID, `qualified ${qualified} / defective ${defective}`, wo.id);
+      }
+      if ((wo.status === "created" || wo.status === "picked") && reported > 0) {
+        fail(ERROR_CODE.WO_CANCEL_REPORT_INVALID, "not started work order has no production", wo.id); // 未开工不可能有产出（D29）
+      }
+      if (reported > wo.qty) {
+        fail(ERROR_CODE.WO_CANCEL_REPORT_OVERFLOW, `${qualified}+${defective} > qty ${wo.qty}`, wo.id); // = qty 满额补报合法（D28）
+      }
+      if (qualified > 0) inventory.receive(db, wo.productCode, qualified, "wo_finished_in", wo.id);
+      // 退回未开始部分用料：领料总量 − 已消耗（单件用料 × 申报和）（D28）；满额补报零退库
+      const bom = findOr404(db.boms, wo.bomId, "bom");
+      for (const [materialCode, picked] of Object.entries(wo.pickedQty)) {
+        const perUnit = bom.lines.find((l) => l.materialCode === materialCode)?.qty ?? 0;
+        const unconsumed = picked - perUnit * reported;
+        if (unconsumed > 0) inventory.receive(db, materialCode, unconsumed, "wo_return", wo.id);
       }
       wo.pickedQty = {};
       if (wo.equipmentId) {
@@ -500,9 +521,15 @@ export function createEngineService(
         eq.workOrderId = null;
         wo.equipmentId = null;
       }
+      wo.completedQty = qualified; // 申报落账（D26）：cancelled 工单也保留产出事实
+      wo.scrappedQty = defective;
+      const mo = findOr404(db.productionOrders, wo.productionOrderId, "mo");
+      mo.completedQty += qualified;
+      mo.scrappedQty += defective;
+      bump(mo);
       wo.status = "cancelled";
       bump(wo);
-      return { id: wo.id };
+      return { id: wo.id, qualified, defective };
     },
 
     // ── 6xxx 变更 ──

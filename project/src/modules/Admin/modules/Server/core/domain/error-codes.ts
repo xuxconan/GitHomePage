@@ -50,6 +50,8 @@ export const ERROR_CODE = {
   WO_PICK_STOCK_SHORT: 5006, // 领料时原料库存不足
   WO_MO_NOT_FOUND: 5007, // 所属生产订单不存在
   WO_NO_ACTIVE_BOM: 5008, // 该产品无生效 BOM，不可开工单
+  WO_CANCEL_REPORT_INVALID: 5009, // 取消结清申报不合法（须非负整数；未投产工单申报恒为 0，D26）
+  WO_CANCEL_REPORT_OVERFLOW: 5010, // 取消结清申报产出超过工单批量（qualified + defective > qty，D28）
   // ── 6xxx 变更 ──
   ECO_PRODUCT_INVALID: 6001, // 被变更产品必须是已存在的成品
   ECO_LINE_INVALID: 6002, // 变更明细行物料必须存在且数量为正
@@ -114,6 +116,8 @@ export const ERROR_MESSAGES: Readonly<Record<ErrorCodeValue, string>> = {
   [ERROR_CODE.WO_PICK_STOCK_SHORT]: "原料库存不足，无法领料",
   [ERROR_CODE.WO_MO_NOT_FOUND]: "所属生产订单不存在",
   [ERROR_CODE.WO_NO_ACTIVE_BOM]: "该产品无生效 BOM，不可开工单",
+  [ERROR_CODE.WO_CANCEL_REPORT_INVALID]: "取消申报数量不合法（须为非负整数，未投产工单申报恒为 0）",
+  [ERROR_CODE.WO_CANCEL_REPORT_OVERFLOW]: "取消申报产出超过工单批量",
   [ERROR_CODE.ECO_PRODUCT_INVALID]: "被变更产品必须是已存在的成品",
   [ERROR_CODE.ECO_LINE_INVALID]: "变更明细行物料必须存在且数量为正",
   [ERROR_CODE.ECO_NO_CHANGE]: "与当前生效 BOM 相同，无实质变更",

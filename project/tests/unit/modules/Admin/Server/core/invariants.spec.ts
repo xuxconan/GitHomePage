@@ -315,3 +315,63 @@ describe("I14 成交价区间（D16，随机源可注入）", () => {
 });
 
 void OK;
+
+// ── D26/D28 取消结清（wo.cancel 申报语义，领域文档 v2.1）──
+describe("D26/D28 取消结清", () => {
+  it("in_progress 申报 2/1：合格入库 + 报废落账 + MO 累计 + 未开始用料退库（守恒）+ 释放设备", async () => {
+    const h = await fresh();
+    await chainToStarted(h); // WO-0001 in_progress，领料 A×20（BOM 2A × qty10）
+    const r = await call(h.core, "wo.cancel", { id: "WO-0001", qualified: 2, defective: 1 });
+    expect(r.body?.code).toBe(0);
+    const db = readDataDb(h.storage);
+    const wo = (db.workOrders as Array<{ id: string; status: string; completedQty: number; scrappedQty: number; pickedQty: Record<string, number>; equipmentId: string | null }>).find((w) => w.id === "WO-0001")!;
+    expect(wo.status).toBe("cancelled");
+    expect(wo.completedQty).toBe(2);
+    expect(wo.scrappedQty).toBe(1);
+    expect(wo.pickedQty).toEqual({});
+    expect(wo.equipmentId).toBe(null);
+    const mo = (db.productionOrders as Array<{ id: string; completedQty: number; scrappedQty: number }>).find((m) => m.id === "MO-0001")!;
+    expect(mo.completedQty).toBe(2);
+    expect(mo.scrappedQty).toBe(1);
+    const movements = db.movements as Array<{ refId: string; refType: string; materialCode: string; qty: number }>;
+    expect(movements.some((m) => m.refId === "WO-0001" && m.refType === "wo_finished_in" && m.materialCode === "AA" && m.qty === 2)).toBe(true);
+    // D28 守恒：退回未开始部分 = 单件用料 2A × (10 − 3) = 14（非全额 20；已消耗 6 = 申报和 3 × 2A）
+    expect(movements.some((m) => m.refId === "WO-0001" && m.refType === "wo_return" && m.materialCode === "A" && m.qty === 14)).toBe(true);
+    const stockA = (db.inventoryItems as Array<{ materialCode: string; qty: number }>).find((i) => i.materialCode === "A")!;
+    expect(stockA.qty).toBe(100 - 20 + 14); // 领料出 20 → 退回 14：守恒（20 = 已消耗 6 + 退回 14）
+    const eq = (db.equipments as Array<{ id: string; status: string; workOrderId: string | null }>).find((e) => e.id === "EQ-001")!;
+    expect(eq.status).toBe("idle");
+    expect(eq.workOrderId).toBe(null);
+    // D29 配额口径：取消工单申报和计入额度消耗 → 剩余配额 = 10 + 1 − 3 = 8（开 9 拒、开 8 成）
+    expect((await call(h.core, "wo.create", { productionOrderId: "MO-0001", qty: 9 })).body?.code).toBe(ERROR_CODE.WO_QUOTA_EXCEEDED);
+    expect((await call(h.core, "wo.create", { productionOrderId: "MO-0001", qty: 8 })).body?.code).toBe(0);
+  });
+
+  it("申报和 > 批量 → 5010（改名 OVERFLOW）；= 批量满额补报合法且零退库；created 带申报 → 5009；纯取消全额退料", async () => {
+    const h = await fresh();
+    await chainToStarted(h); // WO-0001 in_progress qty 10，领 A×20
+    // ① 申报和 > 批量 → 5010 WO_CANCEL_REPORT_OVERFLOW，零副作用
+    const r1 = await call(h.core, "wo.cancel", { id: "WO-0001", qualified: 6, defective: 5 }); // 11 > 10
+    expect(r1.body?.code).toBe(ERROR_CODE.WO_CANCEL_REPORT_OVERFLOW);
+    // ② created 带非 0 申报 → 5009（独立小链：BB×2）
+    await call(h.core, "mo.create", { productCode: "BB", qty: 2 });
+    await call(h.core, "mo.audit", { id: "MO-0002", pass: true });
+    await call(h.core, "mo.release", { id: "MO-0002" });
+    expect((await call(h.core, "wo.create", { productionOrderId: "MO-0002", qty: 2 })).body?.code).toBe(0);
+    expect((await call(h.core, "wo.cancel", { id: "WO-0002", qualified: 1 })).body?.code).toBe(ERROR_CODE.WO_CANCEL_REPORT_INVALID);
+    // ③ D28 满额补报（= 批量）合法：零退库 + MO 自动 completed（I8：completedQty ≥ qty 且无活动工单）
+    const stockABefore = (readDataDb(h.storage).inventoryItems as Array<{ materialCode: string; qty: number }>).find((i) => i.materialCode === "A")!.qty;
+    expect((await call(h.core, "wo.cancel", { id: "WO-0001", qualified: 10, defective: 0 })).body?.code).toBe(0);
+    const dbAfter = readDataDb(h.storage);
+    expect((dbAfter.inventoryItems as Array<{ materialCode: string; qty: number }>).find((i) => i.materialCode === "A")!.qty).toBe(stockABefore); // 零退库
+    expect((dbAfter.movements as Array<{ refId: string; refType: string }>).some((m) => m.refId === "WO-0001" && m.refType === "wo_return")).toBe(false);
+    expect((dbAfter.productionOrders as Array<{ id: string; status: string }>).find((m) => m.id === "MO-0001")!.status).toBe("completed");
+    // ④ 纯取消（0/0）仍全额退料（D3 原语义）：WO-0002（BB×2，领 B×4）已领料未开工
+    expect((await call(h.core, "wo.pick", { id: "WO-0002" })).body?.code).toBe(0); // 领 B×4（2B × 2）
+    // D29：picked（未开工）带申报 → 5009；无申报纯取消 → 全额退料
+    expect((await call(h.core, "wo.cancel", { id: "WO-0002", qualified: 1 })).body?.code).toBe(ERROR_CODE.WO_CANCEL_REPORT_INVALID);
+    expect((await call(h.core, "wo.cancel", { id: "WO-0002" })).body?.code).toBe(0);
+    const movements4 = readDataDb(h.storage).movements as Array<{ refId: string; refType: string; materialCode: string; qty: number }>;
+    expect(movements4.some((m) => m.refId === "WO-0002" && m.refType === "wo_return" && m.materialCode === "B" && m.qty === 4)).toBe(true);
+  });
+});

@@ -114,6 +114,12 @@ export const MENU_TREE: readonly MenuNode[] = [
             isPage: true,
           },
           {
+            name: "工单新建",
+            permission: "wo:create",
+            route: { path: "mes/workorder/create", name: "mes-workorder-create", component: "MES/modules/Workorder/views/Create.vue" },
+            isPage: true,
+          },
+          {
             name: "工单执行",
             permission: "wo:execute",
             route: { path: "mes/workorder/execute", name: "mes-workorder-execute", component: "MES/modules/Workorder/views/Execute.vue" },
