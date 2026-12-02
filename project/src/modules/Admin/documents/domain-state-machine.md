@@ -1,9 +1,9 @@
-# 领域状态机定稿 · v1.9（已冻结）
+# 领域状态机定稿 · v2.0（已冻结）
 
 > 工厂模拟系统（ERP / MES / PLM）领域设计文档。本文档是写码前的唯一领域依据：
 > `Server/core` 引擎按第 3 节转移表实现，单测按第 5 节不变式编写，UI 按第 4 节联动展示。
 >
-> **状态：已冻结（v1.9，2026-12-01）。** D1~D23 裁决与全部定义已评审通过（v1.2 登录/短信/历史压缩；v1.3 算法二分类；v1.4 四要素合一；v1.5 验证码绑定 uuid 与错误分离；v1.6 错误码分段制；v1.7 权限三类；v1.8 订单审核流 D19~D23；v1.9 软删除/审核时间/查询排序 D24~D25）；此后领域变更必须先改本文档（变更记录登记）再改码。
+> **状态：已冻结（v2.0，2026-12-02）。** D1~D27 裁决与全部定义已评审通过（v1.2 登录/短信/历史压缩；v1.3 算法二分类；v1.4 四要素合一；v1.5 验证码绑定 uuid 与错误分离；v1.6 错误码分段制；v1.7 权限三类；v1.8 订单审核流 D19~D23；v1.9 软删除/审核时间/查询排序 D24~D25；v2.0 取消结清 D26 + 维护审批规划 D27）；此后领域变更必须先改本文档（变更记录登记）再改码。
 
 ## 目录
 
@@ -145,6 +145,7 @@ flowchart LR
 
 - **活动工单**：状态为 `created / picked / in_progress` 的工单——用于"是否还有未了结工作"的判断（MO 取消守卫、完工条件 I8）。
 - **有效工单**：全部非 `cancelled` 的工单（**含 completed**）——用于补产配额（I4/D2）：已完成的工单同样占用配额，否则报废补产会超量生产。
+- **配额消耗口径（D29）**：取消工单不占 qty 额度，但其**申报和**（completedQty + scrappedQty）是实际消耗的产能，计入额度消耗——即 `额度消耗 = Σ有效工单.qty + Σ取消工单.申报和`（如目标 15 的 MO，工单 15 件取消补报 10+1 后剩余配额 = 15 + 1 − 11 = 5，而非 16；否则可再开 16 件致 MO 产量 26 超目标）。
 
 ### 2.7 WorkOrder 工单
 
@@ -156,8 +157,8 @@ flowchart LR
 | `qty` | `number` | 本工单批量 |
 | `bomId` | `string` | **创建时快照**的 BOM 版本，此后领料校验只用它（D1） |
 | `pickedQty` | `Record<string, number>` | 领料占用：`物料编码 → 数量`，退料时清零 |
-| `completedQty` | `number` | 合格数（report 时一次落账） |
-| `scrappedQty` | `number` | 报废数 |
+| `completedQty` | `number` | 合格数（report 时一次落账；cancel 结清申报亦可落账，D26） |
+| `scrappedQty` | `number` | 报废数（report 或 cancel 结清申报落账，D26） |
 | `equipmentId` | `string \| null` | 占用的设备 |
 | `status` | `"created" \| "picked" \| "in_progress" \| "completed" \| "cancelled"` | |
 
@@ -347,25 +348,27 @@ stateDiagram-v2
 stateDiagram-v2
     [*] --> created: create(快照BOM版本)
     created --> picked: pick(领料出库)
-    created --> cancelled: cancel
+    created --> cancelled: cancel(未投产直接取消)
     picked --> in_progress: start(占用设备)
-    picked --> cancelled: cancel(全额退料)
+    picked --> cancelled: cancel(未开工,全额退料)
     in_progress --> completed: report(成品入库+释放设备)
-    in_progress --> cancelled: cancel(退料+释放设备)
+    in_progress --> cancelled: cancel(结清:申报产出+退料+释放设备)
     completed --> [*]
     cancelled --> [*]
 ```
 
 | 当前状态 | 事件 | 守卫 | 副作用 | 目标状态 |
 |---|---|---|---|---|
-| （无） | `create(productionOrderId, qty)` | MO 状态 ∈ {`released`, `in_production`}；`qty > 0`；该产品存在 `active` BOM；`Σ有效工单.qty + qty ≤ MO.qty + MO.scrappedQty`（D2 补产配额） | 按 D1 快照当前 active BOM 到 `bomId` | `created` |
+| （无） | `create(productionOrderId, qty)` | MO 状态 ∈ {`released`, `in_production`}；`qty > 0`；该产品存在 `active` BOM；`Σ有效工单.qty + Σ取消工单.申报和 + qty ≤ MO.qty + MO.scrappedQty`（D2 补产配额，D29 口径推广） | 按 D1 快照当前 active BOM 到 `bomId` | `created` |
 | `created` | `pick` | 按 `bomId` 明细 × `qty` 逐行校验原料库存充足 | 原料出库 + 流水(`wo_picking`)；落账 `pickedQty` | `picked` |
-| `created` | `cancel` | — | — | `cancelled` |
+| `created` | `cancel(qualified?, defective?)` | 申报恒为 0（未投产无产出，非 0 判 5009，D29） | —（无产出无领料） | `cancelled` |
 | `picked` | `start` | ∃ `idle` 设备（自动分配 id 最小者，D8） | 设备 `idle → occupied`、回填 `workOrderId`；【自动】检查 MO → `in_production` | `in_progress` |
-| `picked` | `cancel` | — | **全额退料**：`pickedQty` 逐项入库 + 流水(`wo_return`)，`pickedQty` 清零（D3） | `cancelled` |
+| `picked` | `cancel(qualified?, defective?)` | 申报恒为 0（**已领料未开工**，不可能有产出，非 0 判 5009，D29） | **全额退料**（D3）：已领料未消耗逐项入库 + 流水(`wo_return`) + `pickedQty` 清零 | `cancelled` |
+| `picked` / `in_progress` | `cancel(qualified, defective)` | `qualified ≥ 0`、`defective ≥ 0`（整数）；`qualified + defective ≤ qty`（超过判 5010；= qty 为满额中断补报，零退库，D28） | **取消结清（D26/D28，对齐 SAP TECO）**：合格数成品入库 + 流水(`wo_finished_in`)；报废落账不入库；`MO.completedQty += qualified`、`MO.scrappedQty += defective`（【自动】转移检查天然覆盖）；**退回未开始部分用料**：`单件用料[m] × (qty − 申报和)`（物料守恒：领料总量 = 已消耗 + 退回；申报和 = qty 时零退库，纯取消 0/0 时全额退回与 D3 一致）+ 流水(`wo_return`) + `pickedQty` 清零；释放设备 → `idle`；落账 `completedQty / scrappedQty` | `cancelled` |
 | `in_progress` | `report(qualified, defective)` | `qualified ≥ 0`、`defective ≥ 0`、`qualified + defective = qty` | 合格数成品入库 + 流水(`wo_finished_in`)；落账 `completedQty / scrappedQty`；释放设备 → `idle`；`MO.completedQty += qualified`、`MO.scrappedQty += defective`；【自动】检查 MO → `completed` | `completed` |
-| `in_progress` | `cancel` | — | 全额退料（D3）+ 释放设备 | `cancelled` |
 | `completed` / `cancelled` | 任何 | 非法 | — | — |
+
+**取消结清的材料留痕（D26）**：领料出库（`wo_picking`）、退料入库（`wo_return`）、成品入库（`wo_finished_in`）三类流水均按 `refId = 工单 id` 留痕——材料使用/未使用情况以流水为准（I2 可重放对账），工单详情视图按 refId 聚合展示台账，不设冗余字段。
 
 ### 3.5 设备
 
@@ -455,7 +458,7 @@ stateDiagram-v2
 | I1 | 任意时刻所有物料库存余量 ≥ 0 | 引擎守卫（出库类事件前置校验）+ 单测 |
 | I2 | 每个物料余量 = `openingBalance` + Σ 现存流水（`in` 计正、`out` 计负）；`openingBalance` 日常恒为 0，仅在容量压缩（D18）时吸收被删流水的净额，保证压缩后重放对账仍成立 | 单测：重放流水对账（含压缩后） |
 | I3 | 任何状态转移必须命中转移表白名单，否则引擎抛领域错误 | 单测：非法转移用例 |
-| I4 | `Σ有效工单.qty ≤ MO.qty + MO.scrappedQty`（补产配额，D2） | 引擎守卫 + 单测 |
+| I4 | `Σ有效工单.qty + Σ取消工单.申报和 ≤ MO.qty + MO.scrappedQty`（补产配额，D2/D29 口径） | 引擎守卫 + 单测 |
 | I5 | 工单 `report`：`qualified + defective = qty` | 引擎守卫 + 单测 |
 | I6 | 同一 `productCode` 的 BOM 中 `active` 恰好一个 | 引擎守卫（release 事务内先替后切）+ 单测 |
 | I7 | BOM 一经 active，业务字段不可变，仅可 `active → superseded` | 类型设计（readonly）+ 单测 |
@@ -512,6 +515,10 @@ stateDiagram-v2
 | D23 | 操作权限点扩充 | 权限点 48 → **56** 项：删除 `po:confirm`/`po:cancel`/`so:confirm`/`so:cancel`（4），新增 `po:edit`/`po:audit`/`po:delete`/`po:archive`、`so:edit`/`so:audit`/`so:delete`/`so:archive`、`mo:edit`/`mo:audit`/`mo:delete`/`mo:archive`（12）；COMMAND_PERMISSION 同步（po.audit/po.update/po.delete/po.archive 等新命令，po.confirm/po.cancel/so.confirm/so.cancel 命令废除） | 审核/编辑/删除/归档四类操作按钮各自独立授权（用户要求"这些按钮都需要权限"）；段内命名与既有 `资源:动作` 惯例一致 |
 | D24 | 审核通过时间 + 查询排序 | 订单表增 `approvedAt`（审核**通过**时间戳，`audit(pass=true)` 落账；驳回/编辑重归待审核时清 `null`）——供列表展示"审核通过日期"与"最近审核通过"查询；`query.list` 增**服务端排序**：`sort: { field, order }`，field 白名单 `createdAt` / `approvedAt`（防任意字段排序），order ∈ `asc/desc`，非法参数判 1005 VALIDATION；**必须服务端排序**——客户端排序在分页场景下页内有序但跨页乱序 | "查看最近几单审核通过的订单"需要审核通过时间维度；服务端排序保证分页正确性；白名单防任意字段排序的注入面 |
 | D25 | 查询过滤软删除 | `query.list` 对含 `deleted` 字段的资源恒过滤 `deleted !== true`——接口层不返回已删除数据（先于 dataScope 与排序执行）；真正的物理删除仅 D18 容量压缩执行 | 用户裁决：删除=标记防"旧数据想查查不到"；物理删除保留给存储兜底 |
+| D26 | 取消工单的产出/报废/材料结清 | **`wo.cancel` 增强为结清命令**（对齐 SAP TECO 技术性完成，2026-12-02 用户裁决）：`cancel(id, qualified?, defective?)`——`created`/`picked`（未开工，D29）申报恒 0 纯取消（picked 全额退料）；仅 `in_progress` 弹窗申报，守卫 `qualified + defective ≤ qty`（D28 修订，原为 `< qty`）；副作用 = 合格品入库(`wo_finished_in`) + 报废落账不入库 + MO 累计（【自动】转移天然覆盖）+ **未开始部分用料退库**（D28 修订口径）+ 释放设备；产出落 `completedQty/scrappedQty` 既有字段（零新列）；材料使用/未使用记录以流水为准（`wo_picking/wo_return/wo_finished_in` 按 refId 留痕，I2 可对账），工单详情按 refId 聚合展示台账，不设冗余字段；权限复用 `wo:cancel`，转移表行数不变；错误码新增 5009/5010 | 调研依据：SAP TECO 结清范式 + SAP 262 移动类型（订单退料回库存带原因）+ Oracle/Epicor 报废申报 + 中文 MES 实践"取消时准备/发放/消耗/退回/损耗全部对平、挂原单留审计痕迹"。备选"新增独立 wo.settle"与 cancel 语义重叠（0/0 申报即纯取消），否决；备选"仅补展示不改命令"保留了产出/报废无处落账的缺口，否决 |
+| D27 | 设备维护提单审核——列规划中 | **维持现状 + 领域文档 §8 规划角标**：`eq.maintain/resume` 保持一步到位，不引入维护请求审批（2026-12-02 用户裁决）。依据 CMMS 分级审批最佳实践——维护无成本、无安全影响、无备件计划属低影响操作，免审批档正当；审批闸口叙事已由订单域 D19~D23 完整演示。"维护请求审批（按成本/安全阈值分级）"列 §8 规划中展示项（页面角标） | 调研依据：SAP PM 维护请求（Notification）→ 审批（maker-checker）→ 维护工单 → 放行的完整链路属高成本/安全关键作业标配；CMMS 业界（FTMaintenance/MPulse/UpKeep）明确支持常规/低影响请求自动通过、预防性维护免审。备选"轻量两步审批（待审批态 +2 权限点 +3 命令）"体量可控但与订单域审批流叙事重复，列规划中；备选"完整 MaintenanceOrder 实体"demo 不值，否决 |
+| D28 | 取消结清的守卫与退料口径（v2.0 用户指正修订） | ①守卫放宽为 `qualified + defective ≤ qty`——"刚好做完但未走报工即中断"的**满额补报**合法（= qty 时零退库）；超过批量仍非法，5010 改名 `WO_CANCEL_REPORT_OVERFLOW`（"申报产出超过工单批量"）②退料口径修正：**未开始部分用料**退库（`单件用料 × (qty − 申报和)`），而非全额退回已领料——已完成/报废部分的用料视为已消耗 | 用户指正（2026-12-02）：原实现"全额退料"在部分产出场景多退了已完成部分的用料，材料账凭空多料；物料守恒要求 **领料总量 = 已消耗（申报和 × 单件用料）+ 退回（未开始 × 单件用料）**。纯取消（申报 0/0）退回全额，与 D3 原语义一致——D3"未消耗物料归还"的语义一直正确，错在旧实现把"未消耗"当成了"未退回的全部" |
+| D29 | 取消结清后的配额口径与未开工不申报（v2.1 用户指正修订） | ①**配额口径推广**（D2/I4）：额度消耗 = `Σ有效工单.qty + Σ取消工单.申报和`——取消工单的申报产出是实际消耗的产能，必须计入额度（防"取消补报后再超产"：目标 15，取消补报 10+1 后剩余配额 = 15 + 1 − 11 = 5，而非 16；否则可再开 16 件致 MO 产量 26 超目标）②**未开工不申报**：`created`/`picked` 取消均为**确认式纯取消**（picked 全额退料，D3 原语义），服务端守卫两态带申报 → 5009；仅 `in_progress`（开工后可能有产出）弹窗申报 | 用户指正（2026-12-02）：①目标 15 的 MO、15 件工单领料开工后取消申报 10+1，新建工单页显示剩余配额 16（= 15+1−0，取消工单未计入消耗）——若真开 16 件并 report，MO.completedQty = 26 超目标 11 件，配额守卫形同虚设 ②未开工（含已领料未开工）不可能有产出，申报入口徒增困惑；未开工 = 全部未开始 = 全部返还 |
 
 单据编号格式统一为 `前缀-0001` 递增短号（PO/SO/MO/WO/ECO/MV 各自独立序列）：演示可读优先，日期序列（`PO-20261125-001`）留作润色项。
 
@@ -519,7 +526,7 @@ stateDiagram-v2
 
 **本周不做**（继承计划文档 + 新增裁决）：财务模块与成本核算（物料价格仅落单据行，D16）、多级审批流、随机设备故障、实时时钟、SQLite WASM（第二周）、库存预留（D4）、分次报工（一次报完工）、工艺路线与设备路由（D8）、单位换算、采购/销售退货、批次与序列号追溯、独立质检岗位、多行生产订单（D6）、级联取消（MO 取消需先手工清空工单）、普通账户与组织部门实体（权限框架已落地，账户数据后续填充，D12/D14）。
 
-**明确列为"规划中"展示项**（页面角落以角标呈现，体现产品思维但不实现）：普通用户体系与角色矩阵、组织部门与 `department` 数据权限、库存预留、SQLite WASM 持久化、设备工艺路线、消息通知中心。
+**明确列为"规划中"展示项**（页面角落以角标呈现，体现产品思维但不实现）：普通用户体系与角色矩阵、组织部门与 `department` 数据权限、库存预留、SQLite WASM 持久化、设备工艺路线、消息通知中心、设备维护请求审批（按成本/安全阈值分级，D27）。
 
 ## 9. 文档与代码映射
 
@@ -539,6 +546,9 @@ stateDiagram-v2
 
 | 日期 | 版本 | 说明 |
 |---|---|---|
+| 2026-12-02 | v2.2（冻结） | **配额口径推广 + 未开工不申报**（D29，用户指正）：①补产配额（D2/I4）额度消耗推广为 `Σ有效工单.qty + Σ取消工单.申报和`——取消工单的申报产出计入产能消耗（否则取消补报后可再开超出目标 + 报废的总量，致 MO 超产）；§2.6 口径定义、§3.4 create 守卫行、I4 同步 ②`created`/`picked`（未开工）取消改**确认式纯取消**（picked 全额退料恢复 D3 原语义），仅 `in_progress` 申报；服务端守卫未开工态带申报 → 5009；§3.4 cancel 行与 mermaid 同步 |
+| 2026-12-02 | v2.1（冻结） | **取消结清守卫与退料口径修订**（D28，用户指正）：①守卫 `qualified + defective < qty` 放宽为 **`≤ qty`**——"刚好做完但未走报工即中断"的满额补报合法（= qty 零退库）；超过批量判 5010，码名 `WO_CANCEL_SHOULD_REPORT` 改 `WO_CANCEL_REPORT_OVERFLOW` ②退料口径修正——**未开始部分用料**退库（`单件用料 × (qty − 申报和)`），不再全额退回已领料：已完成/报废部分用料视为已消耗，物料守恒 = 领料总量 = 已消耗 + 退回（纯取消 0/0 仍全额退回，与 D3 一致）；§3.4 cancel 行、D26 裁决行同步 |
+| 2026-12-02 | v2.0（冻结） | **取消结清 + 维护审批规划**（D26~D27，用户裁决）：①`wo.cancel` 增强为**结清命令**（对齐 SAP TECO）——`cancel(id, qualified?, defective?)`：created 申报恒 0；picked/in_progress 弹窗申报，守卫非负整数且 `qualified + defective < qty`（= qty 判 5010 应走 report）；副作用 = 合格品入库(`wo_finished_in`) + 报废落账不入库 + MO 累计（自动转移天然覆盖）+ 剩余已领料全额退库（D3 保留）+ 释放设备；产出落 `completedQty/scrappedQty` 既有字段（零新列）；材料使用/未使用以流水为准按 refId 留痕、工单详情聚合展示台账；权限复用 `wo:cancel`、转移表行数不变；错误码新增 5009 WO_CANCEL_REPORT_INVALID / 5010 WO_CANCEL_SHOULD_REPORT；§2.7 字段注释、§3.4 状态机/转移表同步 ②设备维护提单审核**列规划中**（D27）：eq.maintain/resume 维持现状，§8 规划角标补"维护请求审批（按成本/安全阈值分级）"；设备页角落加角标 |
 | 2026-12-01 | v1.9（冻结） | **软删除 + 审核时间 + 查询排序**（D22 删除语义修订 + D24~D25，用户裁决）：①删除改**软标记**——订单表增 `deleted`（create 恒 false，delete 命令置 true 不再物理移除；pending/rejected 可删守卫不变），`query.list` 恒过滤已删除数据（先于 dataScope 与排序），物理删除仅 D18 容量压缩；软删除数据对所有命令不可达（目标定位时判 NOT_FOUND——防已删除单据被 audit/receive 等命令"复活"）②订单表增 `approvedAt`（审核**通过**时间，pass 落账；驳回/重归待审核清 null）供列表展示"审核通过日期"与最近审核通过查询 ③`query.list` 增**服务端排序** `sort: { field: "createdAt"\|"approvedAt", order: "asc"\|"desc" }`（field 白名单，非法判 1005）——服务端排序保证分页跨页顺序正确；§2.4/2.5/2.6 字段表、§3.1/3.2 删除行同步 |
 | 2026-12-01 | v1.8（冻结） | **订单审核流**（D19~D23，用户裁决）：PO/SO/MO 创建后为待审核（pending）；审核（audit，权限 `*:audit`）通过 → 已审核（approved，PO/SO 价格落账移至审核通过时）并记录审核人（reviewedBy，D20）；驳回 → 未通过（rejected）；pending/rejected 可编辑（update，D21）后重归待审核，approved 及之后不可修改；pending/rejected 可物理删除（D22），approved/completed 只能归档（archived）；列表默认只显示未归档可筛选；权限点 48→56（D23：删 confirm/cancel 4 项，增 edit/audit/delete/archive 12 项）；用户 displayName 进入 SessionUser 并在列表展示创建人/审核人名字；状态值废弃 draft/confirmed/cancelled（PO/SO），原 cancel 语义由 delete/archive 替代（MO cancel 保留）；§3.1/3.2/3.3 状态机与转移表全量重绘，§3 前言反转"不设 update"原则 |
 
