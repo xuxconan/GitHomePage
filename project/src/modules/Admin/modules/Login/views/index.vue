@@ -4,7 +4,9 @@
 // 交互规则：发送验证码前置手机号格式校验（本地拦截，不发请求）；验证码提示显示在验证码输入框上方；
 // 登录失败清空该提示。"使用测试账号"按钮一键预填 admin 凭据（不以明文文字直接展示）。
 // 错误提示一律读 error-codes 单文件（C14：服务端只回码，文案在前端）。
-import { computed, ref } from "vue";
+// 记住凭据（v1.2-r19）：打开登录页装载本地加密缓存（过期即删不填入）；登录成功按勾选加密存/删；
+// autocomplete 关联账号/密码字段供浏览器密码管理器识别（密码不落本地，交给浏览器保存）。
+import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 
 import type { SmsSendData } from "../../../modules/Server/core";
@@ -30,6 +32,10 @@ const smsCode = computed({
   get() { return LoginController.Inst.SmsCode; },
   set(val) { LoginController.Inst.SmsCode = val; },
 });
+const remember = computed({
+  get() { return LoginController.Inst.Remember; },
+  set(val) { LoginController.Inst.Remember = val; },
+});
 const countdown = computed({
   get() { return LoginController.Inst.SmsCountdown ?? 0; },
   set(val) { LoginController.Inst.SmsCountdown = val; },
@@ -44,7 +50,9 @@ const smsHint = ref(""); // 验证码提示：显示在验证码输入框上方�
 const errorText = ref("");
 const busy = ref(false);
 
-
+onMounted(() => {
+  void LoginController.Inst.LoadRemembered(); // 过期/损坏缓存在读时即删（失效数据不自动填入）
+});
 
 function showError(message: string): void {
   errorText.value = message;
@@ -109,10 +117,12 @@ async function submit(): Promise<void> {
     <h1 class="login__title">工厂模拟系统 · 登录</h1>
 
     <form class="login__form" @submit.prevent="submit">
-      <input v-model="username" class="login__input" type="text" placeholder="账号" aria-label="账号" />
-      <input v-model="password" class="login__input" type="password" placeholder="密码" aria-label="密码" />
+      <!-- autocomplete 关联（v1.2-r19）：username/current-password 供浏览器密码管理器配对识别；
+           手机号框标 tel 防止被误认作用户名字段 -->
+      <input v-model="username" class="login__input" type="text" autocomplete="username" placeholder="账号" aria-label="账号" />
+      <input v-model="password" class="login__input" type="password" autocomplete="current-password" placeholder="密码" aria-label="密码" />
       <div class="login__sms-row">
-        <input v-model="phone" class="login__input" type="tel" placeholder="手机号" aria-label="手机号" />
+        <input v-model="phone" class="login__input" type="tel" autocomplete="tel" placeholder="手机号" aria-label="手机号" />
         <button
           type="button"
           class="login__send"
@@ -124,11 +134,17 @@ async function submit(): Promise<void> {
       </div>
       <!-- key 阻断 Vue 相邻 v-if 的元素复用：错误提示不得复用验证码提示的 DOM（否则残留旧文案） -->
       <p v-if="smsHint" key="sms-hint" class="login__sms-hint">{{ smsHint }}</p>
-      <input v-model="smsCode" class="login__input" type="text" placeholder="短信验证码" aria-label="短信验证码" />
+      <input v-model="smsCode" class="login__input" type="text" autocomplete="one-time-code" placeholder="短信验证码" aria-label="短信验证码" />
+
+      <label class="login__remember">
+        <input v-model="remember" type="checkbox" />
+        <span>记住用户名和手机号</span>
+      </label>
 
       <p v-if="errorText" key="login-error" class="login__error">{{ errorText }}</p>
 
-      <button type="submit" class="login__submit" :disabled="busy" @click="submit">登 录</button>
+      <!-- 仅走 form submit 通道（浏览器密码保存提示依赖表单提交语义；busy 兜底防重复） -->
+      <button type="submit" class="login__submit" :disabled="busy">登 录</button>
     </form>
 
     <button type="button" class="login__demo" :disabled="busy" @click="fillDemo">使用测试账号</button>

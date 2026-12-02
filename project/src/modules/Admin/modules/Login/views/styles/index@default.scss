@@ -87,6 +87,23 @@
     font-size: 13px;
   }
 
+  &__remember {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #606266;
+    font-size: 13px;
+    cursor: pointer;
+    user-select: none;
+
+    input[type="checkbox"] {
+      width: 14px;
+      height: 14px;
+      accent-color: var(--color-accent);
+      cursor: pointer;
+    }
+  }
+
   &__submit {
     padding: 10px 0;
     border: none;

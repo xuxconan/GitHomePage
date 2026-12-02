@@ -11,6 +11,9 @@ import {
   ClearSession,
   LoadMenus,
   CurrentUser,
+  SaveRememberInfo,
+  ReadRememberInfo,
+  ClearRememberInfo,
 } from "../apis";
 
 class Controller {
@@ -28,6 +31,7 @@ class Controller {
   SmsCDTimer = Model.Inst.SmsCDTimer;
   SmsCode = Model.Inst.SmsCode;
   SmsUuid = Model.Inst.SmsUuid;
+  Remember = Model.Inst.Remember;
   Menus = Model.Inst.Menus;
   RoutesLoaded = Model.Inst.RoutesLoaded;
   Permissions = Model.Inst.Permissions;
@@ -93,6 +97,9 @@ class Controller {
     });
     if (result.code === 0) {
       this.Permissions = [...result.data.user.permissions]; // SessionPayload.user.permissions（readonly → 拷贝）
+      // 记住凭据（v1.2-r19）：勾选 → 加密写入并刷新 7 天有效期；未勾选 → 删除本地缓存
+      if (this.Remember) await SaveRememberInfo(this.Username, this.Phone);
+      else ClearRememberInfo();
     }
     return result;
   }
@@ -111,6 +118,16 @@ class Controller {
   /** 会话判定（路由守卫复用）：读服务端签发的会话凭证，同步无 Pinia 依赖 */
   HasSession() {
     return HasSession();
+  }
+
+  /** 打开登录页装载记住的凭据（v1.2-r19）：过期/损坏数据在读时即删，不自动填入；有效则填入并勾选 */
+  async LoadRemembered(): Promise<void> {
+    const saved = await ReadRememberInfo();
+    if (saved) {
+      this.Username = saved.username;
+      this.Phone = saved.phone;
+      this.Remember = true;
+    }
   }
 
   /** 拉取菜单并注册动态路由（登录后/刷新恢复时由守卫触发）；失败（会话失效等）返回 false */

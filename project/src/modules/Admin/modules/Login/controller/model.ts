@@ -9,6 +9,8 @@ type IModelProps = {
   smsCDTimer: number;
   smsCode: string;
   smsUuid: string;
+  /** 记住用户名和手机号（v1.2-r19）：读取到有效缓存时自动勾选；登录成功按勾选决定加密存/删 */
+  remember: boolean;
   /** 服务端按权限过滤后的菜单树（动态路由数据源，登出/失效时清空） */
   menus: MenuNode[];
   /** 动态路由是否已注册（守卫据此决定拉取菜单并重放导航） */
@@ -35,6 +37,7 @@ class Model {
       smsCDTimer: 0,
       smsCode: "",
       smsUuid: "",
+      remember: false,
       menus: [],
       routesLoaded: false,
       permissions: [],
