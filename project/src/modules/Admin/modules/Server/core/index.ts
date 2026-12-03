@@ -45,12 +45,24 @@ function cryptoRandom(): number {
   return (byte[0] ?? 0) / 256;
 }
 
-/** 空数据 → null（由调用方写入种子）；JSON 损坏 → 告警后按 null 处理（自愈重建） */
+/** 空数据 → null（由调用方写入种子）；JSON 语法损坏或形状非法（version/关键集合缺失）→ 告警后按 null 处理（自愈重建，v1.2-r20） */
 function loadDb(storage: StorageAdapter): FactoryDb | null {
   const raw = storage.get(STORAGE_KEYS.data);
   if (raw === null) return null;
   try {
-    return JSON.parse(raw) as FactoryDb;
+    const parsed = JSON.parse(raw) as Partial<FactoryDb> | null;
+    const okShape =
+      parsed !== null && typeof parsed === "object" &&
+      typeof parsed.version === "number" &&
+      typeof parsed.seq === "object" && parsed.seq !== null &&
+      Array.isArray(parsed.materials) && Array.isArray(parsed.users) &&
+      Array.isArray(parsed.purchaseOrders) && Array.isArray(parsed.salesOrders) &&
+      Array.isArray(parsed.productionOrders) && Array.isArray(parsed.workOrders);
+    if (!okShape) {
+      console.warn("[core] 持久化数据形状非法（version/关键集合缺失），已重建种子数据");
+      return null;
+    }
+    return parsed as FactoryDb;
   } catch {
     console.warn("[core] 持久化数据损坏无法解析，已重建种子数据");
     return null;

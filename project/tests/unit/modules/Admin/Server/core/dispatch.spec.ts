@@ -222,4 +222,15 @@ describe("dispatch 命令总线（po:create 端到端）", () => {
     const badResource = await call(h.core, "query.list", { resource: "nope" });
     expect(badResource.body?.code).toBe(ERROR_CODE.UNKNOWN_RESOURCE);
   });
+
+  it("users 查询凭据脱敏（v1.2-r20，C13）：任何登录账户拉不到 passwordHash", async () => {
+    const r = await call(h.core, "query.list", { resource: "users" });
+    expect(r.body?.code).toBe(0);
+    const users = r.body?.data as Record<string, unknown>[];
+    expect(users.length).toBeGreaterThan(0);
+    for (const user of users) {
+      expect(user).toHaveProperty("username"); // 投影保留业务字段
+      expect(user).not.toHaveProperty("passwordHash"); // 哈希永不外泄
+    }
+  });
 });

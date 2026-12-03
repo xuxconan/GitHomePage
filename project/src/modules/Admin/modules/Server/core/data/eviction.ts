@@ -6,7 +6,7 @@
 // ②seq 发号器永不回退，删除不产生 id 复用；③体量估算用 JSON.stringify().length（近似值）。
 import type { FactoryDb } from "../domain/types";
 
-export const EVICTION_THRESHOLD_BYTES = 4 * 1024 * 1024; // 4MB，写死（相对 ~5MB 配额留余量）
+const EVICTION_THRESHOLD_BYTES = 4 * 1024 * 1024; // 4MB，写死（相对 ~5MB 配额留余量）
 const ROUND_LIMIT = 50;
 
 export interface EvictionPolicy {
@@ -24,7 +24,8 @@ interface Candidate {
 }
 
 function isTerminalDoc(status: string): boolean {
-  return status === "completed" || status === "cancelled" || status === "rejected";
+  // archived 是无出边终态（transitions.ts：PO/SO/MO archived 无出边）——v1.2-r20 修复漏项（归档单此前永不淘汰）
+  return status === "completed" || status === "cancelled" || status === "rejected" || status === "archived";
 }
 
 /** 单轮淘汰：选 updatedAt 最旧的一条终态单据（同时间按 id 稳定排序），删除其强关联闭包 */

@@ -2,7 +2,6 @@
 // 枚举一律 string 字面量联合 + 常量数组；BOM 生效后不可变（I7）→ 全 readonly。
 
 export type MaterialType = "raw" | "finished";
-export const MATERIAL_TYPES: readonly MaterialType[] = ["raw", "finished"];
 
 export interface Material {
   readonly code: string; // 主键即编码：原料 A/B，成品 AA/AB/BB

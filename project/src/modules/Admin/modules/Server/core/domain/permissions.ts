@@ -64,10 +64,8 @@ export const COMMAND_PERMISSION = {
   "sys.reset": "sys:reset",
 } as const satisfies Record<CommandType, Permission>;
 
-/** 免登录方法（未登录语义，领域文档 §2.11；handshake 属传输层不在命令面） */
+/** 免登录方法（未登录语义，领域文档 §2.11；handshake 属传输层不在命令面）——transport 路由免 token 校验的唯一清单（v1.2-r20 消重） */
 export const UNAUTHENTICATED_METHODS = ["auth.login", "sms.send"] as const;
-/** 免权限点但需登录态（无会话时 auth.currentUser 幂等返回成功） */
-export const SESSION_METHODS = ["auth.logout", "auth.currentUser", "query.list"] as const;
 
 /** 功能权限校验（拦纵向越权）：["*"] 通配，superadmin 恒通过 */
 export function hasPermission(user: SessionUser | null, permission: Permission): boolean {

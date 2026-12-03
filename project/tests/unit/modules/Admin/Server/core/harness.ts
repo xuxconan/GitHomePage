@@ -89,11 +89,6 @@ export async function loginAdmin(core: Core): Promise<void> {
   tokens.set(core, token);
 }
 
-/** 主动清除 harness 持有的 token（登出/失效场景用） */
-export function forgetToken(core: Core): void {
-  tokens.delete(core);
-}
-
 export function readDataDb(storage: StorageAdapter): Record<string, unknown> {
   return JSON.parse(storage.get(STORAGE_KEYS.data)!) as Record<string, unknown>;
 }

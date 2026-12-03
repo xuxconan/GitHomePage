@@ -46,7 +46,6 @@ export interface BusinessErr {
 export type BusinessResult<T = unknown> = BusinessOk<T> | BusinessErr;
 
 export const ok = <T>(data: T): BusinessOk<T> => ({ code: 0, data });
-export const err = (code: BusinessErrorCode): BusinessErr => ({ code, data: undefined });
 
 /** 请求信封：payload = 注入算法对 JSON 报文的加密输出（§4.5） */
 export interface Envelope {

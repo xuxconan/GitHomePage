@@ -36,6 +36,14 @@ export function createQueryService() {
     let rows = db[resource as QueryResource] as unknown as ReadonlyArray<Record<string, unknown>>;
     // 软删除过滤（D25，v1.9）：含 deleted 字段的资源恒不返回已删除数据（先于 dataScope/排序）
     rows = rows.filter((row) => row["deleted"] !== true);
+    // 凭据脱敏（v1.2-r20，C13）：users 资源恒剔除 passwordHash——密码哈希只落库比对，任何查询不外泄
+    if (resource === "users") {
+      rows = rows.map((row) => {
+        const rest: Record<string, unknown> = { ...row };
+        delete rest["passwordHash"];
+        return rest;
+      });
+    }
     const scope = user?.dataScope ?? "all";
     // own 语义（D14）：单据类资源按 createdBy 过滤；主数据（物料/BOM/设备）无 createdBy 概念不受限
     const scoped =

@@ -3,7 +3,7 @@
 // 失败发生在 dispatch 之前，服务端零副作用；重放仍 401 则原样返回错误防死循环）。
 // 500：基础设施级未知错误 → 回滚到最近持久化态（丢弃可能的半变更）。
 import { ERROR_CODE, fail, isDomainError } from "../domain/error-codes";
-import { COMMAND_PERMISSION } from "../domain/permissions";
+import { COMMAND_PERMISSION, UNAUTHENTICATED_METHODS } from "../domain/permissions";
 import { ok, type BusinessResult, type Envelope, type ExchangeResponse, type QueryListArgs, type TransportMethod } from "../dtos";
 import type { StorageAdapter } from "../data/storage";
 import type { CryptoAlgorithm } from "../security/algorithm";
@@ -40,14 +40,12 @@ export function createTransportService(deps: {
     return { keyId, material: key.material };
   }
 
-  /** 免登录方法（token 校验跳过；分级①） */
-  const UNAUTHENTICATED: readonly string[] = ["auth.login", "sms.send"];
-
   /** 按方法路由（三级清单 §4.7）：①免登录 ②免权限点需登录态（token） ③业务命令全查（token + 权限）。
    *  token 先验（v1.2-r8）：非免登录方法一律先校验 token → 会话用户；无效/过期 → 业务码 1001（会话失效） */
   async function route(method: TransportMethod, args: unknown, token: string | undefined): Promise<BusinessResult<unknown>> {
-    const user = UNAUTHENTICATED.includes(method) ? undefined : deps.auth.verifyToken(token);
-    if (!UNAUTHENTICATED.includes(method) && !user) {
+    const unauthenticated = (UNAUTHENTICATED_METHODS as readonly string[]).includes(method);
+    const user = unauthenticated ? undefined : deps.auth.verifyToken(token);
+    if (!unauthenticated && !user) {
       fail(ERROR_CODE.FORBIDDEN, "session token invalid"); // 1001：登录已失效（UI 清会话回登录页）
     }
     switch (method) {

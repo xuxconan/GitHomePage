@@ -105,8 +105,12 @@ export function createAuthController(deps: {
       // 登录成功才消费验证码（一次性）
       deps.sms.consume(phone);
       const payload = openSession(user);
-      // 演示数据 ensure（Phase C/C1）：登录成功后同步执行（三态检查，必要时生成），结束后才返回登录成功
-      deps.demo.ensureDemoData(payload.user);
+      // 演示数据 ensure（Phase C/C1）：登录成功后同步执行（三态检查，必要时生成），结束后才返回登录成功。
+      // 生成立固定以种子超管 admin 身份执行（v1.2-r20）：不依赖登录者权限集——
+      // 普通角色账户登录时 ensure 仍可完整生成全链命令（否则重置后中途失败留半截单据）。
+      const db = deps.getDb();
+      const seedAdmin = db.users.find((u) => u.username === "admin") ?? db.users[0]!;
+      deps.demo.ensureDemoData(buildSessionUser(seedAdmin, rolesOf(db, seedAdmin)));
       return ok(payload);
     },
 
