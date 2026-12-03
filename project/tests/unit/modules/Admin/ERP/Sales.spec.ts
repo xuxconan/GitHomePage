@@ -152,6 +152,79 @@ describe("销售单列表页", () => {
   });
 });
 
+describe("销售单状态推进命令（审核/删除/归档，v1.2-r20 测试补缺）", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    restubApis();
+    resetModel();
+  });
+
+  function makeSo(partial: Partial<SalesOrder> & { id: string; status: SalesOrder["status"] }): SalesOrder {
+    return {
+      customer: "北方经销",
+      lines: [{ productCode: "AA", qty: 10, shippedQty: 0, price: 0 }],
+      reviewedBy: null,
+      approvedAt: null,
+      deleted: false,
+      createdAt: 1700000000000,
+      createdBy: "U-001",
+      updatedAt: 1700000000000,
+      ...partial,
+    };
+  }
+
+  async function mountList(): Promise<Awaited<ReturnType<typeof mountSalesList>>> {
+    return mountSalesList();
+  }
+
+  async function mountSalesList() {
+    const router = freshRouter();
+    await router.push("/admin/erp/sales/list");
+    await router.isReady();
+    const wrapper = mount(List, {
+      global: { plugins: [router], directives: NOOP_PERM, stubs: { teleport: true } },
+    });
+    await flushPromises();
+    return wrapper;
+  }
+
+  async function clickOp(wrapper: Awaited<ReturnType<typeof mountSalesList>>, label: string): Promise<void> {
+    const op = wrapper.findAll(".doc-list__op").find((b) => b.text() === label);
+    if (!op) throw new Error(`操作按钮不存在: ${label}`);
+    await op.trigger("click");
+    await flushPromises();
+  }
+
+  it("pending 审核通过：提交 so.audit(pass=true) + Toast", async () => {
+    vi.mocked(apis.QuerySalesOrders).mockResolvedValue({ code: 0, data: [makeSo({ id: "SO-0002", status: "pending" })] });
+    const wrapper = await mountList();
+    await wrapper.find(".data-table__row").trigger("click");
+    await clickOp(wrapper, "审核通过");
+    expect(vi.mocked(apis.AuditSo)).toHaveBeenCalledWith("SO-0002", true);
+    expect(useToasts().items.some((t) => t.message.includes("审核通过"))).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("pending 删除：提交 so.delete + Toast", async () => {
+    vi.mocked(apis.QuerySalesOrders).mockResolvedValue({ code: 0, data: [makeSo({ id: "SO-0002", status: "pending" })] });
+    const wrapper = await mountList();
+    await wrapper.find(".data-table__row").trigger("click");
+    await clickOp(wrapper, "删除");
+    expect(vi.mocked(apis.DeleteSo)).toHaveBeenCalledWith("SO-0002");
+    expect(useToasts().items.some((t) => t.message.includes("已删除"))).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("approved 归档：提交 so.archive + Toast", async () => {
+    const wrapper = await mountList();
+    await wrapper.find(".data-table__row").trigger("click"); // MOCK_ORDERS[0] = SO-0001 approved
+    await clickOp(wrapper, "归档");
+    expect(vi.mocked(apis.ArchiveSo)).toHaveBeenCalledWith("SO-0001");
+    expect(useToasts().items.some((t) => t.message.includes("已归档"))).toBe(true);
+    wrapper.unmount();
+  });
+});
+
 describe("销售单新建/编辑页", () => {
   beforeEach(() => {
     vi.clearAllMocks();

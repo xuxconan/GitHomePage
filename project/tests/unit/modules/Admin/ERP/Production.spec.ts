@@ -141,7 +141,7 @@ describe("生产订单列表页", () => {
     await flushPromises();
     await wrapper.findAll(".data-table__row")[0]!.trigger("click");
     const ops = wrapper.findAll(".doc-list__op").map((b) => b.text());
-    expect(ops).toEqual(["审核通过", "审核驳回", "编辑", "删除"]);
+    expect(ops).toEqual(["审核通过", "审核驳回", "编辑", "删除", "取消"]); // v1.2-r20 补 pending 取消入口
     // 先审核通过 → 重查（mock 更新为 approved 快照）→ 操作区切为 [下达, 归档]
     await wrapper.findAll(".doc-list__op")[0]!.trigger("click");
     await flushPromises();
@@ -175,6 +175,61 @@ describe("生产订单列表页", () => {
     await wrapper.findAll(".data-table__row")[1]!.trigger("click");
     const ops = wrapper.findAll(".doc-list__op").map((b) => b.text());
     expect(ops).toEqual(["取消"]);
+    wrapper.unmount();
+  });
+
+  // ── 命令触发（v1.2-r20 测试补缺：Delete/Cancel/Archive 此前仅 mock 未触发）──
+  it("pending 删除：提交 mo.delete + Toast", async () => {
+    const router = freshRouter();
+    await router.push("/admin/erp/production/list");
+    await router.isReady();
+    const wrapper = mount(List, {
+      global: { plugins: [router], directives: NOOP_PERM, stubs: { teleport: true } },
+    });
+    await flushPromises();
+    await wrapper.findAll(".data-table__row")[0]!.trigger("click"); // MO-0001 pending
+    await wrapper.findAll(".doc-list__op").find((b) => b.text() === "删除")!.trigger("click");
+    await flushPromises();
+    expect(vi.mocked(apis.DeleteMo)).toHaveBeenCalledWith("MO-0001");
+    expect(useToasts().items.some((t) => t.message.includes("已删除"))).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("in_production 取消：提交 mo.cancel + Toast", async () => {
+    const router = freshRouter();
+    await router.push("/admin/erp/production/list");
+    await router.isReady();
+    const wrapper = mount(List, {
+      global: { plugins: [router], directives: NOOP_PERM, stubs: { teleport: true } },
+    });
+    await flushPromises();
+    await wrapper.findAll(".data-table__row")[1]!.trigger("click"); // MO-0002 in_production
+    await wrapper.find(".doc-list__op").trigger("click"); // 仅"取消"按钮
+    await flushPromises();
+    expect(vi.mocked(apis.CancelMo)).toHaveBeenCalledWith("MO-0002");
+    expect(useToasts().items.some((t) => t.message.includes("已取消"))).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("approved 归档：提交 mo.archive + Toast", async () => {
+    vi.mocked(apis.QueryProductionOrders).mockResolvedValue({
+      code: 0,
+      data: [{ ...MOCK_ORDERS[0]!, id: "MO-0003", productCode: "AA", qty: 5, status: "approved" as const }],
+    });
+    const router = freshRouter();
+    await router.push("/admin/erp/production/list");
+    await router.isReady();
+    const wrapper = mount(List, {
+      global: { plugins: [router], directives: NOOP_PERM, stubs: { teleport: true } },
+    });
+    await flushPromises();
+    await wrapper.find(".data-table__row").trigger("click");
+    const archiveOp = wrapper.findAll(".doc-list__op").find((b) => b.text() === "归档");
+    expect(archiveOp).toBeTruthy(); // approved → 下达 + 归档
+    await archiveOp!.trigger("click");
+    await flushPromises();
+    expect(vi.mocked(apis.ArchiveMo)).toHaveBeenCalledWith("MO-0003");
+    expect(useToasts().items.some((t) => t.message.includes("已归档"))).toBe(true);
     wrapper.unmount();
   });
 });

@@ -36,10 +36,7 @@ const remember = computed({
   get() { return LoginController.Inst.Remember; },
   set(val) { LoginController.Inst.Remember = val; },
 });
-const countdown = computed({
-  get() { return LoginController.Inst.SmsCountdown ?? 0; },
-  set(val) { LoginController.Inst.SmsCountdown = val; },
-});
+const countdown = computed(() => LoginController.Inst.SmsCountdown ?? 0);
 const countdownText = computed(() => (
   countdown.value > 0 
     ? `${countdown.value}s 后重发` 

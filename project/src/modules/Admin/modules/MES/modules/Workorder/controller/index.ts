@@ -71,11 +71,14 @@ class Controller {
   Submitting = Model.Inst.Submitting;
   CreateError = Model.Inst.CreateError;
 
+  /** 最近一次服务端排序（v1.2-r20）：命令后重查保持排序；私有记账不入 Model（defineProperty 转发循环跳过） */
+  private lastSort?: { field: "createdAt"; order: "asc" | "desc" };
+
   constructor() {
     const self: any = this;
     const model: any = Model.Inst;
     Object.getOwnPropertyNames(this).forEach((key) => {
-      if (!key) return;
+      if (!key || key === "lastSort") return; // 私有记账字段不转发 Model
       const descriptor: PropertyDescriptor = {};
       descriptor.get = () => { return model[key]; };
       descriptor.set = (val) => { model[key] = val; };
@@ -93,11 +96,18 @@ class Controller {
     );
   }
 
+  /** 列表查询入口：记录最近排序后重查（undefined = 清除排序）；命令后内部重查走 reload 保持排序 */
   async LoadOrders(sort?: { field: "createdAt"; order: "asc" | "desc" }): Promise<void> {
+    this.lastSort = sort;
+    await this.reload();
+  }
+
+  /** 内部重查（命令成功后）：带最近排序（v1.2-r20 修复） */
+  private async reload(): Promise<void> {
     this.Loading = true;
     this.Error = "";
     try {
-      const result = await QueryWorkOrders(sort);
+      const result = await QueryWorkOrders(this.lastSort);
       if (result.code === 0) {
         this.Orders = result.data as WorkOrder[];
       } else {
@@ -132,9 +142,16 @@ class Controller {
     return this.Users.find((u) => u.id === id)?.displayName ?? id;
   }
 
-  /** 可开工单的 MO：released / in_production（守卫在服务端，此处仅筛选项） */
+  /** 可开工单的 MO：released / in_production 且剩余配额 > 0（新建页下拉筛选项；服务端守卫为准，v1.2-r20 补配额 0 过滤） */
   OpenableMos(): ProductionOrder[] {
-    return this.ProductionOrders.filter((m) => m.status === "released" || m.status === "in_production");
+    return this.ProductionOrders.filter(
+      (m) => (m.status === "released" || m.status === "in_production") && this.QuotaLeftOf(m) > 0,
+    );
+  }
+
+  /** 按状态找 MO（不滤配额）：新建校验/预填用——配额不足走 ValidateCreate 的配额提示而非"不可开工单" */
+  private StartedMoOf(id: string): ProductionOrder | undefined {
+    return this.ProductionOrders.find((m) => m.id === id && (m.status === "released" || m.status === "in_production"));
   }
 
   /** 补产配额缺口（领域文档 §3.4/D2/D29）：额度消耗 = Σ有效工单.qty + Σ取消工单.申报和
@@ -230,7 +247,7 @@ class Controller {
     try {
       const result = await PickWo(id);
       if (result.code !== 0) return this.MessageOf(result);
-      await Promise.all([this.LoadOrders(), this.LoadRefs()]); // 库存/设备字典同步刷新（需料对照"现库存"列即时更新）
+      await Promise.all([this.reload(), this.LoadRefs()]); // 库存/设备字典同步刷新（需料对照"现库存"列即时更新）
       return "";
     } finally {
       this.Acting = false;
@@ -242,7 +259,7 @@ class Controller {
     try {
       const result = await StartWo(id);
       if (result.code !== 0) return this.MessageOf(result);
-      await Promise.all([this.LoadOrders(), this.LoadRefs()]); // 设备占用变化 → StatCard 空闲/维护数即时更新
+      await Promise.all([this.reload(), this.LoadRefs()]); // 设备占用变化 → StatCard 空闲/维护数即时更新
       return "";
     } finally {
       this.Acting = false;
@@ -254,7 +271,7 @@ class Controller {
     try {
       const result = await ReportWo(id, qualified, defective);
       if (result.code !== 0) return this.MessageOf(result);
-      await Promise.all([this.LoadOrders(), this.LoadRefs()]); // 成品入库 + 设备释放同步刷新
+      await Promise.all([this.reload(), this.LoadRefs()]); // 成品入库 + 设备释放同步刷新
       return "";
     } finally {
       this.Acting = false;
@@ -267,7 +284,7 @@ class Controller {
     try {
       const result = await CancelWo(id, qualified, defective);
       if (result.code !== 0) return this.MessageOf(result);
-      await Promise.all([this.LoadOrders(), this.LoadRefs()]); // 退料/成品入库 + 设备释放同步刷新
+      await Promise.all([this.reload(), this.LoadRefs()]); // 退料/成品入库 + 设备释放同步刷新
       return "";
     } finally {
       this.Acting = false;
@@ -278,7 +295,7 @@ class Controller {
   /** 选择 MO：批量预填补产配额缺口（可手改；无缺口 = 0 不拦截提交，服务端 5003 兜底） */
   PickCreateMo(id: string): void {
     this.CreateMoId = id;
-    const mo = this.OpenableMos().find((m) => m.id === id);
+    const mo = this.StartedMoOf(id);
     this.CreateQty = mo ? this.QuotaLeftOf(mo) : 0;
   }
 
@@ -293,7 +310,7 @@ class Controller {
   ValidateCreate(): string {
     if (!this.CreateMoId) return "请选择生产订单";
     if (!(this.CreateQty > 0) || !Number.isInteger(this.CreateQty)) return "工单批量必须为正整数";
-    const mo = this.OpenableMos().find((m) => m.id === this.CreateMoId);
+    const mo = this.StartedMoOf(this.CreateMoId);
     if (!mo) return "该生产订单当前不可开工单（须已下达且未完工）";
     if (this.CreateQty > this.QuotaLeftOf(mo)) return `超出补产配额，剩余 ${this.QuotaLeftOf(mo)}`;
     return "";

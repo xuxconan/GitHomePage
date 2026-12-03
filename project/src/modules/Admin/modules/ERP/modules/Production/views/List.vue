@@ -216,12 +216,13 @@ onMounted(() => {
         <p class="doc-list__hint">进度推进（领料/开工/报工）在 MES 工单执行页操作</p>
 
         <div class="doc-list__ops" :class="{ 'is-acting': controller.Acting }">
-          <!-- 待审核：审核通过/驳回 + 编辑/删除（D19~D22） -->
+          <!-- 待审核：审核通过/驳回 + 编辑/删除/取消（D19~D22；取消入口 v1.2-r20 补——转移表允许 pending→cancelled） -->
           <template v-if="current.status === 'pending'">
             <button v-perm="'mo:audit'" class="doc-list__op is-primary" type="button" :disabled="controller.Acting" @click="auditOrder(true)">审核通过</button>
             <button v-perm="'mo:audit'" class="doc-list__op is-danger" type="button" :disabled="controller.Acting" @click="auditOrder(false)">审核驳回</button>
             <button v-perm="'mo:edit'" class="doc-list__op" type="button" :disabled="controller.Acting" @click="editOrder">编辑</button>
             <button v-perm="'mo:delete'" class="doc-list__op is-danger" type="button" :disabled="controller.Acting" @click="deleteOrder">删除</button>
+            <button v-perm="'mo:cancel'" class="doc-list__op is-danger" type="button" :disabled="controller.Acting" @click="cancelOrder">取消</button>
           </template>
           <!-- 未通过：编辑/删除 -->
           <template v-else-if="current.status === 'rejected'">

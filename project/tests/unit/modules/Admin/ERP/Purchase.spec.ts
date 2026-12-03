@@ -205,6 +205,27 @@ describe("采购单列表页", () => {
     expect(wrapper.findAll(".data-table__row")).toHaveLength(2);
     wrapper.unmount();
   });
+
+  // ── 命令触发（v1.2-r20 测试补缺：Delete/Archive 此前仅 mock 未触发）──
+  it("pending 删除：提交 po.delete + Toast", async () => {
+    const { wrapper } = await mountList();
+    await wrapper.findAll(".data-table__row")[0]!.trigger("click"); // PO-0001 pending
+    await wrapper.findAll(".doc-list__op").find((b) => b.text() === "删除")!.trigger("click");
+    await flushPromises();
+    expect(vi.mocked(apis.DeletePo)).toHaveBeenCalledWith("PO-0001");
+    expect(useToasts().items.some((t) => t.message.includes("已删除"))).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("approved 归档：提交 po.archive + Toast", async () => {
+    const { wrapper } = await mountList();
+    await wrapper.findAll(".data-table__row")[1]!.trigger("click"); // PO-0002 approved
+    await wrapper.findAll(".doc-list__op").find((b) => b.text() === "归档")!.trigger("click");
+    await flushPromises();
+    expect(vi.mocked(apis.ArchivePo)).toHaveBeenCalledWith("PO-0002");
+    expect(useToasts().items.some((t) => t.message.includes("已归档"))).toBe(true);
+    wrapper.unmount();
+  });
 });
 
 describe("采购单新建/编辑页", () => {

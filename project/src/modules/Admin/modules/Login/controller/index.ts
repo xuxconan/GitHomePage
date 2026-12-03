@@ -106,7 +106,17 @@ class Controller {
 
   async Logout() {
     const result = await Logout();
+    // 全量清表单/会话态（v1.2-r20 修复：原漏清计时器/验证码/账密——登出后倒计时继续走、凭据残留内存）
+    if (this.SmsCDTimer) {
+      window.clearInterval(this.SmsCDTimer);
+      this.SmsCDTimer = 0;
+    }
+    this.SmsCountdown = 0;
+    this.SmsCode = "";
     this.SmsUuid = ""; // 验证码绑定会话一并清理（一次性语义）
+    this.Username = "";
+    this.Password = "";
+    this.Phone = "";
     this.Menus = [];
     this.Permissions = [];
     this.RoutesLoaded = false;

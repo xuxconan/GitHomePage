@@ -257,6 +257,30 @@ describe("工单新建页", () => {
     wrapper.unmount();
   });
 
+  it("配额 0 的已下达 MO 不进下拉（v1.2-r20）", async () => {
+    vi.mocked(apis.QueryProductionOrders).mockResolvedValue({
+      code: 0,
+      data: [
+        ...MOCK_MOS,
+        { id: "MO-0003", productCode: "BB", qty: 2, completedQty: 0, scrappedQty: 0, status: "released", reviewedBy: null, approvedAt: null, deleted: false, createdAt: 1700000000000, createdBy: "U-001", updatedAt: 1700000000000 },
+      ],
+    });
+    vi.mocked(apis.QueryWorkOrders).mockResolvedValue({
+      code: 0,
+      data: [
+        ...MOCK_WORK_ORDERS,
+        makeWo({ id: "WO-0006", productionOrderId: "MO-0003", productCode: "BB", qty: 2, status: "picked", pickedQty: { B: 4 }, bomId: "BOM-BB-v1" }),
+      ],
+    });
+    const { router, wrapper } = mountCreate();
+    await router.isReady();
+    await flushPromises();
+    const options = wrapper.findAll("select option").map((o) => o.text());
+    expect(options.join("|")).toContain("MO-0001"); // 配额 20 > 0 可选
+    expect(options.join("|")).not.toContain("MO-0003"); // 配额 0 被滤掉
+    wrapper.unmount();
+  });
+
   it("选择 MO 后批量预填补产配额缺口（50 − 有效占用 30 = 20）", async () => {
     const { router, wrapper } = mountCreate();
     await router.isReady();
@@ -395,6 +419,22 @@ describe("工单执行页（工作台）", () => {
     await flushPromises();
     expect(vi.mocked(apis.ReportWo)).toHaveBeenCalledWith("WO-0003", 3, 7);
     expect(useToasts().items.some((t) => t.message.includes("已入库"))).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("开工命令：提交 wo.start 并 Toast（v1.2-r20 测试补缺）", async () => {
+    vi.mocked(apis.QueryWorkOrders).mockResolvedValue({
+      code: 0,
+      data: [makeWo({ id: "WO-0002", status: "picked", pickedQty: { A: 20 } })],
+    });
+    const { router, wrapper } = mountExecute();
+    await router.isReady();
+    await flushPromises();
+    await wrapper.find(".wo-execute__item").trigger("click");
+    await wrapper.findAll(".doc-list__op").find((b) => b.text() === "开工")!.trigger("click");
+    await flushPromises();
+    expect(vi.mocked(apis.StartWo)).toHaveBeenCalledWith("WO-0002");
+    expect(useToasts().items.some((t) => t.message.includes("已开工"))).toBe(true);
     wrapper.unmount();
   });
 

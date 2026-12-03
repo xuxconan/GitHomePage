@@ -35,11 +35,14 @@ class Controller {
   Submitting = Model.Inst.Submitting;
   CreateError = Model.Inst.CreateError;
 
+  /** 最近一次服务端排序（v1.2-r20）：命令后重查保持排序；私有记账不入 Model（defineProperty 转发循环跳过） */
+  private lastSort?: { field: "createdAt" | "approvedAt"; order: "asc" | "desc" };
+
   constructor() {
     const self: any = this;
     const model: any = Model.Inst;
     Object.getOwnPropertyNames(this).forEach((key) => {
-      if (!key) return;
+      if (!key || key === "lastSort") return; // 私有记账字段不转发 Model
       const descriptor: PropertyDescriptor = {};
       descriptor.get = () => { return model[key]; };
       descriptor.set = (val) => { model[key] = val; };
@@ -57,11 +60,18 @@ class Controller {
     );
   }
 
+  /** 列表查询入口：记录最近排序后重查（undefined = 清除排序）；命令后内部重查走 reload 保持排序 */
   async LoadOrders(sort?: { field: "createdAt" | "approvedAt"; order: "asc" | "desc" }): Promise<void> {
+    this.lastSort = sort;
+    await this.reload();
+  }
+
+  /** 内部重查（命令成功后）：带最近排序（v1.2-r20 修复） */
+  private async reload(): Promise<void> {
     this.Loading = true;
     this.Error = "";
     try {
-      const result = await QueryProductionOrders(sort);
+      const result = await QueryProductionOrders(this.lastSort);
       if (result.code === 0) {
         this.Orders = result.data as ProductionOrder[];
       } else {
@@ -133,7 +143,7 @@ class Controller {
     try {
       const result = await AuditMo(id, pass);
       if (result.code !== 0) return this.MessageOf(result);
-      await this.LoadOrders();
+      await this.reload();
       return "";
     } finally {
       this.Acting = false;
@@ -146,7 +156,7 @@ class Controller {
     try {
       const result = await DeleteMo(id);
       if (result.code !== 0) return this.MessageOf(result);
-      await this.LoadOrders();
+      await this.reload();
       return "";
     } finally {
       this.Acting = false;
@@ -159,7 +169,7 @@ class Controller {
     try {
       const result = await ArchiveMo(id);
       if (result.code !== 0) return this.MessageOf(result);
-      await this.LoadOrders();
+      await this.reload();
       return "";
     } finally {
       this.Acting = false;
@@ -171,7 +181,7 @@ class Controller {
     try {
       const result = await ReleaseMo(id);
       if (result.code !== 0) return this.MessageOf(result);
-      await this.LoadOrders();
+      await this.reload();
       return "";
     } finally {
       this.Acting = false;
@@ -183,7 +193,7 @@ class Controller {
     try {
       const result = await CancelMo(id);
       if (result.code !== 0) return this.MessageOf(result);
-      await this.LoadOrders();
+      await this.reload();
       return "";
     } finally {
       this.Acting = false;

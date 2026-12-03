@@ -40,6 +40,7 @@ watch(
     if (loading) chart.showLoading();
     else chart.hideLoading();
   },
+  { immediate: true }, // 初值为 true 时挂载即显示 loading（v1.2-r20 修复：原仅值变化才生效）
 );
 
 onBeforeUnmount(() => {
