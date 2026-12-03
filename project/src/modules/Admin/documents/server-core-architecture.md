@@ -95,7 +95,7 @@ Admin/
 │   ├── controller/model.ts   # M：reactive 表单态 + smsUuid（验证码绑定发送会话，内存态刷新失效）
 │   ├── router/index.ts       # /admin/login 子路由
 │   └── views/index.vue       # 登录页 V：只经 controller 读写
-└── utils/Request/            # 预留：通用请求封装位
+└── utils/                   # 共享工具层：format.ts（时间格式化）——Request 空占位已删（v1.2-r20）
 ```
 
 ## 4. 核心抽象
@@ -369,6 +369,7 @@ MQ/领域事件流（pull 同步替代，列为可选后续）、HTTPS/真实证
 
 | 日期 | 版本 | 说明 |
 |---|---|---|
+| 2026-12-02 | v1.2-r20 | 全项目审查修复批：①**query.list 泄露修复**（安全）——`users` 资源投影剔除 `passwordHash`（任何登录账户此前可拉密码哈希，违背 C13"只比对不还原"），其余资源整行返回不变 ②**容量压缩终态白名单补 `archived`**（D18 bug fix——archived 本是无出边终态，漏项致归档单永不淘汰）③**demo 生成立固定超管上下文**——不再依赖登录者权限集（防未来普通角色登录时 ensure 半途失败留脏数据）④**loadDb 形状校验**——`version` 字段与关键集合缺失/非法时按损坏自愈重建种子（兑现 §4.7"损坏→自愈"承诺，此前只挡语法损坏）⑤客户端——四域 controller 记忆 `lastSort`（命令后重查保持服务端排序）；Login 登出清计时器/验证码/账密残留；MO 待审核态补取消按钮（领域允许 pending→cancelled，UI 此前无入口）；MES 新建页 MO 下拉滤配额 0；BaseChart loading 缺 immediate ⑥冗余清理——死导出（`UNAUTHENTICATED_METHODS` 改由 transport 实际采用消重、`SESSION_METHODS`/`MATERIAL_TYPES`/`err()`/`EVICTION_THRESHOLD_BYTES` 导出/`countdown` 死 setter（dismissToast 有 showToast 内部调用方保留）/`harness.forgetToken`/`void OK`）与 `Admin/utils/Request` 空占位文件删除；`wo.create` 转移行保留（领域文档 §3.4 create 单列行的代码化，meta-test 依赖）⑦测试补缺——ERP 三域审核/删除/归档交互用例 + MES 开工用例（原 mock 配置未触发） |
 | 2026-11-26 | v1.0-draft | 初稿（骨架 + 类型 + dispatch 管线） |
 | 2026-11-26 | v1.1-draft | 需求增补：登录页提前实施（双通道 + 短信验证码假通道回显，C8）、可替换加密算法与动态密钥传输层（C9/C10）、容量越界压缩策略（C11，openingBalance 保 I2）、内存 KV 与服务端组成对照表（C12，§7）；依赖注入扩为五项（storage/eviction/algorithm/random/now）；实施切分 Phase A/B；领域文档同步 v1.2（User.phone、§2.12 运行时对象、I2 口径、D17/D18） |
 | 2026-11-26 | v1.2-draft | 需求增补：①算法二分类——新增不可逆 `HashAlgorithm`（security/hash.ts，默认 SHA-256，凭据只比对不还原），与可逆 `CryptoAlgorithm` 分属两个接口两份文件（C13，领域文档 D15 同步 v1.3）②错误码体系——error-codes.ts 单文件存业务码 + 提示词，0=成功、错误自 1001 起（C14，§4.7 全表），服务端只回码；网络状态码分层 200/401/500，401 明文信封触发重握手重放、500 限基础设施错误（清空 storage 自动种子非 500）；依赖注入扩为六项（+hash）；烟测扩为 9 个（+error-codes.spec）。同轮两文档三遍联审修订 18 处（含终检 2 处命名残留）：真 bug 3 处（§2 mermaid 与目录的 errors/error-codes 不一致、§4.1 免权限引用错指 §4.6、领域文档 §2.12 传输密钥裁决号 D18→C9）；设计缺口 13 处（新增 1009 登录失败码、解密失败/密文篡改归入 401、重放加一次上限防死循环、启动损坏自愈非 500 且 500 收敛为写入灾难、响应信封 ExchangeResponse 类型、HashAlgorithm 接口显式化、sms 回显字段改名 smsCode 防与业务码混淆、未知方法兜底 1005、淘汰排序稳定性、强关联闭包定义、§11 烟测数 8→9、C11 口径引用、免权限三级清单补会话工具方法） |
