@@ -1,0 +1,18 @@
+// 变更域页面样式（D6）：List/Create 复用 Admin 共享骨架（page.scss）；
+// 本文件仅承载新建页基线对照行（决议①）私有样式，颜色一律消费主题变量，语义色除外。
+@use "../../../../../../styles/page.scss";
+
+.eco-create__baseline {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border-accent);
+  border-radius: 4px;
+  color: var(--color-accent);
+  font-size: 13px;
+
+  // 无生效 BOM：警示（语义色 danger，服务端 submit 4004 兜底）
+  &.is-warning {
+    border-color: #d06666; // 语义色 danger
+    color: #d06666;
+  }
+}
