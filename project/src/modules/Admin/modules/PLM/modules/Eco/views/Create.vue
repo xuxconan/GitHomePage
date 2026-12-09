@@ -2,7 +2,7 @@
 // 变更单新建页（D6，d6-plm-pages.md §4.2）：成品下拉 + 基线对照 + 行项目编辑器 + 变更原因。
 // 决议①：选中成品后行明细自动预填该产品 active BOM（基于现配方修改，改一行即实质变更）；
 // 无编辑模式（领域无 eco.update）——client 预检 → eco.create → 成功 Toast 跳回列表；
-// "与现 BOM 相同 6003"不做 client 预检（服务端 submit 守卫兜底，与领域一致）。
+// 6003 无实质变更双保险：ValidateForm 预检 + 服务端 eco.create 即拦（v2.3 D31，d6 决议③推翻原"不做预检"案）。
 import { computed, onMounted } from "vue";
 import { useRouter } from "vue-router";
 

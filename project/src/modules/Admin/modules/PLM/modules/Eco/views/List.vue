@@ -218,7 +218,7 @@ onMounted(() => {
           <div><dt>状态</dt><dd>{{ STATUS_META[current.status]?.label ?? current.status }}</dd></div>
           <div><dt>创建人</dt><dd>{{ controller.NameOf(current.createdBy) }} · {{ formatDateTime(current.createdAt) }}</dd></div>
           <div><dt>基线版本</dt><dd>{{ current.baseBomId || "—（提交审核时锁定）" }}</dd></div>
-          <div><dt>新版本</dt><dd>{{ current.newBomId ?? "—（发布后生成）" }}</dd></div>
+          <div><dt>新版本</dt><dd>{{ current.newBomId ?? (current.status === "obsolete" ? "—（已失效，不会发布）" : "—（发布后生成）") }}</dd></div>
         </dl>
         <p v-if="current.reason" class="doc-list__hint">变更原因：{{ current.reason }}</p>
 
