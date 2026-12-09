@@ -150,7 +150,7 @@ class Controller {
     }
   }
 
-  /** 删除（D22：物理删除，pending/rejected 专用） */
+  /** 删除（D22 修订：软删除，pending/rejected 专用） */
   async Delete(id: string): Promise<string> {
     this.Acting = true;
     try {

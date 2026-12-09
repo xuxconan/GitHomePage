@@ -41,7 +41,7 @@ export function ReceivePo(id: string, materialCode: string, qty: number) {
   return transportStub.request<{ id: string; receivedQty: number }>("po.receive", { id, materialCode, qty });
 }
 
-/** 物理删除（D22）：仅待审核/未通过；已审核回 PO_NOT_DELETABLE */
+/** 软删除（D22 修订/D25）：仅待审核/未通过，置 deleted 标记后查询不可见；已审核回 PO_NOT_DELETABLE */
 export function DeletePo(id: string) {
   return transportStub.request<{ id: string }>("po.delete", { id });
 }

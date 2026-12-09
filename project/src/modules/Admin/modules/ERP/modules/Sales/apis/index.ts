@@ -1,4 +1,4 @@
-// 销售域业务 API（MVC apis 层，v1.2-r12）：so.create/confirm/ship/cancel + 查询。
+// 销售域业务 API（MVC apis 层，v1.2-r13 审核流）：so.create/update/audit/delete/ship/archive + 查询。
 import type { SalesOrder, User } from "../../../../Server/core";
 import { transportStub } from "../../../../../stub";
 
@@ -41,7 +41,7 @@ export function ShipSo(id: string, productCode: string, qty: number) {
   return transportStub.request<{ id: string; shippedQty: number }>("so.ship", { id, productCode, qty });
 }
 
-/** 物理删除（D22）：仅待审核/未通过 */
+/** 软删除（D22 修订/D25）：仅待审核/未通过，置 deleted 标记后查询不可见 */
 export function DeleteSo(id: string) {
   return transportStub.request<{ id: string }>("so.delete", { id });
 }

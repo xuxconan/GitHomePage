@@ -1,6 +1,6 @@
 // 登录页组件烟测（新结构：modules/Login/views + controller 单例 MVC）。
 // 用例顺序有依赖（单例 KV 冷却/uuid 跨用例复用）：渲染 → 预填 → 本地拦截 → 发送回显
-// → 改错账号提交（1009 + 提示清空）→ 同码改对密码提交成功。全程仅一次发送，避开 60s 冷却。
+// → 改错账号提交（8001 + 提示清空）→ 同码改对密码提交成功。全程仅一次发送，避开 60s 冷却。
 import { beforeEach, describe, expect, it } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createMemoryHistory, createRouter } from "vue-router";
@@ -93,7 +93,7 @@ describe("login 登录页（四要素 MVC 化）", () => {
     wrapper.unmount(); // uuid/倒计时保留在 controller/model 单例，供后续用例复用
   });
 
-  it("改错账号提交（验证码正确）→ 登录信息错误文案（1009），且验证码提示被清空", async () => {
+  it("改错账号提交（验证码正确）→ 登录信息错误文案（8001），且验证码提示被清空", async () => {
     const { wrapper } = await mountLogin();
     await wrapper.find('input[placeholder="账号"]').setValue("nope");
     await wrapper.find('input[placeholder="密码"]').setValue("88888888");

@@ -2,7 +2,7 @@
 // 工单列表页（D5）：ListView 三件套 + StatCard + DetailDrawer（取消结清申报 + 材料台账）。
 // 数据经 WorkorderController（views → controller → apis → stub → core）；命令成功 Toast + 整体重查；
 // 进度推进（领料/开工/报工）在工单执行页操作（wo:execute）。
-// 取消 = 结清命令（D26，对齐 SAP TECO）：弹窗申报合格/报废（未投产直接确认），剩余已领料自动全额退回；
+// 取消 = 结清命令（D26，对齐 SAP TECO）：未开工直接确认（picked 全额退料，D29），加工中弹窗申报合格/报废、未开始部分用料退回（D28）；
 // 材料台账 = 流水按 refId 聚合（领料出库/退料入库/成品入库），使用/未使用记录可追溯。
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
@@ -121,7 +121,7 @@ function openCancel(): void {
   cancelVisible.value = true;
 }
 
-/** 合格数改动自动补报废数 = 批量 − 1 − 合格数上限内不清（取消申报无联动补齐，保持 0 起步手填） */
+/** 确认取消结清：client 预检（controller.ValidateCancel）→ wo.cancel；成功后 Toast 按取消前状态给出口径并同步抽屉快照 */
 async function submitCancel(): Promise<void> {
   if (!current.value) return;
   const invalid = controller.ValidateCancel(current.value, cancelQualified.value, cancelDefective.value);
@@ -129,13 +129,20 @@ async function submitCancel(): Promise<void> {
     cancelError.value = invalid;
     return;
   }
+  const status = current.value.status; // 取消前状态（重查后 current 已流转终态）
   const error = await controller.Cancel(current.value.id, cancelQualified.value, cancelDefective.value);
   if (error) {
     cancelError.value = error;
     return;
   }
+  // Toast 口径：created 未领料无料可退；picked 纯取消全额退料；加工中按是否申报产出区分
   const produced = cancelQualified.value > 0 || cancelDefective.value > 0;
-  showToast(produced ? "工单已取消结清：产出已入库、报废已落账、未开始用料已退回" : "工单已取消，已领物料已全额退回", "info");
+  const message = status === "created"
+    ? "工单已取消"
+    : produced
+      ? "工单已取消结清：产出已入库、报废已落账、未开始用料已退回"
+      : "工单已取消，已领物料已全额退回";
+  showToast(message, "info");
   cancelVisible.value = false;
   syncCurrent();
 }
@@ -208,7 +215,7 @@ onMounted(() => {
         <p class="doc-list__hint">进度推进（领料/开工/报工）在「工单执行」页操作</p>
 
         <div class="doc-list__ops" :class="{ 'is-acting': controller.Acting }">
-          <!-- 活动工单可取消结清（D26：申报产出 + 全额退料 + 释放设备）；completed/cancelled 为终态（I12）无操作 -->
+          <!-- 活动工单可取消结清（D26/D28：申报产出 + 未开始部分用料退库 + 释放设备）；completed/cancelled 为终态（I12）无操作 -->
           <template v-if="ACTIVE_WO_STATUS.includes(current.status)">
             <button v-perm="'wo:cancel'" class="doc-list__op is-danger" type="button" :disabled="controller.Acting" @click="openCancel">取消工单</button>
           </template>

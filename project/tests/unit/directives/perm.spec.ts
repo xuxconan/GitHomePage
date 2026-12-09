@@ -5,7 +5,7 @@ import { mount } from "@vue/test-utils";
 import { createPermDirective } from "@/directives";
 
 const HOST = {
-  template: `<div><button id="a" v-perm="'po:confirm'">确认</button><button id="b" v-perm="'po:cancel'">取消</button><button id="c" v-perm="''">不限</button></div>`,
+  template: `<div><button id="a" v-perm="'po:audit'">审核通过</button><button id="b" v-perm="'po:delete'">删除</button><button id="c" v-perm="''">不限</button></div>`,
 };
 
 function mountWith(perms: string[]) {
@@ -18,7 +18,7 @@ function mountWith(perms: string[]) {
 
 describe("v-perm 指令", () => {
   it("有权限的元素保留，无权限的元素移除", () => {
-    const wrapper = mountWith(["po:confirm"]);
+    const wrapper = mountWith(["po:audit"]);
     expect(wrapper.find("#a").exists()).toBe(true);
     expect(wrapper.find("#b").exists()).toBe(false);
     expect(wrapper.find("#c").exists()).toBe(true); // 空绑定值不设限

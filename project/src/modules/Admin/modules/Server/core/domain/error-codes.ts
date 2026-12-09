@@ -44,7 +44,7 @@ export const ERROR_CODE = {
   // ── 5xxx 工单 ──
   WO_QTY_INVALID: 5001, // 工单批量必须为正
   WO_MO_NOT_RELEASED: 5002, // 生产订单未下达（或已完工/取消），不可开工单
-  WO_QUOTA_EXCEEDED: 5003, // 超出补产配额（Σ有效工单 ≤ MO.qty + 报废数）
+  WO_QUOTA_EXCEEDED: 5003, // 超出补产配额（Σ有效工单.qty + Σ取消工单.申报和 ≤ MO.qty + MO.scrappedQty，D29）
   WO_NO_IDLE_EQUIPMENT: 5004, // 无空闲设备可分配
   WO_REPORT_MISMATCH: 5005, // 合格数 + 报废数必须等于工单批量
   WO_PICK_STOCK_SHORT: 5006, // 领料时原料库存不足
@@ -57,7 +57,7 @@ export const ERROR_CODE = {
   ECO_LINE_INVALID: 6002, // 变更明细行物料必须存在且数量为正
   ECO_NO_CHANGE: 6003, // 与当前生效 BOM 相同，无实质变更（create 即拦 D31；submit 为基线漂移后巧合相同的兜底）
   ECO_BASELINE_DRIFT: 6004, // 变更基线已漂移（生效版本已变化），须重新提交（approve 校验；release 防御性复用，D30 后结构性不可达）
-  // ── 3xxx 销售 / 4xxx 生产 / 5xxx 工单 / 6xxx 变更 / 7xxx 设备（预留）──
+  // ── 7xxx 设备（预留：维护/恢复的占用互斥由转移表 1002 把关，暂无专用码）──
   // ── 8xxx 认证与会话 ──
   AUTH_FAILED: 8001, // 登录信息不匹配（账号/密码/手机号，统一文案防枚举）
   LOGIN_FIELDS_INCOMPLETE: 8002, // 登录四要素字段不完整（服务端兜底）

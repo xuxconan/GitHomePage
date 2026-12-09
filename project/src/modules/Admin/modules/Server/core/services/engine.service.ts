@@ -20,7 +20,7 @@ import type { InventoryServiceApi } from "./inventory.service";
 type CommandHandler = (ctx: CommandContext, args: unknown, db: FactoryDb) => unknown;
 
 /** 目标型命令 → 单据清单/args id 字段/实体名（横向数据权限定位 + 转移表查表用）；
- * noTransition = 物理删除类命令（D22）：无目标态不进转移表，handler 手动守卫 + 专用错误码 */
+ * noTransition = 删除类命令（D22 软删除）：无目标态不进转移表，handler 手动守卫 + 专用错误码 */
 const TARGET_RESOURCE: Partial<
   Record<CommandType, { list: keyof FactoryDb; entity: string; noTransition?: boolean }>
 > = {
@@ -187,7 +187,7 @@ export function createEngineService(
     },
     "po.delete": (ctx, args, db) => {
       const po = findOr404(db.purchaseOrders, targetIdOf(args), "po");
-      // 不走转移表（物理删除无目标态）；手动守卫 + 专用码（D22）
+      // 不走转移表（软删除无目标态）；手动守卫 + 专用码（D22）
       if (po.status !== "pending" && po.status !== "rejected") fail(ERROR_CODE.PO_NOT_DELETABLE, `status ${po.status}`, po.id);
       po.deleted = true; // 软删除（D22 修订/D25）：查询接口恒不返回，物理删除仅 D18 容量压缩
       bump(po);
@@ -721,7 +721,7 @@ export function createEngineService(
         }
         target = { status: target1.status ?? "" };
         // 转移表白名单（I3/I12）：create 类不在 TARGET_RESOURCE（无目标态），引擎事件不经 dispatch；
-        // noTransition（物理删除，D22）无目标态不查表，handler 手动守卫
+        // noTransition（软删除，D22）无目标态不查表，handler 手动守卫
         if (!targetSpec.noTransition) {
           const currentStatus = target.status;
           const hit = TRANSITIONS.some(

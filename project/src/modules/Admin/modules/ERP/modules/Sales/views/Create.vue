@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 销售单新建页（D4，v1.2-r12）：客户 + 行项目编辑器（成品字典下拉 + 正整数数量）。
-// client 预校验（controller.ValidateForm）→ po.create → 成功 Toast + 跳回列表页（评审决议②）；
+// client 预校验（controller.ValidateForm）→ so.create → 成功 Toast + 跳回列表页（评审决议②）；
 // 服务端校验为最终防线，业务码文案展示在表单顶部。
 import { onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";

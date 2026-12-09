@@ -122,7 +122,7 @@ function editOrder(): void {
   void router.push({ name: "erp-purchase-create", query: { id: current.value.id } });
 }
 
-/** 删除（D22：物理删除，pending/rejected 专用） */
+/** 删除（D22 修订：软删除，pending/rejected 专用） */
 async function deleteOrder(): Promise<void> {
   if (!current.value) return;
   const error = await controller.Delete(current.value.id);

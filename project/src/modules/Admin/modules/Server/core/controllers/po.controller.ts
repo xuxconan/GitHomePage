@@ -1,4 +1,4 @@
-// 采购单命令入口。Phase A 的 po:create 守卫/副作用为引擎内置样例处理器（engine.service），
-// 端到端贯通权限→字段校验→发号→落账→持久化全管线；po.confirm/receive/cancel 于引擎行为阶段补全。
-// Phase B 起本文件承担参数绑定与视图模型映射（经 transportStub 调用，不持 core 实例）。
+// 采购单命令入口（资源占位壳，架构文档 §3）。create/update/audit/receive/delete/archive 的守卫与副作用
+// 已在 engine.service 的 handlers 落地（D2，v1.8 审核流），传输层 default 分支直接路由 engine.dispatch；
+// 本文件暂只声明资源名（汇总说明见 ./index.ts）。
 export const poController = { resource: "po" } as const;

@@ -33,7 +33,7 @@ const stats = computed(() => [
 const selected = computed<WorkOrder | null>(() => controller.Selected());
 const needLines = computed<WoNeedLine[]>(() => (selected.value ? controller.NeedLinesOf(selected.value) : []));
 
-/** 选中工单流转出活动清单（被取消/完成）时自动落空面板（controller.Selected 已回退 null） */
+/** 左清单点选：记选中 id（面板内容经 controller.Selected() 派生，仅认活动工单） */
 function select(id: string): void {
   controller.SelectForExecute(id);
 }
@@ -114,8 +114,14 @@ async function submitCancel(): Promise<void> {
     cancelError.value = error;
     return;
   }
+  // Toast 口径：created 未领料无料可退；picked 纯取消全额退料；加工中按是否申报产出区分
   const produced = cancelQualified.value > 0 || cancelDefective.value > 0;
-  showToast(produced ? "工单已取消结清：产出已入库、报废已落账、未开始用料已退回" : "工单已取消，已领物料已全额退回", "info");
+  const message = wo.status === "created"
+    ? "工单已取消"
+    : produced
+      ? "工单已取消结清：产出已入库、报废已落账、未开始用料已退回"
+      : "工单已取消，已领物料已全额退回";
+  showToast(message, "info");
   cancelVisible.value = false;
 }
 

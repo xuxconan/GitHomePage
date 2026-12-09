@@ -2,7 +2,7 @@
 // 变更单列表页（D6，d6-plm-pages.md §4.1）：ListView 三件套 + StatCard + DetailDrawer 状态推进操作区。
 // ECO 领域差异：无编辑/删除命令（draft 只能提交或取消）、无审核人/归档字段（排序仅 createdAt）；
 // 提交/批准/驳回同 ERP 审核流直接按钮，发布/取消走确认弹窗（决议②：发布预览新版本号）。
-// 命令成功 Toast + 整体重查；发布生成新 BOM 版本（L4 联动）服务端同一事务完成，重查即见。
+// 命令成功 Toast + 整体重查；发布生成新 BOM 版本（L3 联动）服务端同一事务完成，重查即见。
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 

@@ -9,7 +9,7 @@ export interface MenuRouteInfo {
   path: string;
   /** 路由 name（动态注册/移除的锚点，全局唯一） */
   name: string;
-  /** 组件相对路径（相对 src/modules/，如 ERP/views/purchase/List.vue） */
+  /** 组件相对路径（相对 src/modules/，如 ERP/modules/Purchase/views/List.vue） */
   component: string;
 }
 

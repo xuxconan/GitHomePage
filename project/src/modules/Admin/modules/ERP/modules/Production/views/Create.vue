@@ -69,7 +69,7 @@ onMounted(async () => {
           step="1"
         />
       </label>
-      <p class="doc-create__hint">单订单单产品（D6）：审核通过后下达，按产品 active BOM 自动拆分工单</p>
+      <p class="doc-create__hint">单订单单产品（D6）：审核通过后下达，再到 MES 新建工单（工单创建时快照产品 active BOM）</p>
 
       <footer class="doc-create__footer">
         <button class="doc-create__submit" type="button" :disabled="controller.Submitting" @click="submit">

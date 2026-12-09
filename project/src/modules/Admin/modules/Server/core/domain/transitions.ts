@@ -18,7 +18,7 @@ export interface TransitionRule {
 }
 
 export const TRANSITIONS: readonly TransitionRule[] = [
-  // ── 采购单（7，v1.8 审核流：po.delete 物理删除不走转移表，由 handler 手动守卫）──
+  // ── 采购单（7，v1.8 审核流：po.delete 软删除不走转移表，由 handler 手动守卫）──
   { entity: "po", from: ["pending", "rejected"], event: "po.update", target: "pending" }, // 编辑后重归待审核（D21）
   { entity: "po", from: ["pending"], event: "po.audit", target: "approved" }, // 审核通过（落成交价+审核人）
   { entity: "po", from: ["pending"], event: "po.audit", target: "rejected" }, // 审核驳回（记审核人）

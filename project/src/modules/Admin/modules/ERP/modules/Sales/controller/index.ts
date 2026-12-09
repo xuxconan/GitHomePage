@@ -1,4 +1,4 @@
-// 销售域 Controller（MVC，v1.2-r12）：与采购域同构——状态推进（确认/发货/取消）+ 新建编排。
+// 销售域 Controller（MVC，v1.2-r13 审核流）：与采购域同构——状态推进（审核/发货/编辑/删除/归档）+ 新建编排。
 // 发货为行级（so.ship {id, productCode, qty}），库存不足由服务端守卫回码（SO_SHIP_STOCK_SHORT）。
 import AdminController from "../../../../../controller";
 
@@ -164,7 +164,7 @@ class Controller {
     }
   }
 
-  /** 删除（D22：物理删除，pending/rejected 专用） */
+  /** 删除（D22 修订：软删除，pending/rejected 专用） */
   async Delete(id: string): Promise<string> {
     this.Acting = true;
     try {

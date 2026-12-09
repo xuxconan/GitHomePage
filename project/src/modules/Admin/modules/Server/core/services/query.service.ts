@@ -1,5 +1,5 @@
 // 查询服务（架构文档 §4.7 免权限分级②）：免权限点但需登录态，按 dataScope 过滤结果集。
-// 本次交付通用 list；页面级聚合（看板统计等）随业务页面按需补充（D4~D6）。
+// 通用 list；页面统计（StatCard 等）由客户端 controller 自查询快照派生，服务端暂无聚合接口。
 import { ERROR_CODE, fail } from "../domain/error-codes";
 import { ok, type BusinessResult, type QueryListArgs } from "../dtos";
 import type { FactoryDb, SessionUser } from "../domain/types";

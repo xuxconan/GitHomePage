@@ -9,7 +9,7 @@ import type { MenuNode } from "../modules/Server/core/data/menus";
 
 const viewModules = import.meta.glob("../modules/**/views/**/*.vue");
 
-/** 菜单表组件路径（如 ERP/views/purchase/List.vue）→ glob key（../modules/ERP/views/purchase/List.vue） */
+/** 菜单表组件路径（如 ERP/modules/Purchase/views/List.vue）→ glob key（../modules/ERP/modules/Purchase/views/List.vue） */
 function viewLoader(component: string): () => Promise<unknown> {
   const key = Object.keys(viewModules).find((k) => k.endsWith(`/${component}`));
   if (!key) throw new Error(`菜单表组件路径无法解析：${component}`);

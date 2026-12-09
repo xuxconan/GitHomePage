@@ -111,7 +111,7 @@ async function releaseOrder(): Promise<void> {
   const error = await controller.Release(current.value.id);
   if (error) showToast(error, "error");
   else {
-    showToast("生产订单已下达，工单已按 BOM 拆分");
+    showToast("生产订单已下达，可在 MES 新建工单");
     syncCurrent();
   }
 }
@@ -132,7 +132,7 @@ async function auditOrder(pass: boolean): Promise<void> {
   const error = await controller.Audit(current.value.id, pass);
   if (error) showToast(error, "error");
   else {
-    showToast(pass ? "审核通过，可下达拆分工单" : "已驳回，单据转入未通过");
+    showToast(pass ? "审核通过，可下达" : "已驳回，单据转入未通过");
     syncCurrent();
   }
 }

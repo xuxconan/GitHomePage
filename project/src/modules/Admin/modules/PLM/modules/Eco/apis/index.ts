@@ -29,8 +29,7 @@ export interface EcoCreateArgs {
   reason: string;
 }
 
-/** 开变更单（守卫：成品存在且为 finished 6001、行物料存在且数量为正 6002——全服务端；
- * draft 期不校验与现 BOM 异同，6003 在 submit 时把守） */
+/** 开变更单（守卫：成品存在且为 finished 6001、行物料存在且数量为正 6002、与现 BOM 相同无实质变更 6003（create 即拦，D31）——全服务端） */
 export function CreateEco(args: EcoCreateArgs) {
   return transportStub.request<{ id: string }>("eco.create", args);
 }

@@ -12,7 +12,7 @@ export const STORAGE_KEYS = {
   session: "factory-sim:session:v1",
 } as const;
 
-/** 版本号（领域文档 §2.3 FactoryDb.version），当前仅预留、无迁移逻辑 */
+/** 版本号（FactoryDb.version，架构文档 §5），当前仅预留、无迁移逻辑 */
 export const DB_VERSION = 1;
 
 export const localStorageAdapter: StorageAdapter = {

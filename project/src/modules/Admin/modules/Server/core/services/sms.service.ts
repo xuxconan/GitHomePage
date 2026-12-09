@@ -46,7 +46,7 @@ export function createSmsService(kv: MemoryKv, random: () => number, now: () => 
 
   /**
    * 验证码校验（由四要素 auth.login 在账密结算**之前**调用，保证"两类皆错优先提示验证码错误"）：
-   * uuid 匹配 → 存在/未过期/未消费 → 码匹配。任一不通过计一次尝试（5 次作废）并短路 1007。
+   * uuid 匹配 → 存在/未过期/未消费 → 码匹配。任一不通过计一次尝试（5 次作废）并短路 9002。
    * 校验通过**不消费**——消费由 consume() 在登录结算成功后执行（登录信息错误不消耗验证码，D17 v1.5）。
    */
   function checkCode(db: FactoryDb, phone: string, smsCode: string, uuid: string): User {
@@ -66,7 +66,7 @@ export function createSmsService(kv: MemoryKv, random: () => number, now: () => 
     return user;
   }
 
-  /** 消费验证码（一次性）：仅在登录结算成功后由引擎调用 */
+  /** 消费验证码（一次性）：仅在登录结算成功后由 auth.controller 调用 */
   function consume(phone: string): void {
     const record = kv.get(`sms:code:${phone}`) as SmsCodeRecord | undefined;
     if (record) record.consumed = true;

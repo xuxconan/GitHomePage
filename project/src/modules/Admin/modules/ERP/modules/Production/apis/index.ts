@@ -1,4 +1,4 @@
-// 生产域业务 API（MVC apis 层，v1.2-r12）：mo.create/release/cancel + 查询。
+// 生产域业务 API（MVC apis 层，v1.2-r13 审核流）：mo.create/update/audit/delete/release/cancel/archive + 查询。
 import type { ProductionOrder, User } from "../../../../Server/core";
 import { transportStub } from "../../../../../stub";
 
@@ -31,7 +31,7 @@ export function AuditMo(id: string, pass: boolean) {
   return transportStub.request<{ id: string }>("mo.audit", { id, pass });
 }
 
-/** 物理删除（D22）：仅待审核/未通过 */
+/** 软删除（D22 修订/D25）：仅待审核/未通过，置 deleted 标记后查询不可见 */
 export function DeleteMo(id: string) {
   return transportStub.request<{ id: string }>("mo.delete", { id });
 }

@@ -30,7 +30,7 @@ export interface LoginArgs {
   password?: unknown;
   phone?: unknown;
   smsCode?: unknown;
-  uuid?: unknown; // 验证码绑定发送会话（D17 v1.5）：由客户端桩内存自动携带
+  uuid?: unknown; // 验证码绑定发送会话（D17 v1.5）：由客户端 Login model 内存持有，随登录入参回传
 }
 
 export interface AuthController {
@@ -75,7 +75,7 @@ export function createAuthController(deps: {
   }
 
   return {
-    /** 四要素登录（D17 v1.5）：字段完整性 → 手机号格式（兜底）→ 登录信息匹配（1009，不消费
+    /** 四要素登录（D17 v1.5）：字段完整性 → 手机号格式（兜底）→ 登录信息匹配（8001，不消费
      *  验证码不计尝试）→ 验证码校验（uuid+码，9002 计数，优先于登录错误提示）→ 消费建会话 */
     async login(args) {
       const { username, password, phone, smsCode, uuid } = args ?? {};
@@ -90,7 +90,7 @@ export function createAuthController(deps: {
       if (!PHONE_PATTERN.test(phone)) {
         fail(ERROR_CODE.PHONE_FORMAT_INVALID, `bad phone format: ${phone}`); // 服务端兜底（前端发送前已本地拦截）
       }
-      // 登录信息匹配（账号+密码(hash)+手机号指向同一用户）——失败 1009；此时不消费验证码不计尝试，
+      // 登录信息匹配（账号+密码(hash)+手机号指向同一用户）——失败 8001；此时不消费验证码不计尝试，
       // 用户改对密码即可用原验证码重试（码 TTL 5 分钟兜底）
       const user = deps.getDb().users.find((u) => u.username === username) ?? null;
       let loginOk = false;
@@ -100,7 +100,7 @@ export function createAuthController(deps: {
       }
       // 验证码校验（uuid+码，9002 计数）——**两类皆错时优先提示验证码错误**（校验先于登录结算失败，D17 v1.5）
       deps.sms.checkCode(deps.getDb(), phone, smsCode, typeof uuid === "string" ? uuid : "");
-      // 验证码通过后结算登录信息（1009）——此时不消费验证码不计尝试
+      // 验证码通过后结算登录信息（8001）——此时不消费验证码不计尝试
       if (!loginOk || !user) fail(ERROR_CODE.AUTH_FAILED, "username/password/phone mismatch");
       // 登录成功才消费验证码（一次性）
       deps.sms.consume(phone);

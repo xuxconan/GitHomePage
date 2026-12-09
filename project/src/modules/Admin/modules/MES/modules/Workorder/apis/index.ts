@@ -58,7 +58,8 @@ export function ReportWo(id: string, qualified: number, defective: number) {
 }
 
 /** 取消结清（D26，对齐 SAP TECO）：申报合格数（成品入库）与报废数（落账不入库），
- * 剩余已领料全额退库 + 释放设备；未投产工单申报恒 0。守卫：非负整数且 qualified+defective < 批量（5010 应走报工）。 */
+ * 未开始部分用料退库（单件用料 × (批量 − 申报和)，D28）+ 释放设备；未投产工单申报恒 0（D29）。
+ * 守卫：非负整数且 qualified + defective ≤ 批量（= 批量为满额补报零退库；超过判 5010）。 */
 export function CancelWo(id: string, qualified = 0, defective = 0) {
   return transportStub.request<{ id: string; qualified: number; defective: number }>("wo.cancel", { id, qualified, defective });
 }
