@@ -3,7 +3,7 @@
 > 工厂模拟系统（ERP / MES / PLM）领域设计文档。本文档是写码前的唯一领域依据：
 > `Server/core` 引擎按第 3 节转移表实现，单测按第 5 节不变式编写，UI 按第 4 节联动展示。
 >
-> **状态：已冻结（v2.0，2026-12-02）。** D1~D27 裁决与全部定义已评审通过（v1.2 登录/短信/历史压缩；v1.3 算法二分类；v1.4 四要素合一；v1.5 验证码绑定 uuid 与错误分离；v1.6 错误码分段制；v1.7 权限三类；v1.8 订单审核流 D19~D23；v1.9 软删除/审核时间/查询排序 D24~D25；v2.0 取消结清 D26 + 维护审批规划 D27）；此后领域变更必须先改本文档（变更记录登记）再改码。
+> **状态：已冻结（v2.0，2026-12-02）。** D1~D31 裁决与全部定义已评审通过（v1.2 登录/短信/历史压缩；v1.3 算法二分类；v1.4 四要素合一；v1.5 验证码绑定 uuid 与错误分离；v1.6 错误码分段制；v1.7 权限三类；v1.8 订单审核流 D19~D23；v1.9 软删除/审核时间/查询排序 D24~D25；v2.0 取消结清 D26 + 维护审批规划 D27；v2.2 配额口径推广 D29；v2.3 ECO 冲突自动失效 D30 + 创建拦截 D31）；此后领域变更必须先改本文档（变更记录登记）再改码。
 
 ## 目录
 
@@ -183,7 +183,7 @@ flowchart LR
 | `newLines` | `{ materialCode: string; qty: number }[]` | 变更后的完整明细 |
 | `reason` | `string` | 变更原因（演示叙事用） |
 | `newBomId` | `string \| null` | release 后回填 |
-| `status` | `"draft" \| "submitted" \| "approved" \| "released" \| "rejected" \| "cancelled"` | |
+| `status` | `"draft" \| "submitted" \| "approved" \| "released" \| "rejected" \| "cancelled" \| "obsolete"` | v2.3 增 `obsolete`（已失效）——同基线竞争单被他单 approve/release 自动置入（D30），终态 |
 
 ### 2.10 User 用户
 
@@ -399,22 +399,26 @@ stateDiagram-v2
     submitted --> approved: approve
     submitted --> rejected: reject
     approved --> released: release(创建新BOM版本并切换)
+    draft --> obsolete: 自动失效(D30)
+    submitted --> obsolete: 自动失效(D30)
+    approved --> obsolete: 自动失效(D30)
     released --> [*]
     rejected --> [*]
     cancelled --> [*]
+    obsolete --> [*]
 ```
 
 | 当前状态 | 事件 | 守卫 | 副作用 | 目标状态 |
 |---|---|---|---|---|
-| `draft` | `submit` | `newLines` 每行物料存在且 `qty > 0`；与该产品当前 active 版本明细不同（无实质变更不允许提交） | 落账 `baseBomId` = 该产品当前 active 版本 | `submitted` |
+| `draft` | `submit` | `newLines` 每行物料存在且 `qty > 0`；与该产品当前 active 版本明细不同（无实质变更不允许提交；D31 后此守卫为防基线漂移后巧合相同的兜底） | 落账 `baseBomId` = 该产品当前 active 版本 | `submitted` |
 | `draft` | `cancel` | — | — | `cancelled` |
-| `submitted` | `approve` | `baseBomId` 仍为该产品当前 active 版本（陈旧检测，防基线漂移） | — | `approved` |
+| `submitted` | `approve` | `baseBomId` 仍为该产品当前 active 版本（陈旧检测，防基线漂移） | **自动失效（D30）**：同产品同 `baseBomId` 的其他在途单（draft/submitted/approved）→ `obsolete` | `approved` |
 | `submitted` | `reject` | — | — | `rejected`（终态；重新变更走新 ECO） |
-| `approved` | `release` | — | 创建新 Bom：`version = max + 1`、`lines = newLines`、`status = active`、`ecoId` 回填；`baseBomId → superseded`；ECO 落账 `newBomId` | `released` |
+| `approved` | `release` | `baseBomId` 仍为该产品当前 active 版本（漂移防御，6004；D30 生效后结构性不可达，兜底） | 创建新 Bom：`version = max + 1`、`lines = newLines`、`status = active`、`ecoId` 回填；**当前 active 版本** → `superseded`（I6 先替后切）；**自动失效（D30）**同 approve；ECO 落账 `newBomId` | `released` |
 | `approved` | 长期挂起 | — | 允许，不设超时自动失效 | — |
-| `rejected` / `released` / `cancelled` | 任何 | 非法 | — | — |
+| `rejected` / `released` / `cancelled` / `obsolete` | 任何 | 非法 | — | — |
 
-并发变更语义：`newLines` 是**完整明细**（非增量 diff），多个 `approved` ECO 先后 `release` 均合法——后 release 者生成更大版本号并切换 active，版本链保留全部历史（I6 恒成立）；`approve` 的陈旧检测保证提交基线不漂移。
+并发变更语义（v2.3 修订，D30）：`newLines` 是**完整明细**（非增量 diff）。**同一基线（同产品同 `baseBomId`）的在途单至多一张**（I15）——任一单 `approve` 或 `release` 时，同基线的其他在途单（draft/submitted/approved）自动置为 `obsolete`（已失效，终态）：批准即排他，杜绝"两张同基线单先后发布互相顶替"的冲突（原"先后 release 均合法、后发者胜"语义经实测否决，v1.1-r2 旧口径废止）。不同基线（先后演进，基线随 release 切换）的变更单互不波及；`approve`/`release` 的陈旧检测（6004）保证提交基线不漂移。**create 拦截（D31）**：`eco.create` 即校验 `newLines` 与该产品当前 active 版本明细完全相同 → 6003（不允许创建无实质变更的草稿；submit 同名守卫降级为漂移后巧合相同的兜底）。在制工单不受版本切换影响——`WO.bomId` 创建时快照（D1），旧版本按快照做完，新工单取新 active 版本（对齐 SAP"订单 BOM 固化、在制 run out"惯例）。
 
 ### 3.7 BOM
 
@@ -469,6 +473,7 @@ stateDiagram-v2
 | I12 | 终态（`completed / cancelled / rejected`）不可再发生任何转移 | I3 的特例，单测覆盖 |
 | I13 | 所有**用户命令**必须携带操作者上下文并通过功能权限 + 数据权限校验（纵向/横向越权一律拒绝）；`superadmin` 恒通过；引擎内部事件豁免（§3.8） | 引擎入口拦截 + 单测：以构造的低权/他人身份上下文调用命令，断言业务码 1001 且状态零变更 |
 | I14 | 采购成交单价 ∈ 基准价 × [0.9, 1.1)（半开区间，与随机源 [0,1) 语义一致），四舍五入至 2 位小数；随机源可注入，单测用固定序列断言区间边界 | 引擎生成逻辑 + 单测 |
+| I15 | 同一基线（同产品同非空 `baseBomId`）的 ECO 中，处于在途态（`draft`/`submitted`/`approved`）的**至多一张**——由 `approve`/`release` 事务尾部的自动失效扫描维护（D30）；不同基线/不同产品互不波及 | 引擎副作用 + 单测 |
 
 ## 6. 初始种子数据
 
@@ -519,6 +524,8 @@ stateDiagram-v2
 | D27 | 设备维护提单审核——列规划中 | **维持现状 + 领域文档 §8 规划角标**：`eq.maintain/resume` 保持一步到位，不引入维护请求审批（2026-12-02 用户裁决）。依据 CMMS 分级审批最佳实践——维护无成本、无安全影响、无备件计划属低影响操作，免审批档正当；审批闸口叙事已由订单域 D19~D23 完整演示。"维护请求审批（按成本/安全阈值分级）"列 §8 规划中展示项（页面角标） | 调研依据：SAP PM 维护请求（Notification）→ 审批（maker-checker）→ 维护工单 → 放行的完整链路属高成本/安全关键作业标配；CMMS 业界（FTMaintenance/MPulse/UpKeep）明确支持常规/低影响请求自动通过、预防性维护免审。备选"轻量两步审批（待审批态 +2 权限点 +3 命令）"体量可控但与订单域审批流叙事重复，列规划中；备选"完整 MaintenanceOrder 实体"demo 不值，否决 |
 | D28 | 取消结清的守卫与退料口径（v2.0 用户指正修订） | ①守卫放宽为 `qualified + defective ≤ qty`——"刚好做完但未走报工即中断"的**满额补报**合法（= qty 时零退库）；超过批量仍非法，5010 改名 `WO_CANCEL_REPORT_OVERFLOW`（"申报产出超过工单批量"）②退料口径修正：**未开始部分用料**退库（`单件用料 × (qty − 申报和)`），而非全额退回已领料——已完成/报废部分的用料视为已消耗 | 用户指正（2026-12-02）：原实现"全额退料"在部分产出场景多退了已完成部分的用料，材料账凭空多料；物料守恒要求 **领料总量 = 已消耗（申报和 × 单件用料）+ 退回（未开始 × 单件用料）**。纯取消（申报 0/0）退回全额，与 D3 原语义一致——D3"未消耗物料归还"的语义一直正确，错在旧实现把"未消耗"当成了"未退回的全部" |
 | D29 | 取消结清后的配额口径与未开工不申报（v2.1 用户指正修订） | ①**配额口径推广**（D2/I4）：额度消耗 = `Σ有效工单.qty + Σ取消工单.申报和`——取消工单的申报产出是实际消耗的产能，必须计入额度（防"取消补报后再超产"：目标 15，取消补报 10+1 后剩余配额 = 15 + 1 − 11 = 5，而非 16；否则可再开 16 件致 MO 产量 26 超目标）②**未开工不申报**：`created`/`picked` 取消均为**确认式纯取消**（picked 全额退料，D3 原语义），服务端守卫两态带申报 → 5009；仅 `in_progress`（开工后可能有产出）弹窗申报 | 用户指正（2026-12-02）：①目标 15 的 MO、15 件工单领料开工后取消申报 10+1，新建工单页显示剩余配额 16（= 15+1−0，取消工单未计入消耗）——若真开 16 件并 report，MO.completedQty = 26 超目标 11 件，配额守卫形同虚设 ②未开工（含已领料未开工）不可能有产出，申报入口徒增困惑；未开工 = 全部未开始 = 全部返还 |
+| D30 | ECO 冲突自动失效（v2.3，用户裁决 2026-12-03） | **同基线在途排他**：`eco.approve` / `eco.release` 事务内扫描同产品、同非空 `baseBomId` 的**其他**在途单（draft/submitted/approved）→ 自动置新终态 `obsolete`（已失效）；新不变式 I15。同时修复 release 的 I6 违例——原实现替代 `baseBomId`（基线漂移时留下两个 active，`activeBomOf` 取数组首个致新版本"发布成功却不生效"），改为定位并替代**当前 active 版本** + 漂移防御守卫（6004 复用，D30 生效后结构性不可达仅兜底）。状态值用 `obsolete` 与 BomStatus 的 `superseded`（已替代）区分，标签"已失效" | 用户实测否决原"先后 release 均合法、后发者胜"语义（v1.1-r2 口径）：同基线两张单（2 份料改 1 份 / 改 3 份）双双批准后先后发布，第二张发布"成功"却因双 active 取首生效旧版——竞争变更应在审批时排他（对齐 Windchill/Teamcenter 发布流内建 Impact Assessment 的 ECO 维度），而非发布时静默顶替；不同基线的先后演进不受波及；在制工单按 D1 快照继续旧版（SAP 订单 BOM 固化 / run out 惯例），不作废 |
+| D31 | ECO 创建时拦截无实质变更（v2.3，用户裁决 2026-12-03） | `eco.create` 即校验 `newLines` 与该产品当前 active 版本明细完全相同 → 6003 `ECO_NO_CHANGE`（不允许创建，错误码语义复用非异义复用）；`eco.submit` 的同名守卫保留，降级为基线漂移后巧合相同的兜底；客户端 ValidateForm 同步预检（d6-plm-pages.md 决议③推翻原"不做 client 预检"决议） | 用户实测：与现 BOM 相同的草稿能创建成功、提交时才被 6003 拦——"白建一张注定交不了的单"徒增困惑；创建即拦反馈最短。原 v1.1-r2 只在 submit 拦的设计未覆盖 create 入口 |
 
 单据编号格式统一为 `前缀-0001` 递增短号（PO/SO/MO/WO/ECO/MV 各自独立序列）：演示可读优先，日期序列（`PO-20261125-001`）留作润色项。
 
@@ -546,6 +553,7 @@ stateDiagram-v2
 
 | 日期 | 版本 | 说明 |
 |---|---|---|
+| 2026-12-03 | v2.3（冻结） | **ECO 冲突自动失效 + 发布 I6 修复 + 创建拦截**（D30~D31，用户实测指正）：①`eco.approve`/`eco.release` 事务内**自动失效扫描**——同产品同非空 `baseBomId` 的其他在途单（draft/submitted/approved）→ 新终态 `obsolete`（已失效），批准即排他（原"先后 release 均合法、后发者胜"语义经实测否决废止），新不变式 I15 ②**release 改为替代当前 active 版本**（原实现替代 `baseBomId`，基线漂移时双 active 违反 I6，`activeBomOf` 取首致新版本"发布成功却不生效"）+ 漂移防御守卫 6004 ③`eco.create` 即校验与 active BOM 相同 → 6003（原仅 submit 拦）；§2.9 枚举、§3.6 状态图/表/并发语义段、§5 I15、D30/D31 裁决行同步；转移表行数与权限点零变化（自动失效是 handler 副作用，不进 TRANSITIONS） |
 | 2026-12-02 | v2.2（冻结） | **配额口径推广 + 未开工不申报**（D29，用户指正）：①补产配额（D2/I4）额度消耗推广为 `Σ有效工单.qty + Σ取消工单.申报和`——取消工单的申报产出计入产能消耗（否则取消补报后可再开超出目标 + 报废的总量，致 MO 超产）；§2.6 口径定义、§3.4 create 守卫行、I4 同步 ②`created`/`picked`（未开工）取消改**确认式纯取消**（picked 全额退料恢复 D3 原语义），仅 `in_progress` 申报；服务端守卫未开工态带申报 → 5009；§3.4 cancel 行与 mermaid 同步 |
 | 2026-12-02 | v2.1（冻结） | **取消结清守卫与退料口径修订**（D28，用户指正）：①守卫 `qualified + defective < qty` 放宽为 **`≤ qty`**——"刚好做完但未走报工即中断"的满额补报合法（= qty 零退库）；超过批量判 5010，码名 `WO_CANCEL_SHOULD_REPORT` 改 `WO_CANCEL_REPORT_OVERFLOW` ②退料口径修正——**未开始部分用料**退库（`单件用料 × (qty − 申报和)`），不再全额退回已领料：已完成/报废部分用料视为已消耗，物料守恒 = 领料总量 = 已消耗 + 退回（纯取消 0/0 仍全额退回，与 D3 一致）；§3.4 cancel 行、D26 裁决行同步 |
 | 2026-12-02 | v2.0（冻结） | **取消结清 + 维护审批规划**（D26~D27，用户裁决）：①`wo.cancel` 增强为**结清命令**（对齐 SAP TECO）——`cancel(id, qualified?, defective?)`：created 申报恒 0；picked/in_progress 弹窗申报，守卫非负整数且 `qualified + defective < qty`（= qty 判 5010 应走 report）；副作用 = 合格品入库(`wo_finished_in`) + 报废落账不入库 + MO 累计（自动转移天然覆盖）+ 剩余已领料全额退库（D3 保留）+ 释放设备；产出落 `completedQty/scrappedQty` 既有字段（零新列）；材料使用/未使用以流水为准按 refId 留痕、工单详情聚合展示台账；权限复用 `wo:cancel`、转移表行数不变；错误码新增 5009 WO_CANCEL_REPORT_INVALID / 5010 WO_CANCEL_SHOULD_REPORT；§2.7 字段注释、§3.4 状态机/转移表同步 ②设备维护提单审核**列规划中**（D27）：eq.maintain/resume 维持现状，§8 规划角标补"维护请求审批（按成本/安全阈值分级）"；设备页角落加角标 |
