@@ -136,7 +136,14 @@ export interface Equipment {
   workOrderId: string | null; // occupied 时指向加工中的工单（I9 双向一致）
 }
 
-export type EcoStatus = "draft" | "submitted" | "approved" | "released" | "rejected" | "cancelled";
+export type EcoStatus =
+  | "draft"
+  | "submitted"
+  | "approved"
+  | "released"
+  | "rejected"
+  | "cancelled"
+  | "obsolete"; // 已失效（D30）：同基线竞争单被他单 approve/release 自动置入，终态
 export interface Eco extends AuditFields {
   readonly id: string; // ECO-0001
   readonly productCode: string; // 被变更的成品

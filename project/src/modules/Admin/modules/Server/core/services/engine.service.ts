@@ -10,6 +10,7 @@ import { AUTO_TRANSITIONS, TRANSITIONS } from "../domain/transitions";
 import type {
   Bom,
   BomLine,
+  EcoStatus,
   FactoryDb,
   ProductionOrderStatus,
   WorkOrderStatus,
@@ -57,6 +58,9 @@ const targetIdOf = (args: unknown): string => (args as { id?: string } | undefin
 
 const ACTIVE_WO: readonly WorkOrderStatus[] = ["created", "picked", "in_progress"];
 
+/** ECO 在途态（D30 自动失效的扫描对象）：approve/release 后同基线在途至多一张（I15） */
+const ECO_IN_FLIGHT: readonly EcoStatus[] = ["draft", "submitted", "approved"];
+
 export function createEngineService(
   inventory: InventoryServiceApi,
   now: () => number,
@@ -74,6 +78,27 @@ export function createEngineService(
   const bump = (doc: { updatedAt: number }) => {
     doc.updatedAt = now();
   };
+
+  /** 冲突自动失效（D30/I15）：同产品同基线的其他在途单 → obsolete（已失效终态）。
+   * 在 approve/release 事务内调用——批准即排他，杜绝同基线两单先后发布互相顶替（I6 前置保障）；
+   * 不同基线（先后演进）与不同产品互不波及；draft 期基线为空串，无从谈同基线，跳过。 */
+  function invalidateCompetingEcos(
+    db: FactoryDb,
+    eco: { id: string; productCode: string; baseBomId: string },
+  ): void {
+    if (!eco.baseBomId) return;
+    for (const other of db.ecos) {
+      if (
+        other.id !== eco.id &&
+        other.productCode === eco.productCode &&
+        other.baseBomId === eco.baseBomId &&
+        ECO_IN_FLIGHT.includes(other.status)
+      ) {
+        other.status = "obsolete";
+        bump(other);
+      }
+    }
+  }
 
   function findOr404<T extends { id: string }>(list: readonly T[], id: string, entity: string): T {
     const item = list.find((x) => x.id === id);
@@ -553,6 +578,12 @@ export function createEngineService(
         }
         return { materialCode, qty } as BomLine;
       });
+      // 无实质变更即拦在创建（D31）：与该产品当前 active 版本明细完全相同 → 6003（无 active BOM 跳过，无从比对）；
+      // submit 的同名守卫保留为基线漂移后巧合相同的兜底
+      const activeAtCreate = activeBomOf(db, a.productCode);
+      if (activeAtCreate && sameLines(activeAtCreate.lines, newLines)) {
+        fail(ERROR_CODE.ECO_NO_CHANGE, `same as ${activeAtCreate.id}`);
+      }
       db.seq.eco += 1;
       const id = `ECO-${String(db.seq.eco).padStart(4, "0")}`;
       const at = now();
@@ -595,6 +626,7 @@ export function createEngineService(
       }
       eco.status = "approved";
       bump(eco);
+      invalidateCompetingEcos(db, eco); // D30：批准即排他——同基线在途单（含已批准的先后批准竞态）自动失效
       return { id: eco.id };
     },
     "eco.reject": (ctx, args, db) => {
@@ -605,7 +637,13 @@ export function createEngineService(
     },
     "eco.release": (ctx, args, db) => {
       const eco = findOr404(db.ecos, targetIdOf(args), "eco");
-      // 创建新 BOM 版本并切换 active（I6：同一产品 active 恰好一个，先替后切）
+      // 漂移防御（6004，与 approve 同语义）：D30 自动失效后结构性不可达，兜底防脏数据双 active（I6）
+      const active = activeBomOf(db, eco.productCode);
+      if (!active || active.id !== eco.baseBomId) {
+        fail(ERROR_CODE.ECO_BASELINE_DRIFT, `base ${eco.baseBomId} != active ${active?.id ?? "none"}`, eco.id);
+      }
+      // 创建新 BOM 版本并切换 active（I6：同一产品 active 恰好一个，先替后切——替代的是
+      // 当前 active 版本而非 baseBomId；v2.3 修复：漂移场景下旧实现留双 active 致新版本不生效）
       const versions = db.boms.filter((b) => b.productCode === eco.productCode).map((b) => b.version);
       const version = Math.max(...versions, 0) + 1;
       const newBom: Bom = {
@@ -617,14 +655,12 @@ export function createEngineService(
         ecoId: eco.id,
         createdAt: now(),
       };
-      const base = db.boms.find((b) => b.id === eco.baseBomId);
-      if (base) {
-        db.boms[db.boms.indexOf(base)] = { ...base, status: "superseded" };
-      }
+      db.boms[db.boms.indexOf(active)] = { ...active, status: "superseded" };
       db.boms.push(newBom);
       eco.newBomId = newBom.id;
       eco.status = "released";
       bump(eco);
+      invalidateCompetingEcos(db, eco); // D30：approve 后至 release 前新提交的同基线窗口单一并失效
       return { id: eco.id, bomId: newBom.id };
     },
     "eco.cancel": (ctx, args, db) => {

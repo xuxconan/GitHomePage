@@ -55,8 +55,8 @@ export const ERROR_CODE = {
   // ── 6xxx 变更 ──
   ECO_PRODUCT_INVALID: 6001, // 被变更产品必须是已存在的成品
   ECO_LINE_INVALID: 6002, // 变更明细行物料必须存在且数量为正
-  ECO_NO_CHANGE: 6003, // 与当前生效 BOM 相同，无实质变更
-  ECO_BASELINE_DRIFT: 6004, // 变更基线已漂移（生效版本已变化），须重新提交
+  ECO_NO_CHANGE: 6003, // 与当前生效 BOM 相同，无实质变更（create 即拦 D31；submit 为基线漂移后巧合相同的兜底）
+  ECO_BASELINE_DRIFT: 6004, // 变更基线已漂移（生效版本已变化），须重新提交（approve 校验；release 防御性复用，D30 后结构性不可达）
   // ── 3xxx 销售 / 4xxx 生产 / 5xxx 工单 / 6xxx 变更 / 7xxx 设备（预留）──
   // ── 8xxx 认证与会话 ──
   AUTH_FAILED: 8001, // 登录信息不匹配（账号/密码/手机号，统一文案防枚举）

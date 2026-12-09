@@ -178,6 +178,110 @@ describe("I6 active 恰一 / I7 BOM 不可变", () => {
   });
 });
 
+describe("I15 同基线在途唯一 + I6 修复回归（v2.3 D30）", () => {
+  it("用户场景回归：同基线两单批准即排他——approve 后另一单自动 obsolete，release 后 active 恰一，obsolete 单不可再 release", async () => {
+    const h = await fresh();
+    // 同基线（BOM-AA-v1=A×2）两张竞争单：改 1 份料 / 改 3 份料（用户实测双 active bug 的原始场景）
+    await call(h.core, "eco.create", { productCode: "AA", newLines: [{ materialCode: "A", qty: 1 }], reason: "降耗" });
+    await call(h.core, "eco.create", { productCode: "AA", newLines: [{ materialCode: "A", qty: 3 }], reason: "加固" });
+    await call(h.core, "eco.submit", { id: "ECO-0001" });
+    await call(h.core, "eco.submit", { id: "ECO-0002" });
+    const ok = await call(h.core, "eco.approve", { id: "ECO-0001" });
+    expect(ok.body?.code).toBe(OK);
+    const ecos = () => readDataDb(h.storage).ecos as Array<{ id: string; status: string; baseBomId: string }>;
+    expect(ecos().find((e) => e.id === "ECO-0002")!.status).toBe("obsolete"); // 批准即排他（I15）
+    await call(h.core, "eco.release", { id: "ECO-0001" });
+    const boms = readDataDb(h.storage).boms as Array<{ id: string; productCode: string; version: number; status: string }>;
+    const aa = boms.filter((b) => b.productCode === "AA");
+    expect(aa.filter((b) => b.status === "active")).toHaveLength(1); // I6：不再出现双 active
+    expect(aa.find((b) => b.version === 2)!.status).toBe("active");
+    // 已失效单不可再发布（终态无出边 → 1002）——旧 bug"第二张发布成功却不生效"结构性杜绝
+    const r = await call(h.core, "eco.release", { id: "ECO-0002" });
+    expect(r.body?.code).toBe(ERROR_CODE.INVALID_TRANSITION);
+  });
+
+  it("release 窗口单失效：approve 与 release 之间新提交的同基线单在 release 时被扫入；不同产品不波及", async () => {
+    const h = await fresh();
+    await call(h.core, "eco.create", { productCode: "AA", newLines: [{ materialCode: "A", qty: 3 }], reason: "AA 变更" });
+    await call(h.core, "eco.submit", { id: "ECO-0001" });
+    await call(h.core, "eco.approve", { id: "ECO-0001" }); // v1 仍 active（未发布）
+    // approve 与 release 之间的窗口：新提交单锁定同一基线 v1（draft 阶段被扫无从谈起，submit 后才有基线）
+    await call(h.core, "eco.create", { productCode: "AA", newLines: [{ materialCode: "A", qty: 4 }], reason: "AA 窗口单" });
+    await call(h.core, "eco.submit", { id: "ECO-0002" });
+    // 不同产品（AB）的同基线单不受 AA 的 approve/release 波及
+    await call(h.core, "eco.create", { productCode: "AB", newLines: [{ materialCode: "B", qty: 2 }], reason: "AB 变更" });
+    await call(h.core, "eco.submit", { id: "ECO-0003" });
+    await call(h.core, "eco.release", { id: "ECO-0001" });
+    const ecos = readDataDb(h.storage).ecos as Array<{ id: string; status: string }>;
+    expect(ecos.find((e) => e.id === "ECO-0002")!.status).toBe("obsolete"); // 同产品同基线 → release 扫入
+    expect(ecos.find((e) => e.id === "ECO-0003")!.status).toBe("submitted"); // 不同产品不波及
+    const boms = readDataDb(h.storage).boms as Array<{ id: string; status: string }>;
+    expect(boms.find((b) => b.id === "BOM-AB-v1")!.status).toBe("active"); // AB 的 BOM 未被触碰
+  });
+
+  it("基线演进的先后变更不互斥：release 切换基线后新单锁定新基线，先后发布均生效且版本链保留", async () => {
+    const h = await fresh();
+    await call(h.core, "eco.create", { productCode: "AA", newLines: [{ materialCode: "A", qty: 3 }], reason: "v1→v2" });
+    await call(h.core, "eco.submit", { id: "ECO-0001" });
+    await call(h.core, "eco.approve", { id: "ECO-0001" });
+    await call(h.core, "eco.release", { id: "ECO-0001" }); // v2 active（A×3）
+    // 新基线（v2）上的后续变更：与 ECO-0001 不同基线，不构成竞争
+    await call(h.core, "eco.create", { productCode: "AA", newLines: [{ materialCode: "A", qty: 4 }], reason: "v2→v3" });
+    await call(h.core, "eco.submit", { id: "ECO-0002" });
+    const ok = await call(h.core, "eco.approve", { id: "ECO-0002" });
+    expect(ok.body?.code).toBe(OK); // 基线未漂移（active=v2=base）
+    await call(h.core, "eco.release", { id: "ECO-0002" }); // v3 active（A×4）
+    const boms = readDataDb(h.storage).boms as Array<{
+      productCode: string; version: number; status: string; lines: Array<{ materialCode: string; qty: number }>;
+    }>;
+    const aa = boms.filter((b) => b.productCode === "AA");
+    expect(aa.filter((b) => b.status === "active")).toHaveLength(1); // I6 恒成立
+    expect(aa.find((b) => b.version === 3)!.lines).toEqual([{ materialCode: "A", qty: 4 }]);
+    expect(aa.filter((b) => b.status === "superseded")).toHaveLength(2); // v1/v2 版本链保留（历史不删）
+  });
+});
+
+describe("v2.3 D31 创建拦截（6003 前移）", () => {
+  it("create 与当前 active BOM 完全相同 → 6003 不允许创建；不同 → 正常建单", async () => {
+    const h = await fresh();
+    const same = await call(h.core, "eco.create", {
+      productCode: "AA",
+      newLines: [{ materialCode: "A", qty: 2 }], // 与 BOM-AA-v1（A×2）完全相同
+      reason: "手滑原样提交",
+    });
+    expect(same.body?.code).toBe(ERROR_CODE.ECO_NO_CHANGE);
+    const db = readDataDb(h.storage);
+    expect(db.ecos).toEqual([]); // 失败零副作用：草稿未落库
+    const diff = await call(h.core, "eco.create", {
+      productCode: "AA",
+      newLines: [{ materialCode: "A", qty: 1 }],
+      reason: "降耗",
+    });
+    expect(diff.body?.code).toBe(OK);
+    expect((readDataDb(h.storage).ecos as unknown[]).length).toBe(1);
+  });
+
+  it("submit 兜底口径：create 后基线漂移至巧合相同 → 提交时 6003（create 时合法、submit 时拦截）", async () => {
+    const h = await fresh();
+    // v2 active = A×3
+    await call(h.core, "eco.create", { productCode: "AA", newLines: [{ materialCode: "A", qty: 3 }], reason: "v1→v2" });
+    await call(h.core, "eco.submit", { id: "ECO-0001" });
+    await call(h.core, "eco.approve", { id: "ECO-0001" });
+    await call(h.core, "eco.release", { id: "ECO-0001" });
+    // 草稿（create 时 active=v2=A×3，A×4 合法；draft 无基线不被竞争扫描波及）
+    const create = await call(h.core, "eco.create", { productCode: "AA", newLines: [{ materialCode: "A", qty: 4 }], reason: "草稿" });
+    expect(create.body?.code).toBe(OK);
+    // 另一张单发布后 v3 active = A×4 → 草稿内容与新 active 巧合相同
+    await call(h.core, "eco.create", { productCode: "AA", newLines: [{ materialCode: "A", qty: 4 }], reason: "v2→v3" });
+    await call(h.core, "eco.submit", { id: "ECO-0003" });
+    await call(h.core, "eco.approve", { id: "ECO-0003" });
+    await call(h.core, "eco.release", { id: "ECO-0003" });
+    // 提交草稿：与当前 active（v3=A×4）相同 → submit 的 6003 兜底（D31 后的残留角色）
+    const r = await call(h.core, "eco.submit", { id: "ECO-0002" });
+    expect(r.body?.code).toBe(ERROR_CODE.ECO_NO_CHANGE);
+  });
+});
+
 describe("I8 MO 完工当且仅当", () => {
   it("报满且无活动工单 → 引擎自动 completed；部分报工 → 不完工", async () => {
     const h = await fresh();
