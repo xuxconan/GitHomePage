@@ -257,12 +257,4 @@ onMounted(() => {
 
 <style lang="scss" scoped>
 @import url("./styles/index@default.scss");
-
-// 抽屉内小节标题（本页私有扩展；page.scss 暂无通用小节标题类）
-.doc-list__label {
-  margin: 16px 0 8px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--color-text-dim);
-}
 </style>

@@ -123,15 +123,4 @@ onMounted(() => {
 
 <style lang="scss" scoped>
 @import url("./styles/index@default.scss");
-
-// 规划中角标（D27）：弱化边框胶囊，占 actions 槽位右侧
-.eq-planned {
-  display: inline-block;
-  padding: 4px 10px;
-  font-size: 12px;
-  color: var(--color-text-dim);
-  border: 1px dashed var(--color-border);
-  border-radius: 999px;
-  cursor: help;
-}
 </style>

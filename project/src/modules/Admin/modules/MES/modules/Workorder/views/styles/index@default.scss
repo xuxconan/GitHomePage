@@ -1,5 +1,6 @@
 // 工单域页面样式（D5）：List/Create 复用 Admin 共享骨架（page.scss）；
-// 本文件仅承载执行页工作台私有布局（左右两栏）与小节标题/报工表单，颜色一律消费主题变量，语义色除外。
+// 本文件承载执行页工作台私有布局（左右两栏）与报工表单、列表页抽屉小节标题，
+// 颜色一律消费主题变量，语义色除外。
 @use "../../../../../../styles/page.scss";
 
 .wo-execute {
@@ -173,4 +174,12 @@
     font-size: 13px;
     color: #d06666; // 语义色 danger
   }
+}
+
+// 抽屉内小节标题（列表页私有扩展；page.scss 暂无通用小节标题类）
+.doc-list__label {
+  margin: 16px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-dim);
 }

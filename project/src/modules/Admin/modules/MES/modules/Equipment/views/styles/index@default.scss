@@ -1,2 +1,14 @@
-// 设备域页面样式：复用 Admin 共享骨架（page.scss），域内暂无私有样式。
+// 设备域页面样式：复用 Admin 共享骨架（page.scss）；
+// 本文件承载列表页的"规划中"角标，颜色一律消费主题变量。
 @use "../../../../../../styles/page.scss";
+
+// 规划中角标（D27）：弱化边框胶囊，占 actions 槽位右侧
+.eq-planned {
+  display: inline-block;
+  padding: 4px 10px;
+  font-size: 12px;
+  color: var(--color-text-dim);
+  border: 1px dashed var(--color-border);
+  border-radius: 999px;
+  cursor: help;
+}
