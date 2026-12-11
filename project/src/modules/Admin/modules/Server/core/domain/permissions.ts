@@ -164,6 +164,13 @@ export const COMMAND_PERMISSION = {
   "eq.maintain": "eq:maintain",
   "eq.resume": "eq:resume",
   "sys.reset": "sys:reset",
+  "user.create": "user:create",
+  "user.update": "user:edit",
+  "user.resetPassword": "user:edit", // 重置密码复用 user:edit（D33/D36）
+  "user.delete": "user:delete",
+  "role.create": "role:create",
+  "role.update": "role:edit",
+  "role.delete": "role:delete",
 } as const satisfies Record<CommandType, Permission>;
 
 /** 免登录方法（未登录语义，领域文档 §2.11；handshake 属传输层不在命令面）——transport 路由免 token 校验的唯一清单（v1.2-r20 消重） */
@@ -182,6 +189,38 @@ export function widestDataScope(scopes: readonly DataScope[]): DataScope {
   return scopes.reduce<DataScope>((widest, scope) => (SCOPE_WIDTH[scope] > SCOPE_WIDTH[widest] ? scope : widest), "own");
 }
 
+/** 操作者是否拥有给定的全部权限点（通配 ["*"] 恒通过）——授权上限与全覆盖规则共用的判定 */
+export function ownsAll(user: SessionUser, codes: readonly string[]): boolean {
+  return codes.every((p) => hasPermission(user, p as Permission));
+}
+
+/** 账户所挂的现存角色（roleIds 中找不到的 id 忽略） */
+export function rolesOf(account: Pick<User, "roleIds">, roles: readonly Role[]): Role[] {
+  return account.roleIds.map((id) => roles.find((r) => r.id === id)).filter((r): r is Role => r !== undefined);
+}
+
+/** 层级取最高（D32）：角色的 level、账户层级共用；无角色为 0 */
+export function levelOf(roles: readonly Role[]): number {
+  return roles.reduce((highest, r) => Math.max(highest, r.level), 0);
+}
+
+/** 可管理的角色（D32 全覆盖规则）：层级严格低于操作者，且权限全被操作者拥有——
+ *  系统管理员只拥有本系统的权限，所以管不了别的系统的角色；子集关系只存在于"谁管谁"这一对上 */
+export function canManageRole(user: SessionUser, role: Role): boolean {
+  return role.level < user.level && ownsAll(user, role.permissions);
+}
+
+/** 可管理的账户：所挂角色全部可管理（无角色的账户任何管理层都可管理）——
+ *  能重置某账户的密码就等于能冒用它，所以账户的管理范围跟着角色走，不能只看层级 */
+export function canManageAccount(user: SessionUser, account: Pick<User, "roleIds">, roles: readonly Role[]): boolean {
+  return rolesOf(account, roles).every((r) => canManageRole(user, r));
+}
+
+/** 账户层级（D32）：所挂现存角色的最高 level，无角色为 0 */
+export function accountLevelOf(account: Pick<User, "roleIds">, roles: readonly Role[]): number {
+  return levelOf(rolesOf(account, roles));
+}
+
 /** 登录成功后由用户 + 角色解析会话快照（架构文档 §4.1：权限/数据范围登录时固化；层级 = 所挂角色最高 level，D32） */
 export function buildSessionUser(user: User, roles: readonly Role[]): SessionUser {
   const permissions = new Set<string>();
@@ -195,6 +234,6 @@ export function buildSessionUser(user: User, roles: readonly Role[]): SessionUse
     roleIds: [...user.roleIds],
     permissions: [...permissions],
     dataScope: widestDataScope(roles.map((r) => r.dataScope)),
-    level: roles.reduce((highest, r) => Math.max(highest, r.level), 0), // 账户层级：无角色为 0
+    level: levelOf(roles), // 账户层级：无角色为 0
   };
 }

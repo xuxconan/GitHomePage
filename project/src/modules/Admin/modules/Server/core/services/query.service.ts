@@ -1,8 +1,17 @@
 // 查询服务（架构文档 §4.7 免权限分级②）：免权限点但需登录态，按 dataScope 过滤结果集。
+// 管理类资源（accounts/roles/permissions，v1.2-r23）是首批要求页面访问点的资源，且只返回操作者可管理的对象（D32/D35）。
 // 通用 list；页面统计（StatCard 等）由客户端 controller 自查询快照派生，服务端暂无聚合接口。
 import { ERROR_CODE, fail } from "../domain/error-codes";
+import {
+  accountLevelOf,
+  canManageAccount,
+  canManageRole,
+  hasPermission,
+  PERMISSION_CATALOG,
+  type Permission,
+} from "../domain/permissions";
 import { ok, type BusinessResult, type QueryListArgs } from "../dtos";
-import type { FactoryDb, SessionUser } from "../domain/types";
+import type { FactoryDb, Role, SessionUser, User } from "../domain/types";
 
 const QUERY_RESOURCES = [
   "users",
@@ -16,9 +25,22 @@ const QUERY_RESOURCES = [
   "workOrders",
   "equipments",
   "ecos",
+  "accounts",
+  "roles",
+  "permissions",
 ] as const;
 
 type QueryResource = (typeof QUERY_RESOURCES)[number];
+/** 直接对应 db 集合的资源 */
+type DbResource = Exclude<QueryResource, "users" | "accounts" | "roles" | "permissions">;
+
+/** 要求页面访问点的资源（未标注的仅需登录态）。permissions 的权限点 permission:list 对管理层开放——
+ *  角色权限的显示与选择都要查目录；权限查询页只对超管可见，靠的是页面所在的菜单组超管专属（D35） */
+const RESOURCE_PERMISSION: Partial<Record<QueryResource, Permission>> = {
+  accounts: "user:list",
+  roles: "role:list",
+  permissions: "permission:list",
+};
 
 /** 排序字段白名单（D24）：仅业务时间维度；order ∈ asc/desc 在调用处校验 */
 const SORT_FIELDS = ["createdAt", "approvedAt"] as const;
@@ -33,16 +55,38 @@ export function createQueryService() {
     if (typeof resource !== "string" || !(QUERY_RESOURCES as readonly string[]).includes(resource)) {
       fail(ERROR_CODE.UNKNOWN_RESOURCE, `unknown query resource: ${String(resource)}`);
     }
-    let rows = db[resource as QueryResource] as unknown as ReadonlyArray<Record<string, unknown>>;
+    const name = resource as QueryResource;
+    const required = RESOURCE_PERMISSION[name];
+    if (required && !hasPermission(user ?? null, required)) {
+      fail(ERROR_CODE.FORBIDDEN, `missing permission: ${required}`);
+    }
+    // 权限目录不读 db（代码枚举，模拟数据库里的权限表）：扁平数组原样返回，每行带 parent 与依赖权限，顺序即树的先序
+    if (name === "permissions") {
+      return ok(PERMISSION_CATALOG.map((p) => ({ ...p, dependsOn: [...p.dependsOn] })));
+    }
+    // 名字字典（D35）：users 收紧为 { id, displayName } 最小投影——单据列表把创建人/审核人 id 翻成姓名用；
+    // 是软删除过滤（D25）的成文例外：包含已删除账户，历史单据的责任人仍能显示姓名
+    if (name === "users") {
+      return ok(db.users.map((u) => ({ id: u.id, displayName: u.displayName })));
+    }
+    const source = name === "accounts" ? db.users : name === "roles" ? db.roles : db[name as DbResource];
+    let rows = source as unknown as ReadonlyArray<Record<string, unknown>>;
     // 软删除过滤（D25，v1.9）：含 deleted 字段的资源恒不返回已删除数据（先于 dataScope/排序）
     rows = rows.filter((row) => row["deleted"] !== true);
-    // 凭据脱敏（v1.2-r20，C13）：users 资源恒剔除 passwordHash——密码哈希只落库比对，任何查询不外泄
-    if (resource === "users") {
-      rows = rows.map((row) => {
-        const rest: Record<string, unknown> = { ...row };
-        delete rest["passwordHash"];
-        return rest;
-      });
+    // 管理范围（D32 全覆盖规则）：账户/角色列表只返回操作者可管理的对象（上面的权限点校验已保证 user 存在）
+    const operator = user!;
+    if (name === "roles") {
+      rows = rows.filter((row) => canManageRole(operator, row as unknown as Role));
+    }
+    if (name === "accounts") {
+      // 账户管理列表：凭据脱敏（C13）恒剔除 passwordHash，并带派生的账户层级（不落库）
+      rows = rows
+        .filter((row) => canManageAccount(operator, row as unknown as User, db.roles))
+        .map((row) => {
+          const rest: Record<string, unknown> = { ...row };
+          delete rest["passwordHash"];
+          return { ...rest, level: accountLevelOf(row as unknown as User, db.roles) };
+        });
     }
     const scope = user?.dataScope ?? "all";
     // own 语义（D14）：单据类资源按 createdBy 过滤；主数据（物料/BOM/设备）无 createdBy 概念不受限

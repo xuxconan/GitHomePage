@@ -44,6 +44,19 @@ export function createTestCore(): TestHarness {
   return { core, storage, clock };
 }
 
+/** 种子演示账户（seed.ts，D37）：演示账户密码统一 123456，admin 为 88888888 */
+export const SEED_ACCOUNTS = {
+  admin: { username: "admin", password: "88888888", phone: "18500000000" }, // 超级管理员（层级 9）
+  opsManager: { username: "zhaoliu", password: "123456", phone: "18500000001" }, // 业务经理（层级 3）
+  erpAdmin: { username: "sunqi", password: "123456", phone: "18500000002" }, // ERP 管理员（层级 2）
+  mesAdmin: { username: "zhouba", password: "123456", phone: "18500000003" }, // MES 管理员（层级 2）
+  plmAdmin: { username: "wujiu", password: "123456", phone: "18500000004" }, // PLM 管理员（层级 2）
+  workshopSupervisor: { username: "liuyang", password: "123456", phone: "18500000005" }, // 车间主管（层级 1，跨系统）
+  erpClerk: { username: "zhangsan", password: "123456", phone: "18500000006" }, // ERP 专员（层级 1，非管理层）
+  mesOperator: { username: "lisi", password: "123456", phone: "18500000007" }, // MES 操作员（层级 1）
+  plmEngineer: { username: "wangwu", password: "123456", phone: "18500000008" }, // PLM 工程师（层级 1）
+} as const;
+
 export interface CallResult {
   status: 200 | 401 | 500;
   body?: { code: number; data?: unknown };
@@ -54,8 +67,12 @@ const tokens = new WeakMap<Core, string>();
 
 /** 握手 → 加密调用（自动携带登录 token，v1.2-r8）→ 解密应答（模拟客户端桩的完整链路） */
 export async function call(core: Core, method: string, args?: unknown): Promise<CallResult> {
+  return callAs(core, tokens.get(core), method, args);
+}
+
+/** 以指定 token 调用（同一 core 上切换账户身份的用例用）；auth.login 成功时把 token 记为该 core 的默认身份 */
+export async function callAs(core: Core, token: string | undefined, method: string, args?: unknown): Promise<CallResult> {
   const { keyId, material } = await core.exchange.handshake();
-  const token = tokens.get(core);
   const payload = await aesGcmAlgorithm.encrypt(JSON.stringify({ method, args, token }), { material });
   const response = await core.exchange.send({ keyId, payload });
   if (response.status !== 200) return { status: response.status };
@@ -65,28 +82,32 @@ export async function call(core: Core, method: string, args?: unknown): Promise<
   };
   // 登录成功自动记录 token（v1.2-r8：此后 call 自动携带，模拟 stub 凭证注入）
   if (method === "auth.login" && body.code === 0) {
-    const { token } = body.data as { token: string };
-    tokens.set(core, token);
+    const { token: issued } = body.data as { token: string };
+    tokens.set(core, issued);
   }
   return { status: 200, body };
 }
 
-/** 四要素登录（领域文档 D17 v1.5）：短信通道取码+uuid → 账密+手机号+验证码登录 */
-export async function loginAdmin(core: Core): Promise<void> {
-  const send = await call(core, "sms.send", { phone: "18500000000" });
-  if (send.status !== 200 || send.body?.code !== 0) throw new Error("发送验证码失败");
+/** 四要素登录（领域文档 D17 v1.5）：短信通道取码+uuid → 账密+手机号+验证码登录，返回 token
+ *  （同一手机号 60 秒冷却内再次登录须先推进时钟） */
+export async function loginAs(
+  core: Core,
+  account: { username: string; password: string; phone: string },
+): Promise<string> {
+  const send = await call(core, "sms.send", { phone: account.phone });
+  if (send.status !== 200 || send.body?.code !== 0) throw new Error(`发送验证码失败: ${account.username}`);
   const { smsCode, uuid } = send.body!.data as { smsCode: string; uuid: string };
-  const login = await call(core, "auth.login", {
-    username: "admin",
-    password: "88888888",
-    phone: "18500000000",
-    smsCode,
-    uuid,
-  });
-  if (login.status !== 200 || login.body?.code !== 0) throw new Error("admin 登录失败");
+  const login = await call(core, "auth.login", { ...account, smsCode, uuid });
+  if (login.status !== 200 || login.body?.code !== 0) throw new Error(`登录失败: ${account.username}`);
   // 记录 token（登录响应 v1.2-r8：{ token, user }），此后 call 自动携带
   const { token } = login.body!.data as { token: string };
   tokens.set(core, token);
+  return token;
+}
+
+/** admin 登录（此后 call 自动携带 admin token） */
+export async function loginAdmin(core: Core): Promise<void> {
+  await loginAs(core, SEED_ACCOUNTS.admin);
 }
 
 export function readDataDb(storage: StorageAdapter): Record<string, unknown> {

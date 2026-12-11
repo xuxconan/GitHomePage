@@ -74,6 +74,11 @@ export function createTransportService(deps: {
       }
       case "query.list":
         return deps.query.list(deps.getDb(), user!, args as QueryListArgs | undefined); // 传输边界：入参来自密文 JSON，契约类型收窄后由 query.service 运行时校验
+      case "user.create":
+        // 散列前置（D36）：密码经认证控制器散列后才进命令总线（权限、管理范围等校验仍在 dispatch 内）
+        return deps.auth.createUser(user!, args);
+      case "user.resetPassword":
+        return deps.auth.resetPassword(user!, args); // 随机密码的生成与散列在认证控制器，handler 只收散列
       default:
         return deps.engine.dispatch(deps.getDb(), { user: user! }, method, args);
     }

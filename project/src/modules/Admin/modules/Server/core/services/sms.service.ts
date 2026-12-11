@@ -31,7 +31,7 @@ function makeUuid(random: () => number): string {
 
 export function createSmsService(kv: MemoryKv, random: () => number, now: () => number) {
   function send(db: FactoryDb, phone: string): SmsSendData {
-    if (!db.users.some((u) => u.phone === phone)) {
+    if (!db.users.some((u) => !u.deleted && u.phone === phone)) { // 软删除账户等同未绑定（D33）
       fail(ERROR_CODE.PHONE_NOT_BOUND, `phone not bound: ${phone}`);
     }
     if (kv.get(`sms:cooldown:${phone}`) !== undefined) {
@@ -61,7 +61,7 @@ export function createSmsService(kv: MemoryKv, random: () => number, now: () => 
     };
     if (record.uuid !== uuid) return reject(); // 非发起发送的页面 / uuid 丢失
     if (record.smsCode !== smsCode) return reject();
-    const user = db.users.find((u) => u.phone === phone);
+    const user = db.users.find((u) => !u.deleted && u.phone === phone);
     if (!user) fail(ERROR_CODE.PHONE_NOT_BOUND, `phone not bound: ${phone}`); // 理论不可达：send 已校验绑定
     return user;
   }

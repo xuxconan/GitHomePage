@@ -93,7 +93,10 @@ export function createCore(deps: CoreDeps = {}): Core {
 
   const kv = createMemoryKv(now);
   const inventory = createInventoryService(now);
-  const engine = createEngineService(inventory, now, d.random);
+  // engine 先于 auth 创建：会话吊销钩子延迟绑定（闭包到 dispatch 时才取 auth，避免 engine → auth 的循环依赖）
+  const engine = createEngineService(inventory, now, d.random, {
+    revokeUserTokens: (userId) => auth.revokeUserTokens(userId),
+  });
   const sms = createSmsService(kv, d.random, now);
   const query = createQueryService();
   const demo = createDemoService({
@@ -105,7 +108,7 @@ export function createCore(deps: CoreDeps = {}): Core {
       clockOverride = t;
     },
   });
-  const auth = createAuthController({ getDb: () => db, storage: d.storage, hash: d.hash, sms, kv, random: d.random, demo });
+  const auth = createAuthController({ getDb: () => db, storage: d.storage, hash: d.hash, sms, kv, random: d.random, demo, engine });
 
   /** 写入管线：序列化 → 超阈值压缩 → 再序列化 → 保存（D18） */
   function persistDb(): void {
@@ -169,6 +172,7 @@ export function createCore(deps: CoreDeps = {}): Core {
 // ── 公共类型面（深导入禁令下，外部类型引用一律经此转出）──
 export type { SessionPayload };
 export type { MenuNode } from "./data/menus";
+export type { PermissionDef, PermissionKind } from "./domain/permissions";
 export type {
   Bom,
   BomLine,
@@ -186,6 +190,7 @@ export type {
   SalesOrder,
   SessionUser,
   User,
+  UserName,
   WorkOrder,
 } from "./domain/types";
 export type {
@@ -193,6 +198,10 @@ export type {
   CommandType,
   ExchangeResponse,
   QueryListArgs,
+  RoleSaveArgs,
   SmsSendData,
   TransportMethod,
+  UserCreateArgs,
+  UserResetPasswordData,
+  UserUpdateArgs,
 } from "./dtos";

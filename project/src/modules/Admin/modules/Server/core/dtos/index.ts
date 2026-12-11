@@ -1,7 +1,7 @@
 // 对外 DTO 全集（架构文档 §3）：core 唯一出口 index.ts 会转出口需要的类型。
 // 只含类型与两个极简构造器——业务逻辑一律不落在本层。
 import type { BusinessErrorCode } from "../domain/error-codes";
-import type { SessionUser } from "../domain/types";
+import type { DataScope, SessionUser } from "../domain/types";
 
 export type { SessionUser } from "../domain/types";
 export type { BusinessErrorCode } from "../domain/error-codes";
@@ -22,7 +22,9 @@ export type CommandType =
   | "wo.create" | "wo.pick" | "wo.start" | "wo.report" | "wo.cancel"
   | "eco.create" | "eco.submit" | "eco.approve" | "eco.reject" | "eco.release" | "eco.cancel"
   | "eq.maintain" | "eq.resume"
-  | "sys.reset";
+  | "sys.reset"
+  | "user.create" | "user.update" | "user.resetPassword" | "user.delete"
+  | "role.create" | "role.update" | "role.delete";
 
 /** 传输层方法：业务命令 + 免权限命令（三级清单见架构文档 §4.7） */
 export type TransportMethod =
@@ -66,6 +68,42 @@ export interface SmsSendData {
   expiresAt: number;
   cooldownSeconds: number;
   simulated: true;
+}
+
+// ── 账户与角色管理（领域文档 §3.9）——客户端提交的入参形状与返回数据 ──
+// 散列前置（D36）：总线同步而散列异步，user.create / user.resetPassword 的密码经认证控制器散列后才进入命令总线，
+// 客户端只提交明文 password（或不带密码），不接触 passwordHash。
+
+export interface UserCreateArgs {
+  username: string;
+  password: string; // 初始密码：6~32 位、不含空白字符（D36）
+  displayName: string;
+  phone: string;
+  roleIds: string[];
+}
+
+export interface UserUpdateArgs {
+  id: string;
+  displayName: string;
+  phone: string;
+  roleIds: string[];
+}
+
+/** user.resetPassword 成功数据：随机新密码的明文只随本次响应返回一次（供上级转告，服务端不留存） */
+export interface UserResetPasswordData {
+  id: string;
+  password: string;
+}
+
+/** role.create / role.update 入参（update 须带 id） */
+export interface RoleSaveArgs {
+  id?: string;
+  name: string;
+  /** 正整数且严格低于操作者层级；1 = 非管理层，≥ 2 = 管理层（管理类权限点只授管理层） */
+  level: number;
+  dataScope: DataScope;
+  /** 只能从权限目录里选；全集不能超出操作者自己拥有的，且对目录的依赖关系封闭（D32/D34） */
+  permissions: string[];
 }
 
 /** query.list 入参：资源名 ∈ QUERY_RESOURCES（见 query.service） */

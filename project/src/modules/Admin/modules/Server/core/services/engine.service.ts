@@ -5,14 +5,26 @@ import type { BusinessResult, CommandContext, CommandType } from "../dtos";
 import { ok } from "../dtos";
 import { buildSeedDb } from "../data/seed";
 import { ERROR_CODE, fail, isDomainError } from "../domain/error-codes";
-import { COMMAND_PERMISSION, hasPermission, type Permission } from "../domain/permissions";
+import {
+  canManageAccount,
+  canManageRole,
+  COMMAND_PERMISSION,
+  hasPermission,
+  ownsAll,
+  PERMISSION_MAP,
+  type Permission,
+} from "../domain/permissions";
 import { AUTO_TRANSITIONS, TRANSITIONS } from "../domain/transitions";
 import type {
   Bom,
   BomLine,
+  DataScope,
   EcoStatus,
   FactoryDb,
   ProductionOrderStatus,
+  Role,
+  SessionUser,
+  User,
   WorkOrderStatus,
 } from "../domain/types";
 import type { InventoryServiceApi } from "./inventory.service";
@@ -20,9 +32,10 @@ import type { InventoryServiceApi } from "./inventory.service";
 type CommandHandler = (ctx: CommandContext, args: unknown, db: FactoryDb) => unknown;
 
 /** 目标型命令 → 单据清单/args id 字段/实体名（横向数据权限定位 + 转移表查表用）；
- * noTransition = 删除类命令（D22 软删除）：无目标态不进转移表，handler 手动守卫 + 专用错误码 */
+ * noTransition = 删除类命令（D22 软删除）：无目标态不进转移表，handler 手动守卫 + 专用错误码；
+ * manage = 账户/角色的写命令（D32 全覆盖规则，§3.9）：目标定位后由 dispatch 统一校验管理范围 */
 const TARGET_RESOURCE: Partial<
-  Record<CommandType, { list: keyof FactoryDb; entity: string; noTransition?: boolean }>
+  Record<CommandType, { list: keyof FactoryDb; entity: string; noTransition?: boolean; manage?: "user" | "role" }>
 > = {
   "po.update": { list: "purchaseOrders", entity: "po" },
   "po.audit": { list: "purchaseOrders", entity: "po" },
@@ -51,6 +64,11 @@ const TARGET_RESOURCE: Partial<
   "eco.cancel": { list: "ecos", entity: "eco" },
   "eq.maintain": { list: "equipments", entity: "eq" },
   "eq.resume": { list: "equipments", entity: "eq" },
+  "user.update": { list: "users", entity: "user", noTransition: true, manage: "user" },
+  "user.resetPassword": { list: "users", entity: "user", noTransition: true, manage: "user" },
+  "user.delete": { list: "users", entity: "user", noTransition: true, manage: "user" },
+  "role.update": { list: "roles", entity: "role", noTransition: true, manage: "role" },
+  "role.delete": { list: "roles", entity: "role", noTransition: true, manage: "role" },
 };
 
 /** 事件 → args 中目标 id 的字段名（统一 id，唯一例外缺省） */
@@ -65,6 +83,8 @@ export function createEngineService(
   inventory: InventoryServiceApi,
   now: () => number,
   random: () => number,
+  /** 会话吊销钩子（D36）：装配层注入认证控制器的 revokeUserTokens——engine 不反向依赖 auth（避免循环依赖） */
+  hooks: { revokeUserTokens(userId: string): void } = { revokeUserTokens: () => {} },
 ) {
   const round2 = (v: number) => Math.round(v * 100) / 100;
   const genPrice = (base: number) => round2(base * (0.9 + random() * 0.2)); // D16：基准价 ±10%
@@ -78,6 +98,94 @@ export function createEngineService(
   const bump = (doc: { updatedAt: number }) => {
     doc.updatedAt = now();
   };
+
+  // ── 账户与角色管理（领域文档 §2.11/§3.9）：字段读取与规则校验 ──
+  const USERNAME_PATTERN = /^[A-Za-z0-9_]{3,20}$/; // 账号：3~20 位字母/数字/下划线，创建后不可修改（D33）
+  const PHONE_PATTERN = /^1[3-9]\d{9}$/; // 与 auth.controller 同一格式
+  const DATA_SCOPES: readonly DataScope[] = ["all", "department", "own"];
+  const liveUsers = (db: FactoryDb) => db.users.filter((u) => !u.deleted);
+  const liveRoles = (db: FactoryDb) => db.roles.filter((r) => !r.deleted);
+  const samePermissionSet = (a: readonly string[], b: readonly string[]): boolean => {
+    const set = new Set(a);
+    return set.size === new Set(b).size && b.every((p) => set.has(p));
+  };
+
+  function readPhone(raw: unknown): string {
+    if (typeof raw !== "string" || !PHONE_PATTERN.test(raw)) fail(ERROR_CODE.PHONE_FORMAT_INVALID, `bad phone: ${String(raw)}`);
+    return raw;
+  }
+
+  /** 配给账户的角色：每个都必须是操作者可管理的角色（D32）——能把某角色配给账户，就等于能授出它的权限 */
+  function readAssignableRoles(user: SessionUser, db: FactoryDb, raw: unknown): string[] {
+    if (!Array.isArray(raw) || raw.some((id) => typeof id !== "string")) {
+      fail(ERROR_CODE.USER_ROLE_NOT_ASSIGNABLE, "roleIds must be string[]");
+    }
+    const ids = [...new Set(raw as string[])];
+    for (const id of ids) {
+      const role = db.roles.find((r) => r.id === id);
+      if (!role || role.deleted || !canManageRole(user, role)) fail(ERROR_CODE.USER_ROLE_NOT_ASSIGNABLE, `role not assignable: ${id}`);
+    }
+    return ids;
+  }
+
+  /** 角色名称：必填且未被未删除角色占用（excludeId = 编辑时排除自己） */
+  function readRoleName(db: FactoryDb, raw: unknown, excludeId: string | null): string {
+    if (typeof raw !== "string" || raw.trim() === "") fail(ERROR_CODE.ROLE_FIELDS_INVALID, "name required");
+    const name = raw.trim();
+    if (liveRoles(db).some((r) => r.id !== excludeId && r.name === name)) fail(ERROR_CODE.ROLE_NAME_TAKEN, `name taken: ${name}`);
+    return name;
+  }
+
+  /** 角色层级：正整数且严格低于操作者层级（现层级已由管理范围校验保证，这里校验的是新层级） */
+  function readRoleLevel(user: SessionUser, raw: unknown): number {
+    if (typeof raw !== "number" || !Number.isInteger(raw) || raw < 1 || raw >= user.level) {
+      fail(ERROR_CODE.ROLE_LEVEL_INVALID, `level ${String(raw)} not in [1, ${user.level})`);
+    }
+    return raw;
+  }
+
+  function readDataScope(raw: unknown): DataScope {
+    if (typeof raw !== "string" || !(DATA_SCOPES as readonly string[]).includes(raw)) {
+      fail(ERROR_CODE.ROLE_FIELDS_INVALID, `bad dataScope: ${String(raw)}`);
+    }
+    return raw as DataScope;
+  }
+
+  function readPermissionList(raw: unknown): string[] {
+    if (!Array.isArray(raw) || raw.some((p) => typeof p !== "string")) {
+      fail(ERROR_CODE.ROLE_FIELDS_INVALID, "permissions must be string[]");
+    }
+    return [...new Set(raw as string[])];
+  }
+
+  /** 角色权限集合的统一校验（I16~I18）：目录内 → 授权上限 → 授予守卫 → 超管专属 → 克隆规则 → 依赖封闭。
+   *  permissionSetChanged = 新建恒真；编辑时权限集合是否发生变化（仅改名不动权限不比较克隆） */
+  function checkRolePermissions(user: SessionUser, permissions: readonly string[], level: number, permissionSetChanged: boolean): void {
+    for (const p of permissions) {
+      if (p === "*") fail(ERROR_CODE.ROLE_SUPERADMIN_ONLY, "wildcard is not grantable");
+      const def = PERMISSION_MAP.get(p);
+      if (!def) fail(ERROR_CODE.PERMISSION_UNKNOWN, `unknown permission: ${p}`);
+      if (!ownsAll(user, [p])) fail(ERROR_CODE.ROLE_PERMISSION_DENIED, `permission not owned: ${p}`);
+      if (def.management && level < 2) fail(ERROR_CODE.ROLE_MANAGEMENT_LEVEL_REQUIRED, `management permission on level ${level}: ${p}`);
+      if (def.superadminOnly) fail(ERROR_CODE.ROLE_SUPERADMIN_ONLY, `superadmin only: ${p}`);
+    }
+    // 克隆规则（D32）：不能创建或改成与操作者自己权限完全相同的角色——否则同权限角色可以量产
+    if (permissionSetChanged && samePermissionSet(permissions, user.permissions)) fail(ERROR_CODE.ROLE_CLONE_FORBIDDEN);
+    // 权限依赖（I18，目录 dependsOn 列）：持有 X 就必须持有 X 的全部依赖权限
+    const held = new Set(permissions);
+    for (const p of permissions) {
+      for (const dep of PERMISSION_MAP.get(p)?.dependsOn ?? []) {
+        if (!held.has(dep)) fail(ERROR_CODE.ROLE_PERMISSION_DEPENDENCY, `${p} depends on ${dep}`);
+      }
+    }
+  }
+
+  /** 角色的权限/层级/数据范围变化后吊销全部持有者的会话（会话快照里没有角色名，仅改名不吊销） */
+  function revokeRoleHolders(db: FactoryDb, roleId: string): void {
+    for (const u of liveUsers(db)) {
+      if (u.roleIds.includes(roleId)) hooks.revokeUserTokens(u.id);
+    }
+  }
 
   /** 冲突自动失效（D30/I15）：同产品同基线的其他在途单 → obsolete（已失效终态）。
    * 在 approve/release 事务内调用——批准即排他，杜绝同基线两单先后发布互相顶替（I6 前置保障）；
@@ -682,6 +790,110 @@ export function createEngineService(
       return { id: eq.id };
     },
 
+    // ── 8xxx 账户与角色管理（领域文档 §3.9）──
+    // 主数据无状态机：不占转移表；目标定位与管理范围校验（D32 全覆盖规则）由 dispatch 按 TARGET_RESOURCE.manage 统一执行
+    "user.create": (ctx, args, db) => {
+      // 散列前置（D36）：明文密码经认证控制器散列后才进总线（密码策略也在散列前校验），这里只收 passwordHash
+      const a = (args ?? {}) as { username?: unknown; passwordHash?: unknown; displayName?: unknown; phone?: unknown; roleIds?: unknown };
+      const username = a.username;
+      if (
+        typeof username !== "string" || !USERNAME_PATTERN.test(username) ||
+        typeof a.displayName !== "string" || a.displayName.trim() === ""
+      ) {
+        fail(ERROR_CODE.USER_FIELDS_INVALID, "username must be 3~20 [A-Za-z0-9_], displayName required");
+      }
+      if (typeof a.passwordHash !== "string" || a.passwordHash === "") fail(ERROR_CODE.PASSWORD_POLICY, "passwordHash required");
+      const phone = readPhone(a.phone);
+      if (liveUsers(db).some((u) => u.username === username)) fail(ERROR_CODE.USER_USERNAME_TAKEN, `username taken: ${username}`);
+      if (liveUsers(db).some((u) => u.phone === phone)) fail(ERROR_CODE.USER_PHONE_TAKEN, `phone taken: ${phone}`);
+      const roleIds = readAssignableRoles(ctx.user, db, a.roleIds);
+      db.seq.u += 1;
+      const id = `U-${String(db.seq.u).padStart(3, "0")}`;
+      const at = now();
+      db.users.push({
+        id,
+        username,
+        passwordHash: a.passwordHash,
+        phone,
+        displayName: a.displayName.trim(),
+        roleIds,
+        deleted: false,
+        createdAt: at,
+        updatedAt: at,
+      });
+      return { id };
+    },
+    "user.update": (ctx, args, db) => {
+      const a = (args ?? {}) as { id?: unknown; displayName?: unknown; phone?: unknown; roleIds?: unknown };
+      const user = findOr404(db.users, targetIdOf(a), "user"); // 目标定位 + 管理范围校验已在 dispatch 完成
+      if (typeof a.displayName !== "string" || a.displayName.trim() === "") fail(ERROR_CODE.USER_FIELDS_INVALID, "displayName required");
+      const phone = readPhone(a.phone);
+      if (liveUsers(db).some((u) => u.id !== user.id && u.phone === phone)) fail(ERROR_CODE.USER_PHONE_TAKEN, `phone taken: ${phone}`);
+      const roleIds = readAssignableRoles(ctx.user, db, a.roleIds);
+      user.displayName = a.displayName.trim();
+      user.phone = phone;
+      user.roleIds = roleIds;
+      bump(user);
+      hooks.revokeUserTokens(user.id); // 角色可能变化：吊销会话，消除客户端的过期快照（D36）
+      return { id: user.id };
+    },
+    "user.resetPassword": (ctx, args, db) => {
+      const a = (args ?? {}) as { id?: unknown; passwordHash?: unknown };
+      const user = findOr404(db.users, targetIdOf(a), "user");
+      if (typeof a.passwordHash !== "string" || a.passwordHash === "") fail(ERROR_CODE.PASSWORD_POLICY, "passwordHash required");
+      user.passwordHash = a.passwordHash; // 随机密码的散列；明文只在认证控制器的响应里出现一次
+      bump(user);
+      hooks.revokeUserTokens(user.id);
+      return { id: user.id };
+    },
+    "user.delete": (ctx, args, db) => {
+      const user = findOr404(db.users, targetIdOf(args), "user");
+      user.deleted = true; // 软删除（D33，口径同 D25）：不可登录、不可被管理；名下单据与审计字段保留
+      bump(user);
+      hooks.revokeUserTokens(user.id);
+      return { id: user.id };
+    },
+    "role.create": (ctx, args, db) => {
+      const a = (args ?? {}) as { name?: unknown; level?: unknown; dataScope?: unknown; permissions?: unknown };
+      const name = readRoleName(db, a.name, null);
+      const level = readRoleLevel(ctx.user, a.level);
+      const dataScope = readDataScope(a.dataScope);
+      const permissions = readPermissionList(a.permissions);
+      checkRolePermissions(ctx.user, permissions, level, true); // 新建一律比较克隆
+      db.seq.role += 1;
+      const id = `ROLE-${String(db.seq.role).padStart(4, "0")}`;
+      const at = now();
+      db.roles.push({ id, name, level, permissions, dataScope, deleted: false, createdAt: at, updatedAt: at });
+      return { id };
+    },
+    "role.update": (ctx, args, db) => {
+      const a = (args ?? {}) as { id?: unknown; name?: unknown; level?: unknown; dataScope?: unknown; permissions?: unknown };
+      const role = findOr404(db.roles, targetIdOf(a), "role"); // 现层级 < 操作者层级已由管理范围校验保证
+      const name = readRoleName(db, a.name, role.id);
+      const level = readRoleLevel(ctx.user, a.level);
+      const dataScope = readDataScope(a.dataScope);
+      const permissions = readPermissionList(a.permissions);
+      const permissionSetChanged = !samePermissionSet(permissions, role.permissions);
+      checkRolePermissions(ctx.user, permissions, level, permissionSetChanged); // 克隆规则仅在权限集合变化时比较
+      const snapshotChanged = permissionSetChanged || level !== role.level || dataScope !== role.dataScope; // 须在落账前比较
+      role.name = name;
+      role.level = level;
+      role.dataScope = dataScope;
+      role.permissions = permissions;
+      bump(role);
+      if (snapshotChanged) revokeRoleHolders(db, role.id); // 权限/层级/数据范围变化 → 持有者的会话快照过期
+      return { id: role.id };
+    },
+    "role.delete": (ctx, args, db) => {
+      const role = findOr404(db.roles, targetIdOf(args), "role");
+      if (liveUsers(db).some((u) => u.roleIds.includes(role.id))) {
+        fail(ERROR_CODE.ROLE_IN_USE, `role in use: ${role.id}`, role.id); // 引用拒删，防悬挂 roleIds
+      }
+      role.deleted = true;
+      bump(role);
+      return { id: role.id };
+    },
+
     // ── 系统 ──
     "sys.reset": (ctx, args, db) => {
       // 就地重建种子（保持引用稳定：engine/transport 闭包持有的 db 不失效）
@@ -718,6 +930,13 @@ export function createEngineService(
         // own 语义（D14）：单据按 createdBy 校验；设备等主数据无归属概念，跳过
         if (ctx.user.dataScope === "own" && typeof target1.createdBy === "string" && target1.createdBy !== ctx.user.id) {
           fail(ERROR_CODE.FORBIDDEN, `dataScope own: ${targetSpec.entity} ${target1.id} not owned`);
+        }
+        // 管理范围（D32 全覆盖规则，§3.9）：账户/角色的写命令只作用于操作者可管理的对象
+        if (targetSpec.manage === "role" && !canManageRole(ctx.user, target1 as unknown as Role)) {
+          fail(ERROR_CODE.ROLE_OUT_OF_SCOPE, `role out of scope: ${target1.id}`, target1.id);
+        }
+        if (targetSpec.manage === "user" && !canManageAccount(ctx.user, target1 as unknown as User, db.roles)) {
+          fail(ERROR_CODE.USER_OUT_OF_SCOPE, `user out of scope: ${target1.id}`, target1.id);
         }
         target = { status: target1.status ?? "" };
         // 转移表白名单（I3/I12）：create 类不在 TARGET_RESOURCE（无目标态），引擎事件不经 dispatch；

@@ -157,13 +157,19 @@ export interface Eco extends AuditFields {
 export interface User {
   readonly id: string; // U-001 递增
   readonly username: string; // 登录名：3~20 位字母/数字/下划线，未删除账户内唯一；创建后不可修改（D33）
-  readonly passwordHash: string; // 不可逆散列（D15/C13），只比对不还原；密码策略 6~32 位不含空白（D36）
-  readonly phone: string; // 唯一（未删除账户内），短信登录标识（D17）
+  passwordHash: string; // 不可逆散列（D15/C13），只比对不还原；密码策略 6~32 位不含空白（D36）；重置密码时更新
+  phone: string; // 未删除账户内唯一，短信登录标识（D17）；账户管理里可修改
   displayName: string;
   roleIds: string[];
   deleted: boolean; // 软删除标记（D33，口径同 D25）：删除后不可登录、不可被管理
   createdAt: number;
   updatedAt: number;
+}
+
+/** 用户名字典的一行（query.list("users")，D35）：单据列表把创建人/审核人 id 翻成姓名用的最小投影；含已删除账户（D25 成文例外） */
+export interface UserName {
+  readonly id: string;
+  readonly displayName: string;
 }
 
 export type DataScope = "all" | "department" | "own";

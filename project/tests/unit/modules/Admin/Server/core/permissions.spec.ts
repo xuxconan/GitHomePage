@@ -24,6 +24,8 @@ const ALL_COMMANDS: CommandType[] = [
   "eco.create", "eco.submit", "eco.approve", "eco.reject", "eco.release", "eco.cancel",
   "eq.maintain", "eq.resume",
   "sys.reset",
+  "user.create", "user.update", "user.resetPassword", "user.delete",
+  "role.create", "role.update", "role.delete",
 ];
 
 describe("permissions 权限映射", () => {

@@ -4,20 +4,26 @@
 // 会话存储升级为 { token, user }；此后请求报文携带 token，服务端先验 token 再执行；
 // token 无效/过期 → 业务码 1001（会话失效，与 401 传输密钥失效分层）；登出吊销 token。
 // 四要素（领域文档 D17 v1.5）与错误分离校验顺序不变；凭据走不可逆散列比对（D15/C13）。
+// 账户与角色管理（v1.2-r23，D33/D36）：token 按账户建索引，账户或其所挂角色的权限变更后吊销会话；
+// 散列前置——命令总线同步而散列异步，user.create / user.resetPassword 的密码在这里完成散列后才进总线。
 import { STORAGE_KEYS, type StorageAdapter } from "../data/storage";
 import { filterMenus, MENU_TREE, type MenuNode } from "../data/menus";
 import { buildSessionUser } from "../domain/permissions";
 import { ERROR_CODE, fail } from "../domain/error-codes";
 import { ok, type BusinessResult } from "../dtos";
 import type { FactoryDb, Role, SessionUser, User } from "../domain/types";
+import type { createEngineService } from "../services/engine.service";
 import type { MemoryKv } from "../services/kv.service";
 import type { HashAlgorithm } from "../security/hash";
 import type { createSmsService } from "../services/sms.service";
 
 type SmsService = ReturnType<typeof createSmsService>;
+type Engine = ReturnType<typeof createEngineService>;
 
 const TOKEN_TTL_MS = 2 * 60 * 60 * 1000;
 const PHONE_PATTERN = /^1[3-9]\d{9}$/;
+/** 密码策略（D36）：6~32 位且不含空白字符 */
+const PASSWORD_PATTERN = /^\S{6,32}$/;
 
 /** 登录会话凭证（客户端会话存储形状）：token 由服务端签发，user 为角色快照 */
 export interface SessionPayload {
@@ -40,6 +46,12 @@ export interface AuthController {
   /** 吊销 token + 清理会话存储 */
   logout(token: string | undefined): BusinessResult<null>;
   menus(token: string | undefined): BusinessResult<MenuNode[]>;
+  /** 吊销某账户的全部 token（D36 会话吊销）：账户或其所挂角色的权限变更后，客户端的过期快照随之失效 */
+  revokeUserTokens(userId: string): void;
+  /** 散列前置（D36）：user.create 的明文密码在进入命令总线前完成散列（密码策略也在散列前校验），handler 只收 passwordHash */
+  createUser(user: SessionUser, args: unknown): Promise<BusinessResult<unknown>>;
+  /** 上级重置密码（D36）：生成随机 6 位数字密码，散列后进总线；明文只随本次响应返回一次，服务端不留存 */
+  resetPassword(user: SessionUser, args: unknown): Promise<BusinessResult<unknown>>;
 }
 
 export function createAuthController(deps: {
@@ -50,6 +62,7 @@ export function createAuthController(deps: {
   kv: MemoryKv;
   random: () => number;
   demo: { ensureDemoData(user: SessionUser): void };
+  engine: Engine;
 }): AuthController {
   function rolesOf(db: FactoryDb, user: User): Role[] {
     const roles: Role[] = [];
@@ -60,10 +73,16 @@ export function createAuthController(deps: {
     return roles;
   }
 
+  /** 某账户名下的全部 token（按账户的索引，供会话吊销用；索引随每次签发续期，恒不早于其中的 token 过期） */
+  function tokensOf(userId: string): string[] {
+    return (deps.kv.get(`auth:user-tokens:${userId}`) as string[] | undefined) ?? [];
+  }
+
   /** 签发随机 token：内存 KV 持有（userId → 会话用户），TTL 2h，服务端权威 */
   function issueToken(user: User): string {
     const token = Array.from({ length: 32 }, () => "0123456789abcdef"[Math.floor(deps.random() * 16)]).join("");
     deps.kv.set(`auth:token:${token}`, user.id, TOKEN_TTL_MS);
+    deps.kv.set(`auth:user-tokens:${user.id}`, [...tokensOf(user.id), token], TOKEN_TTL_MS);
     return token;
   }
 
@@ -91,8 +110,8 @@ export function createAuthController(deps: {
         fail(ERROR_CODE.PHONE_FORMAT_INVALID, `bad phone format: ${phone}`); // 服务端兜底（前端发送前已本地拦截）
       }
       // 登录信息匹配（账号+密码(hash)+手机号指向同一用户）——失败 8001；此时不消费验证码不计尝试，
-      // 用户改对密码即可用原验证码重试（码 TTL 5 分钟兜底）
-      const user = deps.getDb().users.find((u) => u.username === username) ?? null;
+      // 用户改对密码即可用原验证码重试（码 TTL 5 分钟兜底）；软删除账户等同不存在（D33）
+      const user = deps.getDb().users.find((u) => !u.deleted && u.username === username) ?? null;
       let loginOk = false;
       if (user && user.phone === phone) {
         const digest = await deps.hash.digest(password);
@@ -114,13 +133,13 @@ export function createAuthController(deps: {
       return ok(payload);
     },
 
-    /** token → 会话用户：KV 查 userId → 按当前角色快照重建（无效/过期/用户不存在 → null） */
+    /** token → 会话用户：KV 查 userId → 按当前角色快照重建（无效/过期/用户不存在或已删除 → null） */
     verifyToken(token) {
       if (typeof token !== "string" || token === "") return null;
       const userId = deps.kv.get(`auth:token:${token}`);
       if (typeof userId !== "string") return null; // 惰性过期或已吊销
       const user = deps.getDb().users.find((u) => u.id === userId);
-      if (!user) return null;
+      if (!user || user.deleted) return null; // 软删除账户的会话随之失效（D33）
       return buildSessionUser(user, rolesOf(deps.getDb(), user));
     },
 
@@ -136,6 +155,31 @@ export function createAuthController(deps: {
       const user = this.verifyToken(token);
       if (!user) fail(ERROR_CODE.FORBIDDEN, "session token invalid");
       return ok(filterMenus(MENU_TREE, user.permissions));
+    },
+
+    revokeUserTokens(userId) {
+      for (const token of tokensOf(userId)) deps.kv.delete(`auth:token:${token}`);
+      deps.kv.delete(`auth:user-tokens:${userId}`);
+    },
+
+    async createUser(user, args) {
+      const { password, ...rest } = (args ?? {}) as { password?: unknown } & Record<string, unknown>;
+      if (typeof password !== "string" || !PASSWORD_PATTERN.test(password)) {
+        fail(ERROR_CODE.PASSWORD_POLICY, "password must be 6~32 non-whitespace chars");
+      }
+      const passwordHash = await deps.hash.digest(password);
+      return deps.engine.dispatch(deps.getDb(), { user }, "user.create", { ...rest, passwordHash });
+    },
+
+    async resetPassword(user, args) {
+      const password = String(Math.floor(deps.random() * 1_000_000)).padStart(6, "0"); // 随机 6 位数字密码
+      const passwordHash = await deps.hash.digest(password);
+      const result = await deps.engine.dispatch(deps.getDb(), { user }, "user.resetPassword", {
+        ...(args as { id?: unknown } | undefined),
+        passwordHash,
+      });
+      // 被拦（管理范围外等）时生成的密码作废：只有成功才把明文随响应带回一次
+      return result.code === ERROR_CODE.OK ? ok({ ...(result.data as { id: string }), password }) : result;
     },
   };
 }

@@ -223,14 +223,13 @@ describe("dispatch 命令总线（po:create 端到端）", () => {
     expect(badResource.body?.code).toBe(ERROR_CODE.UNKNOWN_RESOURCE);
   });
 
-  it("users 查询凭据脱敏（v1.2-r20，C13）：任何登录账户拉不到 passwordHash", async () => {
+  it("users 查询收紧为名字字典（v1.2-r23，D35）：只回 id 与姓名——凭据、手机号都不外泄", async () => {
     const r = await call(h.core, "query.list", { resource: "users" });
     expect(r.body?.code).toBe(0);
     const users = r.body?.data as Record<string, unknown>[];
     expect(users.length).toBeGreaterThan(0);
     for (const user of users) {
-      expect(user).toHaveProperty("username"); // 投影保留业务字段
-      expect(user).not.toHaveProperty("passwordHash"); // 哈希永不外泄
+      expect(Object.keys(user).sort()).toEqual(["displayName", "id"]);
     }
   });
 });
