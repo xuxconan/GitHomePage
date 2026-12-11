@@ -1,7 +1,7 @@
 // 采购域 Model（MVC，对齐 Login 模块结构）：reactive 状态 + defineProperty 按大写键暴露。
 import { reactive } from "vue";
 
-import type { Material, PurchaseOrder, User } from "../../../../Server/core";
+import type { Material, PurchaseOrder, UserName } from "../../../../Server/core";
 
 /** 新建页行项目草稿 */
 export interface PoLineDraft {
@@ -21,7 +21,7 @@ type IModelProps = {
   /** 物料字典（新建页下拉） */
   materials: Material[];
   /** 用户字典（列表创建人/审核人名字关联，D20） */
-  users: User[];
+  users: UserName[];
   // ── 新建表单 ──
   supplier: string;
   lines: PoLineDraft[];

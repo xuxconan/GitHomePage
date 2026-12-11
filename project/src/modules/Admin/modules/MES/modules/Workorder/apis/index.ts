@@ -1,5 +1,5 @@
 // 工单域业务 API（MVC apis 层，D5）：wo.create/pick/start/report/cancel + 查询。
-import type { Bom, Equipment, InventoryItem, InventoryMovement, ProductionOrder, User, WorkOrder } from "../../../../Server/core";
+import type { Bom, Equipment, InventoryItem, InventoryMovement, ProductionOrder, UserName, WorkOrder } from "../../../../Server/core";
 import { transportStub } from "../../../../../stub";
 
 /** 工单列表（dataScope 过滤在服务端；WO 无 approvedAt，仅 createdAt 可服务端排序，D24） */
@@ -24,7 +24,7 @@ export function QueryInventory() {
 
 /** 用户字典（创建人名字关联，D20 同 ERP） */
 export function QueryUsers() {
-  return transportStub.request<User[]>("query.list", { resource: "users" });
+  return transportStub.request<UserName[]>("query.list", { resource: "users" });
 }
 
 /** 设备列表（执行页统计"空闲/维护中"；跨域只读引用，同 d4 §2 约定） */

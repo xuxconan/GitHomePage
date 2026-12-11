@@ -1,5 +1,5 @@
 // 变更域业务 API（MVC apis 层，D6）：eco.create/submit/approve/release/reject/cancel + 查询。
-import type { Bom, Eco, Material, User } from "../../../../Server/core";
+import type { Bom, Eco, Material, UserName } from "../../../../Server/core";
 import { transportStub } from "../../../../../stub";
 
 /** 变更单列表（dataScope 过滤在服务端；ECO 无 approvedAt，仅 createdAt 可服务端排序，D24） */
@@ -19,7 +19,7 @@ export function QueryBoms() {
 
 /** 用户字典（创建人名字关联，D20 同 ERP） */
 export function QueryUsers() {
-  return transportStub.request<User[]>("query.list", { resource: "users" });
+  return transportStub.request<UserName[]>("query.list", { resource: "users" });
 }
 
 export interface EcoCreateArgs {

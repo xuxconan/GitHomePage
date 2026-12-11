@@ -2,7 +2,7 @@
 // 发货为行级（so.ship {id, productCode, qty}），库存不足由服务端守卫回码（SO_SHIP_STOCK_SHORT）。
 import AdminController from "../../../../../controller";
 
-import type { BusinessResult, Material, SalesOrder, User } from "../../../../Server/core";
+import type { BusinessResult, Material, SalesOrder, UserName } from "../../../../Server/core";
 
 import Model from "./model";
 
@@ -88,7 +88,7 @@ class Controller {
   /** 用户字典（创建人/审核人名字关联，D20） */
   async LoadUsers(): Promise<void> {
     const result = await QueryUsers();
-    if (result.code === 0) this.Users = result.data as User[];
+    if (result.code === 0) this.Users = result.data as UserName[];
   }
 
   /** id → displayName（未装载/未命中回退 id） */

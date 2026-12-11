@@ -2,7 +2,7 @@
 // 错误提示词一律读 ERROR_MESSAGES（服务端只回码，C14）；命令成功后整体重查列表（本地不改行数据）。
 import AdminController from "../../../../../controller";
 
-import type { BusinessResult, Material, PurchaseOrder, User } from "../../../../Server/core";
+import type { BusinessResult, Material, PurchaseOrder, UserName } from "../../../../Server/core";
 
 
 import Model from "./model";
@@ -90,7 +90,7 @@ class Controller {
   /** 用户字典（创建人/审核人名字关联，D20） */
   async LoadUsers(): Promise<void> {
     const result = await QueryUsers();
-    if (result.code === 0) this.Users = result.data as User[];
+    if (result.code === 0) this.Users = result.data as UserName[];
   }
 
   /** id → displayName（未装载/未命中回退 id） */

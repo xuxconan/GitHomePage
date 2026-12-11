@@ -2,7 +2,7 @@
 // 列表 / 新建 / 执行三页共用本 Model（同 ERP 域 List/Create 共用模式）。
 import { reactive } from "vue";
 
-import type { Bom, Equipment, InventoryItem, InventoryMovement, ProductionOrder, User, WorkOrder } from "../../../../Server/core";
+import type { Bom, Equipment, InventoryItem, InventoryMovement, ProductionOrder, UserName, WorkOrder } from "../../../../Server/core";
 
 type IModelProps = {
   orders: WorkOrder[];
@@ -14,7 +14,7 @@ type IModelProps = {
   productionOrders: ProductionOrder[];
   boms: Bom[];
   inventoryItems: InventoryItem[];
-  users: User[];
+  users: UserName[];
   equipments: Equipment[];
   movements: InventoryMovement[];
   // ── 执行页（工作台）──

@@ -2,7 +2,7 @@
 // 列表 / 新建两页共用本 Model（同 MES Workorder 多页共用模式）。
 import { reactive } from "vue";
 
-import type { Bom, Eco, Material, User } from "../../../../Server/core";
+import type { Bom, Eco, Material, UserName } from "../../../../Server/core";
 
 /** 新建页行项目草稿（变更后完整明细，非增量 diff） */
 export interface EcoLineDraft {
@@ -19,7 +19,7 @@ type IModelProps = {
   /** 引用字典：物料（成品/原料下拉 + 明细名称关联）/ BOM（基线对照① + 发布预览版本号②）/ 用户（创建人名字） */
   materials: Material[];
   boms: Bom[];
-  users: User[];
+  users: UserName[];
   // ── 新建表单 ──
   productCode: string;
   lines: EcoLineDraft[];

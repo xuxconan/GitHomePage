@@ -9,7 +9,7 @@ import type {
   InventoryItem,
   InventoryMovement,
   ProductionOrder,
-  User,
+  UserName,
   WorkOrder,
 } from "../../../../Server/core";
 
@@ -131,7 +131,7 @@ class Controller {
     if (mos.code === 0) this.ProductionOrders = mos.data as ProductionOrder[];
     if (boms.code === 0) this.Boms = boms.data as Bom[];
     if (inventory.code === 0) this.InventoryItems = inventory.data as InventoryItem[];
-    if (users.code === 0) this.Users = users.data as User[];
+    if (users.code === 0) this.Users = users.data as UserName[];
     if (equipments.code === 0) this.Equipments = equipments.data as Equipment[];
     if (movements.code === 0) this.Movements = movements.data as InventoryMovement[];
   }

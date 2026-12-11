@@ -4,7 +4,7 @@
 // submitted 后生效 BOM 若被并发变更，approve 由服务端基线漂移守卫（6004）拦截。
 import AdminController from "../../../../../controller";
 
-import type { Bom, BusinessResult, Eco, Material, User } from "../../../../Server/core";
+import type { Bom, BusinessResult, Eco, Material, UserName } from "../../../../Server/core";
 
 import Model from "./model";
 
@@ -90,7 +90,7 @@ class Controller {
     const [materials, boms, users] = await Promise.all([QueryMaterials(), QueryBoms(), QueryUsers()]);
     if (materials.code === 0) this.Materials = materials.data as Material[];
     if (boms.code === 0) this.Boms = boms.data as Bom[];
-    if (users.code === 0) this.Users = users.data as User[];
+    if (users.code === 0) this.Users = users.data as UserName[];
   }
 
   /** id → displayName（未装载/未命中回退 id） */

@@ -10,10 +10,10 @@ import Create from "@/modules/Admin/modules/PLM/modules/Eco/views/Create.vue";
 import EcoController from "@/modules/Admin/modules/PLM/modules/Eco/controller";
 import { useToasts } from "@/modules/Admin/components/Toast/toast";
 
-import type { Bom, Eco, Material, User } from "@/modules/Admin/modules/Server/core";
+import type { Bom, Eco, Material, UserName } from "@/modules/Admin/modules/Server/core";
 
-const MOCK_USERS: User[] = [
-  { id: "U-001", username: "admin", passwordHash: "x", phone: "18500000000", displayName: "超级管理员", roleIds: [], deleted: false, createdAt: 0, updatedAt: 0 },
+const MOCK_USERS: UserName[] = [
+  { id: "U-001", displayName: "超级管理员" },
 ];
 
 const MOCK_MATERIALS: Material[] = [

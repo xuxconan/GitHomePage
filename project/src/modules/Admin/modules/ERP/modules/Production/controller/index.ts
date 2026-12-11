@@ -3,7 +3,7 @@
 // in_production/completed 由 MES 工单推进，本域只读展示（D5 接管）。
 import AdminController from "../../../../../controller";
 
-import type { BusinessResult, Material, ProductionOrder, User } from "../../../../Server/core";
+import type { BusinessResult, Material, ProductionOrder, UserName } from "../../../../Server/core";
 
 import Model from "./model";
 
@@ -90,7 +90,7 @@ class Controller {
   /** 用户字典（创建人/审核人名字关联，D20） */
   async LoadUsers(): Promise<void> {
     const result = await QueryUsers();
-    if (result.code === 0) this.Users = result.data as User[];
+    if (result.code === 0) this.Users = result.data as UserName[];
   }
 
   /** id → displayName（未装载/未命中回退 id） */

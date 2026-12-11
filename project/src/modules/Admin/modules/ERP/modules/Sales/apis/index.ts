@@ -1,5 +1,5 @@
 // 销售域业务 API（MVC apis 层，v1.2-r13 审核流）：so.create/update/audit/delete/ship/archive + 查询。
-import type { SalesOrder, User } from "../../../../Server/core";
+import type { SalesOrder, UserName } from "../../../../Server/core";
 import { transportStub } from "../../../../../stub";
 
 /** 销售单列表（dataScope 过滤在服务端） */
@@ -9,7 +9,7 @@ export function QuerySalesOrders(sort?: { field: "createdAt" | "approvedAt"; ord
 
 /** 用户字典（创建人/审核人名字关联，D20） */
 export function QueryUsers() {
-  return transportStub.request<User[]>("query.list", { resource: "users" });
+  return transportStub.request<UserName[]>("query.list", { resource: "users" });
 }
 
 /** 成品字典（新建页行项目下拉） */

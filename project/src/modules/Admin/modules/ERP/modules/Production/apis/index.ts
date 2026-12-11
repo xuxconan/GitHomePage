@@ -1,5 +1,5 @@
 // 生产域业务 API（MVC apis 层，v1.2-r13 审核流）：mo.create/update/audit/delete/release/cancel/archive + 查询。
-import type { ProductionOrder, User } from "../../../../Server/core";
+import type { ProductionOrder, UserName } from "../../../../Server/core";
 import { transportStub } from "../../../../../stub";
 
 /** 生产订单列表（dataScope 过滤在服务端） */
@@ -9,7 +9,7 @@ export function QueryProductionOrders(sort?: { field: "createdAt" | "approvedAt"
 
 /** 用户字典（创建人/审核人名字关联，D20） */
 export function QueryUsers() {
-  return transportStub.request<User[]>("query.list", { resource: "users" });
+  return transportStub.request<UserName[]>("query.list", { resource: "users" });
 }
 
 /** 成品字典（新建页下拉） */
