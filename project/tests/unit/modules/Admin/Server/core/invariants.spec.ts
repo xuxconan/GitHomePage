@@ -388,9 +388,9 @@ describe("I13 横向越权（own 数据权限）", () => {
     const engine = createEngineService(createInventoryService(() => now), () => now, Math.random);
     const db = buildSeedDb();
     // 种子态造一张他人（U-001/admin）采购单：admin ctx 建单后，切换 own 用户 U-002 尝试审核（v1.8：cancel 废除改用 audit）
-    const adminCtx = { user: { id: "U-001", username: "admin", displayName: "管理员", roleIds: [], permissions: ["po:create", "po:audit"], dataScope: "all" as const } };
+    const adminCtx = { user: { id: "U-001", username: "admin", displayName: "管理员", roleIds: [], permissions: ["po:create", "po:audit"], dataScope: "all" as const, level: 9 } };
     expect(engine.dispatch(db, adminCtx, "po.create", { supplier: "S", lines: [{ materialCode: "A", qty: 5 }] }).code).toBe(OK);
-    const intruderCtx = { user: { id: "U-002", username: "intruder", displayName: "入侵者", roleIds: [], permissions: ["po:create", "po:audit"], dataScope: "own" as const } };
+    const intruderCtx = { user: { id: "U-002", username: "intruder", displayName: "入侵者", roleIds: [], permissions: ["po:create", "po:audit"], dataScope: "own" as const, level: 1 } };
     const before = (db.purchaseOrders[0] as { status: string }).status;
     const r = engine.dispatch(db, intruderCtx, "po.audit", { id: "PO-0001", pass: true }); // 他人单据
     expect(r.code).toBe(ERROR_CODE.FORBIDDEN);

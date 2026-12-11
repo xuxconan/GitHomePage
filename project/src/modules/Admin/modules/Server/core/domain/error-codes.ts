@@ -1,7 +1,7 @@
 // 业务错误码与提示词——单一文件（C14），前后端共用：
 // 服务端只回错误码（提示词自动取自本文件），前端读本文件的提示词显示。
 // 0 = 业务成功；错误码四位分段制（v1.6，领域文档 §3.8）：
-//   千位 = 业务域（1 通用引擎 / 2 采购 / 3 销售 / 4 生产 / 5 工单 / 6 变更 / 7 设备 / 8 认证会话 / 9 短信），
+//   千位 = 业务域（1 通用引擎 / 2 采购 / 3 销售 / 4 生产 / 5 工单 / 6 变更 / 7 设备 / 8 认证与权限 / 9 短信），
 //   段内自 001 递增，每域至多 999 个；新业务错误必须创建新码，禁止复用他码。
 // 与网络状态码（200/401/500）分层，语义见架构文档 §4.7。
 
@@ -58,12 +58,29 @@ export const ERROR_CODE = {
   ECO_NO_CHANGE: 6003, // 与当前生效 BOM 相同，无实质变更（create 即拦 D31；submit 为基线漂移后巧合相同的兜底）
   ECO_BASELINE_DRIFT: 6004, // 变更基线已漂移（生效版本已变化），须重新提交（approve 校验；release 防御性复用，D30 后结构性不可达）
   // ── 7xxx 设备（预留：维护/恢复的占用互斥由转移表 1002 把关，暂无专用码）──
-  // ── 8xxx 认证与会话 ──
+  // ── 8xxx 认证与权限（v2.4 起段名由"认证会话"扩为"认证与权限"，D32~D37）──
   AUTH_FAILED: 8001, // 登录信息不匹配（账号/密码/手机号，统一文案防枚举）
   LOGIN_FIELDS_INCOMPLETE: 8002, // 登录四要素字段不完整（服务端兜底）
   PHONE_FORMAT_INVALID: 8003, // 手机号格式不正确（服务端兜底）
   NO_SESSION: 8004, // 免权限点但需登录态的方法无会话（query.list 等）
   UNKNOWN_RESOURCE: 8005, // query.list 未知资源名
+  USER_FIELDS_INVALID: 8006, // 账户字段不合法（账号 3~20 位字母/数字/下划线、姓名必填，D33）
+  USER_USERNAME_TAKEN: 8007, // 账号已被未删除账户占用
+  USER_PHONE_TAKEN: 8008, // 手机号已被未删除账户占用
+  USER_OUT_OF_SCOPE: 8009, // 目标账户不在操作者的管理范围内（D32 全覆盖规则）
+  USER_ROLE_NOT_ASSIGNABLE: 8010, // 配给账户的角色不存在或不是操作者可管理的角色
+  PASSWORD_POLICY: 8011, // 密码不符合策略（6~32 位、不含空白字符，D36）
+  ROLE_FIELDS_INVALID: 8012, // 角色字段不合法（名称必填）
+  ROLE_NAME_TAKEN: 8013, // 角色名称已被未删除角色占用
+  ROLE_LEVEL_INVALID: 8014, // 角色层级不合法（须为正整数且低于操作者层级，D32）
+  ROLE_OUT_OF_SCOPE: 8015, // 目标角色不在操作者的管理范围内（D32 全覆盖规则）
+  ROLE_PERMISSION_DENIED: 8016, // 授予了操作者自己没有的权限（授权上限）
+  ROLE_MANAGEMENT_LEVEL_REQUIRED: 8017, // 管理类权限点只能授予层级 ≥ 2 的角色（授予守卫）
+  ROLE_SUPERADMIN_ONLY: 8018, // 通配 ["*"] 与超管专属权限点不可授予
+  ROLE_IN_USE: 8019, // 角色被未删除账户引用，不可删除
+  ROLE_CLONE_FORBIDDEN: 8020, // 不能创建或改成与操作者自己权限完全相同的角色（克隆规则）
+  PERMISSION_UNKNOWN: 8021, // 权限点不在权限目录内（D34）
+  ROLE_PERMISSION_DEPENDENCY: 8022, // 权限依赖不满足：缺少所依赖的权限（目录 dependsOn 列）
   // ── 9xxx 短信 ──
   SMS_COOLDOWN: 9001, // 验证码发送冷却中（60s）
   SMS_INVALID: 9002, // 验证码错误/过期/已消费/尝试超限/uuid 不匹配
@@ -127,6 +144,23 @@ export const ERROR_MESSAGES: Readonly<Record<ErrorCodeValue, string>> = {
   [ERROR_CODE.PHONE_FORMAT_INVALID]: "手机号格式不正确",
   [ERROR_CODE.NO_SESSION]: "请先登录",
   [ERROR_CODE.UNKNOWN_RESOURCE]: "不支持的查询类型",
+  [ERROR_CODE.USER_FIELDS_INVALID]: "账户信息不合法：账号须为 3~20 位字母、数字或下划线，姓名必填",
+  [ERROR_CODE.USER_USERNAME_TAKEN]: "该账号已被使用",
+  [ERROR_CODE.USER_PHONE_TAKEN]: "该手机号已被使用",
+  [ERROR_CODE.USER_OUT_OF_SCOPE]: "该账户不在你的管理范围内",
+  [ERROR_CODE.USER_ROLE_NOT_ASSIGNABLE]: "所选角色不存在或不在你的管理范围内",
+  [ERROR_CODE.PASSWORD_POLICY]: "密码须为 6~32 位且不含空白字符",
+  [ERROR_CODE.ROLE_FIELDS_INVALID]: "角色信息不合法：名称必填",
+  [ERROR_CODE.ROLE_NAME_TAKEN]: "该角色名称已被使用",
+  [ERROR_CODE.ROLE_LEVEL_INVALID]: "角色层级不合法",
+  [ERROR_CODE.ROLE_OUT_OF_SCOPE]: "该角色不在你的管理范围内",
+  [ERROR_CODE.ROLE_PERMISSION_DENIED]: "不能授予自己没有的权限",
+  [ERROR_CODE.ROLE_MANAGEMENT_LEVEL_REQUIRED]: "账户与角色管理权限只能授予层级不低于 2 的角色",
+  [ERROR_CODE.ROLE_SUPERADMIN_ONLY]: "超管专属权限不可授予",
+  [ERROR_CODE.ROLE_IN_USE]: "该角色已被账户引用，不能删除",
+  [ERROR_CODE.ROLE_CLONE_FORBIDDEN]: "不能创建与自己权限完全相同的角色",
+  [ERROR_CODE.PERMISSION_UNKNOWN]: "包含不存在的权限点",
+  [ERROR_CODE.ROLE_PERMISSION_DEPENDENCY]: "权限依赖不满足，缺少所依赖的权限",
   [ERROR_CODE.SMS_COOLDOWN]: "验证码发送过于频繁，请稍后再试",
   [ERROR_CODE.SMS_INVALID]: "验证码错误或已失效",
   [ERROR_CODE.PHONE_NOT_BOUND]: "手机号未绑定账户",

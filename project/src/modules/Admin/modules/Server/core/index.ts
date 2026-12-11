@@ -4,7 +4,7 @@
 import type { Envelope, ExchangeResponse } from "./dtos";
 import { createOldestHistoryPolicy, type EvictionPolicy } from "./data/eviction";
 import { buildSeedDb } from "./data/seed";
-import { localStorageAdapter, STORAGE_KEYS, type StorageAdapter } from "./data/storage";
+import { DB_VERSION, localStorageAdapter, STORAGE_KEYS, type StorageAdapter } from "./data/storage";
 import type { FactoryDb } from "./domain/types";
 import { createAuthController, type SessionPayload } from "./controllers/auth.controller";
 import { createDemoService } from "./services/demo.service";
@@ -45,12 +45,17 @@ function cryptoRandom(): number {
   return (byte[0] ?? 0) / 256;
 }
 
-/** 空数据 → null（由调用方写入种子）；JSON 语法损坏或形状非法（version/关键集合缺失）→ 告警后按 null 处理（自愈重建，v1.2-r20） */
+/** 空数据 → null（由调用方写入种子）；JSON 语法损坏、形状非法或版本不是当前版本 → 告警后按 null 处理（自愈重建，v1.2-r20 / D38） */
 function loadDb(storage: StorageAdapter): FactoryDb | null {
   const raw = storage.get(STORAGE_KEYS.data);
   if (raw === null) return null;
   try {
     const parsed = JSON.parse(raw) as Partial<FactoryDb> | null;
+    // 版本不等于当前版本：旧形状直接重建种子（不写迁移，领域文档 D38）
+    if (parsed !== null && typeof parsed === "object" && parsed.version !== DB_VERSION) {
+      console.warn(`[core] 持久化数据版本 ${String(parsed.version)} 与当前版本 ${DB_VERSION} 不一致，已重建种子数据`);
+      return null;
+    }
     const okShape =
       parsed !== null && typeof parsed === "object" &&
       typeof parsed.version === "number" &&

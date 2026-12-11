@@ -4,29 +4,131 @@
 import type { CommandType } from "../dtos";
 import type { DataScope, Role, SessionUser, User } from "./types";
 
-// 权限字符串表（领域文档 v1.8/D23：三类共 56 项）——菜单与接口共用同一清单
-export const PERMISSIONS = [
-  // 接口操作点（33）
-  "po:create", "po:edit", "po:audit", "po:delete", "po:receive", "po:archive",
-  "so:create", "so:edit", "so:audit", "so:delete", "so:ship", "so:archive",
-  "mo:create", "mo:edit", "mo:audit", "mo:delete", "mo:release", "mo:cancel", "mo:archive",
-  "wo:create", "wo:pick", "wo:start", "wo:report", "wo:cancel",
-  "eco:create", "eco:submit", "eco:approve", "eco:reject", "eco:release", "eco:cancel",
-  "eq:maintain", "eq:resume",
-  "sys:reset",
-  // 页面访问点（10）
-  "po:list", "so:list", "mo:list", "inventory:list",
-  "wo:list", "wo:execute", "eq:list",
-  "bom:list", "eco:list",
-  "hrm:list",
-  // 菜单结构点（13：4 系统组 + 9 业务域组）
-  "menu:erp", "menu:erp-purchase", "menu:erp-sales", "menu:erp-production", "menu:erp-inventory",
-  "menu:mes", "menu:mes-workorder", "menu:mes-equipment",
-  "menu:plm", "menu:plm-product", "menu:plm-eco",
-  "menu:hrm", "menu:hrm-staff",
+/** 权限点类别（领域文档 v1.7 三类）：菜单结构点 / 页面访问点 / 接口操作点 */
+export type PermissionKind = "menu" | "page" | "api";
+
+/**
+ * 权限目录的一行（领域文档 v2.4/D34）——菜单与接口共用同一清单，仍是扁平数组：
+ * - parent：上级编码，权限树由它组装（每个权限点只有一个上级，不交叉；数组顺序即树的先序）；
+ * - dependsOn：依赖权限——要有 X 就必须同时有 Y，可以跨树枝；
+ * - management：管理类，只能授予层级 ≥ 2 的角色（D32 授予守卫）；
+ * - superadminOnly：超管专属，不可授予任何角色——由数据标出，守卫不写死清单。
+ */
+export interface PermissionDef {
+  readonly code: string;
+  readonly name: string;
+  readonly parent: string | null; // 系统菜单点没有上级
+  readonly kind: PermissionKind;
+  readonly management: boolean;
+  readonly superadminOnly: boolean;
+  readonly dependsOn: readonly string[];
+}
+
+// 权限目录原始行：每行只写编码/名称/上级/类别，管理类、超管专属、依赖权限按需标注（缺省值在下方补齐）
+const CATALOG_ROWS = [
+  // ── ERP ──
+  { code: "menu:erp", name: "ERP 系统", parent: null, kind: "menu" },
+  { code: "menu:erp-purchase", name: "采购管理", parent: "menu:erp", kind: "menu", dependsOn: ["po:list"] },
+  { code: "po:list", name: "采购单列表", parent: "menu:erp-purchase", kind: "page" },
+  { code: "po:create", name: "新建采购单", parent: "menu:erp-purchase", kind: "api" },
+  { code: "po:edit", name: "编辑采购单", parent: "menu:erp-purchase", kind: "api" },
+  { code: "po:audit", name: "审核采购单", parent: "menu:erp-purchase", kind: "api" },
+  { code: "po:delete", name: "删除采购单", parent: "menu:erp-purchase", kind: "api" },
+  { code: "po:receive", name: "采购收货", parent: "menu:erp-purchase", kind: "api" },
+  { code: "po:archive", name: "归档采购单", parent: "menu:erp-purchase", kind: "api" },
+  { code: "menu:erp-sales", name: "销售管理", parent: "menu:erp", kind: "menu", dependsOn: ["so:list"] },
+  { code: "so:list", name: "销售单列表", parent: "menu:erp-sales", kind: "page" },
+  { code: "so:create", name: "新建销售单", parent: "menu:erp-sales", kind: "api" },
+  { code: "so:edit", name: "编辑销售单", parent: "menu:erp-sales", kind: "api" },
+  { code: "so:audit", name: "审核销售单", parent: "menu:erp-sales", kind: "api" },
+  { code: "so:delete", name: "删除销售单", parent: "menu:erp-sales", kind: "api" },
+  { code: "so:ship", name: "销售发货", parent: "menu:erp-sales", kind: "api" },
+  { code: "so:archive", name: "归档销售单", parent: "menu:erp-sales", kind: "api" },
+  { code: "menu:erp-production", name: "生产管理", parent: "menu:erp", kind: "menu", dependsOn: ["mo:list"] },
+  { code: "mo:list", name: "生产订单列表", parent: "menu:erp-production", kind: "page" },
+  { code: "mo:create", name: "新建生产订单", parent: "menu:erp-production", kind: "api" },
+  { code: "mo:edit", name: "编辑生产订单", parent: "menu:erp-production", kind: "api" },
+  { code: "mo:audit", name: "审核生产订单", parent: "menu:erp-production", kind: "api" },
+  { code: "mo:delete", name: "删除生产订单", parent: "menu:erp-production", kind: "api" },
+  { code: "mo:release", name: "下达生产订单", parent: "menu:erp-production", kind: "api" },
+  { code: "mo:cancel", name: "取消生产订单", parent: "menu:erp-production", kind: "api" },
+  { code: "mo:archive", name: "归档生产订单", parent: "menu:erp-production", kind: "api" },
+  { code: "menu:erp-inventory", name: "库存管理", parent: "menu:erp", kind: "menu", dependsOn: ["inventory:list"] },
+  { code: "inventory:list", name: "库存查询", parent: "menu:erp-inventory", kind: "page" },
+  // ── MES ──
+  { code: "menu:mes", name: "MES 系统", parent: null, kind: "menu" },
+  { code: "menu:mes-workorder", name: "工单管理", parent: "menu:mes", kind: "menu", dependsOn: ["wo:list"] },
+  { code: "wo:list", name: "工单列表", parent: "menu:mes-workorder", kind: "page" },
+  { code: "wo:execute", name: "工单执行", parent: "menu:mes-workorder", kind: "page" },
+  { code: "wo:create", name: "新建工单", parent: "menu:mes-workorder", kind: "api" },
+  { code: "wo:pick", name: "工单领料", parent: "menu:mes-workorder", kind: "api" },
+  { code: "wo:start", name: "工单开工", parent: "menu:mes-workorder", kind: "api" },
+  { code: "wo:report", name: "工单报工", parent: "menu:mes-workorder", kind: "api" },
+  { code: "wo:cancel", name: "取消工单", parent: "menu:mes-workorder", kind: "api" },
+  { code: "menu:mes-equipment", name: "设备管理", parent: "menu:mes", kind: "menu", dependsOn: ["eq:list"] },
+  { code: "eq:list", name: "设备列表", parent: "menu:mes-equipment", kind: "page" },
+  { code: "eq:maintain", name: "设备维护", parent: "menu:mes-equipment", kind: "api" },
+  { code: "eq:resume", name: "维护恢复", parent: "menu:mes-equipment", kind: "api" },
+  // ── PLM ──
+  { code: "menu:plm", name: "PLM 系统", parent: null, kind: "menu" },
+  { code: "menu:plm-product", name: "产品管理", parent: "menu:plm", kind: "menu", dependsOn: ["bom:list"] },
+  { code: "bom:list", name: "BOM 版本", parent: "menu:plm-product", kind: "page" },
+  { code: "menu:plm-eco", name: "变更管理", parent: "menu:plm", kind: "menu", dependsOn: ["eco:list"] },
+  { code: "eco:list", name: "变更单列表", parent: "menu:plm-eco", kind: "page" },
+  { code: "eco:create", name: "新建变更单", parent: "menu:plm-eco", kind: "api" },
+  { code: "eco:submit", name: "提交变更单", parent: "menu:plm-eco", kind: "api" },
+  { code: "eco:approve", name: "批准变更单", parent: "menu:plm-eco", kind: "api" },
+  { code: "eco:reject", name: "驳回变更单", parent: "menu:plm-eco", kind: "api" },
+  { code: "eco:release", name: "发布变更单", parent: "menu:plm-eco", kind: "api" },
+  { code: "eco:cancel", name: "取消变更单", parent: "menu:plm-eco", kind: "api" },
+  // ── HRM（账户与角色管理：user:* / role:* 及两个菜单组为管理类）──
+  { code: "menu:hrm", name: "HRM 系统", parent: null, kind: "menu" },
+  { code: "menu:hrm-account", name: "账户管理", parent: "menu:hrm", kind: "menu", management: true, dependsOn: ["user:list", "role:list"] },
+  { code: "user:list", name: "账户列表", parent: "menu:hrm-account", kind: "page", management: true },
+  { code: "user:create", name: "新建账户", parent: "menu:hrm-account", kind: "api", management: true },
+  { code: "user:edit", name: "编辑账户（含重置密码）", parent: "menu:hrm-account", kind: "api", management: true },
+  { code: "user:delete", name: "删除账户", parent: "menu:hrm-account", kind: "api", management: true },
+  { code: "menu:hrm-role", name: "角色管理", parent: "menu:hrm", kind: "menu", management: true, dependsOn: ["role:list", "permission:list"] },
+  { code: "role:list", name: "角色列表", parent: "menu:hrm-role", kind: "page", management: true },
+  { code: "role:create", name: "新建角色", parent: "menu:hrm-role", kind: "api", management: true },
+  { code: "role:edit", name: "编辑角色", parent: "menu:hrm-role", kind: "api", management: true },
+  { code: "role:delete", name: "删除角色", parent: "menu:hrm-role", kind: "api", management: true },
+  // 权限查询页只对超管可见：靠它所在的菜单组超管专属；permission:list 本身不是——角色权限的显示与选择都要查目录
+  { code: "menu:hrm-permission", name: "权限管理", parent: "menu:hrm", kind: "menu", superadminOnly: true, dependsOn: ["permission:list"] },
+  { code: "permission:list", name: "权限查询", parent: "menu:hrm-permission", kind: "page" },
+  { code: "sys:reset", name: "重置演示数据", parent: "menu:hrm", kind: "api", superadminOnly: true },
+  // 占位页"员工列表"的权限点：HRM 页面步骤替换占位页（menus.ts 的组件路径）时随之废除
+  { code: "menu:hrm-staff", name: "员工管理", parent: "menu:hrm", kind: "menu" },
+  { code: "hrm:list", name: "员工列表", parent: "menu:hrm-staff", kind: "page" },
 ] as const;
 
-export type Permission = (typeof PERMISSIONS)[number];
+export type Permission = (typeof CATALOG_ROWS)[number]["code"];
+
+/** 权限目录：领域文档 D34 的落地（单一事实源，Permission 类型与码表由它派生） */
+export const PERMISSION_CATALOG: readonly PermissionDef[] = CATALOG_ROWS.map((row) => ({
+  management: false,
+  superadminOnly: false,
+  dependsOn: [],
+  ...row,
+}));
+
+/** 权限编码清单（由目录派生）：菜单表权限字符串与 COMMAND_PERMISSION 的取值范围 */
+export const PERMISSIONS: readonly Permission[] = PERMISSION_CATALOG.map((p) => p.code as Permission);
+
+/** 权限编码 → 目录行 */
+export const PERMISSION_MAP: ReadonlyMap<string, PermissionDef> = new Map(PERMISSION_CATALOG.map((p) => [p.code, p]));
+
+/** 权限编码所在的系统（沿 parent 链走到顶；不在目录内返回 null） */
+export function rootOf(code: string): string | null {
+  let cur = PERMISSION_MAP.get(code);
+  while (cur?.parent) cur = PERMISSION_MAP.get(cur.parent);
+  return cur?.code ?? null;
+}
+
+/** 某系统菜单点之下的全部权限点（含自身，按目录顺序；不含超管专属）——种子取"某系统全部"用 */
+export function subtreeOf(system: string): Permission[] {
+  return PERMISSION_CATALOG.filter((p) => rootOf(p.code) === system && !p.superadminOnly).map((p) => p.code as Permission);
+}
 
 export const COMMAND_PERMISSION = {
   "po.create": "po:create",
@@ -80,7 +182,7 @@ export function widestDataScope(scopes: readonly DataScope[]): DataScope {
   return scopes.reduce<DataScope>((widest, scope) => (SCOPE_WIDTH[scope] > SCOPE_WIDTH[widest] ? scope : widest), "own");
 }
 
-/** 登录成功后由用户 + 角色解析会话快照（架构文档 §4.1：权限/数据范围登录时固化） */
+/** 登录成功后由用户 + 角色解析会话快照（架构文档 §4.1：权限/数据范围登录时固化；层级 = 所挂角色最高 level，D32） */
 export function buildSessionUser(user: User, roles: readonly Role[]): SessionUser {
   const permissions = new Set<string>();
   for (const role of roles) {
@@ -93,5 +195,6 @@ export function buildSessionUser(user: User, roles: readonly Role[]): SessionUse
     roleIds: [...user.roleIds],
     permissions: [...permissions],
     dataScope: widestDataScope(roles.map((r) => r.dataScope)),
+    level: roles.reduce((highest, r) => Math.max(highest, r.level), 0), // 账户层级：无角色为 0
   };
 }

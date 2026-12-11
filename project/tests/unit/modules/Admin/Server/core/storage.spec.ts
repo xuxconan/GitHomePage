@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createCore } from "@/modules/Admin/modules/Server/core";
+import { buildSeedDb } from "@/modules/Admin/modules/Server/core/data/seed";
 import { createMemoryStorage, STORAGE_KEYS, type StorageAdapter } from "@/modules/Admin/modules/Server/core/data/storage";
 
 describe("storage 存储适配", () => {
@@ -38,7 +39,7 @@ describe("storage 存储适配", () => {
     const raw = storage.get(STORAGE_KEYS.data);
     expect(raw).not.toBeNull();
     const db = JSON.parse(raw!) as { version: number; materials: unknown[] };
-    expect(db.version).toBe(1);
+    expect(db.version).toBe(2);
     expect(db.materials).toHaveLength(5);
     expect(storage.get(STORAGE_KEYS.session)).toBeNull(); // 会话独立，不随种子写入
   });
@@ -51,6 +52,17 @@ describe("storage 存储适配", () => {
     expect(warn).toHaveBeenCalled();
     const db = JSON.parse(storage.get(STORAGE_KEYS.data)!) as { materials: unknown[] };
     expect(db.materials).toHaveLength(5); // 已自愈重建
+  });
+
+  it("版本不等于当前版本：告警后重建种子（D38，不写迁移）", () => {
+    const storage = createMemoryStorage();
+    storage.set(STORAGE_KEYS.data, JSON.stringify({ ...buildSeedDb(), version: 1 })); // 旧版本形状
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    createCore({ storage });
+    expect(warn).toHaveBeenCalled();
+    const db = JSON.parse(storage.get(STORAGE_KEYS.data)!) as { version: number; users: unknown[] };
+    expect(db.version).toBe(2);
+    expect(db.users).toHaveLength(9); // 已重建为当前版本的种子
   });
 
   it("localStorage 默认适配器可用（jsdom）", () => {

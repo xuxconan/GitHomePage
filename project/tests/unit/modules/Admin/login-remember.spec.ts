@@ -24,7 +24,7 @@ vi.mock("@/modules/Admin/stub", async (importOriginal) => {
             code: 0,
             data: {
               token: "test-token",
-              user: { id: "U-001", username: "admin", displayName: "超级管理员", roleIds: [], permissions: ["*"], dataScope: "all" },
+              user: { id: "U-001", username: "admin", displayName: "超级管理员", roleIds: [], permissions: ["*"], dataScope: "all", level: 9 },
             },
           };
         }

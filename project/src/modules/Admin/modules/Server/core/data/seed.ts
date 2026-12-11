@@ -1,19 +1,38 @@
-// 初始种子数据（领域文档 §6）：从零起步，完整演示"采购→生产→销售"全链路。
-// admin 密码固定为 88888888（演示），以下常量为其 SHA-256 hex（D15/C13）——
-// 散列算法与种子强耦合：更换 hash 注入必须用同算法重算本常量（单测把守一致性）。
+// 初始种子数据（领域文档 §6 / D37）：从零起步，完整演示"采购→生产→销售"全链路。
+// admin 密码固定为 88888888，其余演示账户统一 123456，以下常量为其 SHA-256 hex（D15/C13）——
+// 散列算法与种子强耦合：更换 hash 注入必须用同算法重算常量（单测把守一致性）。
 // 生产环境应加盐慢哈希（bcrypt/argon2），属真实后端职责。
-import type { FactoryDb } from "../domain/types";
+import { subtreeOf } from "../domain/permissions";
+import type { DataScope, FactoryDb, Role, User } from "../domain/types";
 import { DB_VERSION } from "./storage";
 
 export const ADMIN_PASSWORD_HASH =
   "615ed7fb1504b0c724a296d7a69e6c7b2f9ea2c57c1d8206c5afdf392ebdfd25"; // sha256("88888888")
+export const DEMO_PASSWORD_HASH =
+  "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92"; // sha256("123456")
 
 const NOW = 0; // 种子统一时间戳 0：真实时间只在运行期命令里产生（D9）
+
+/** 账户与角色管理（D32）：10 个管理类权限点 + HRM 系统菜单点 + 角色管理菜单所依赖的权限目录查询（dependsOn） */
+const HRM_MANAGEMENT = [
+  "menu:hrm",
+  "menu:hrm-account", "user:list", "user:create", "user:edit", "user:delete",
+  "menu:hrm-role", "role:list", "role:create", "role:edit", "role:delete",
+  "permission:list",
+] as const;
+
+function role(id: string, name: string, level: number, dataScope: DataScope, permissions: string[]): Role {
+  return { id, name, level, permissions, dataScope, deleted: false, createdAt: NOW, updatedAt: NOW };
+}
+
+function user(id: string, username: string, passwordHash: string, phone: string, displayName: string, roleId: string): User {
+  return { id, username, passwordHash, phone, displayName, roleIds: [roleId], deleted: false, createdAt: NOW, updatedAt: NOW };
+}
 
 export function buildSeedDb(): FactoryDb {
   return {
     version: DB_VERSION,
-    seq: { po: 0, so: 0, mo: 0, wo: 0, eco: 0, mv: 0, u: 1 }, // u=1：admin 已占用 U-001
+    seq: { po: 0, so: 0, mo: 0, wo: 0, eco: 0, mv: 0, u: 9, role: 0 }, // u=9：U-001~U-009 已被种子账户占用
     materials: [
       { code: "A", name: "原材料 A", type: "raw", unit: "件", safetyStock: 50, price: 10 },
       { code: "B", name: "原材料 B", type: "raw", unit: "件", safetyStock: 50, price: 25 },
@@ -60,27 +79,50 @@ export function buildSeedDb(): FactoryDb {
       { id: "EQ-003", name: "ASM-01", status: "idle", workOrderId: null },
     ],
     ecos: [],
-    users: [
-      {
-        id: "U-001",
-        username: "admin",
-        passwordHash: ADMIN_PASSWORD_HASH,
-        phone: "18500000000",
-        displayName: "超级管理员",
-        roleIds: ["role-superadmin"],
-      },
-    ],
+    // 演示角色矩阵（D37）：不设专职 HRM 角色——各系统管理员都持有账户与角色管理，只管得动自己权限覆盖到的对象
     roles: [
-      {
-        id: "role-superadmin",
-        name: "超级管理员",
-        permissions: ["*"],
-        dataScope: "all",
-      },
-      // 仅预留命名（D13），本次不建对应账户
-      { id: "role-erp-clerk", name: "ERP 专员", permissions: [], dataScope: "all" },
-      { id: "role-mes-operator", name: "MES 操作员", permissions: [], dataScope: "own" },
-      { id: "role-plm-engineer", name: "PLM 工程师", permissions: [], dataScope: "own" },
+      role("role-superadmin", "超级管理员", 9, "all", ["*"]),
+      role("role-ops-manager", "业务经理", 3, "all", [
+        ...subtreeOf("menu:erp"), ...subtreeOf("menu:mes"), ...subtreeOf("menu:plm"), ...HRM_MANAGEMENT,
+      ]),
+      role("role-erp-admin", "ERP 管理员", 2, "all", [...subtreeOf("menu:erp"), ...HRM_MANAGEMENT]),
+      role("role-mes-admin", "MES 管理员", 2, "all", [...subtreeOf("menu:mes"), ...HRM_MANAGEMENT]),
+      role("role-plm-admin", "PLM 管理员", 2, "all", [...subtreeOf("menu:plm"), ...HRM_MANAGEMENT]),
+      // 车间主管：MES 全部 + 生产订单/库存/BOM 列表只读（跨系统角色，只有同时拥有这些权限的角色能管）
+      role("role-workshop-supervisor", "车间主管", 1, "all", [
+        ...subtreeOf("menu:mes"),
+        "menu:erp", "menu:erp-production", "mo:list", "menu:erp-inventory", "inventory:list",
+        "menu:plm", "menu:plm-product", "bom:list",
+      ]),
+      // 专员建单、管理员审核（职责分离）：非管理层不含审核、删除、归档
+      role("role-erp-clerk", "ERP 专员", 1, "own", [
+        "menu:erp",
+        "menu:erp-purchase", "po:list", "po:create", "po:edit", "po:receive",
+        "menu:erp-sales", "so:list", "so:create", "so:edit", "so:ship",
+        "menu:erp-production", "mo:list", "mo:create", "mo:edit", "mo:release", "mo:cancel",
+        "menu:erp-inventory", "inventory:list",
+      ]),
+      role("role-mes-operator", "MES 操作员", 1, "own", [
+        "menu:mes",
+        "menu:mes-workorder", "wo:list", "wo:execute", "wo:create", "wo:pick", "wo:start", "wo:report", "wo:cancel",
+        "menu:mes-equipment", "eq:list",
+      ]),
+      role("role-plm-engineer", "PLM 工程师", 1, "own", [
+        "menu:plm",
+        "menu:plm-product", "bom:list",
+        "menu:plm-eco", "eco:list", "eco:create", "eco:submit",
+      ]),
+    ],
+    users: [
+      user("U-001", "admin", ADMIN_PASSWORD_HASH, "18500000000", "超级管理员", "role-superadmin"),
+      user("U-002", "zhaoliu", DEMO_PASSWORD_HASH, "18500000001", "赵六", "role-ops-manager"),
+      user("U-003", "sunqi", DEMO_PASSWORD_HASH, "18500000002", "孙七", "role-erp-admin"),
+      user("U-004", "zhouba", DEMO_PASSWORD_HASH, "18500000003", "周八", "role-mes-admin"),
+      user("U-005", "wujiu", DEMO_PASSWORD_HASH, "18500000004", "吴九", "role-plm-admin"),
+      user("U-006", "liuyang", DEMO_PASSWORD_HASH, "18500000005", "刘洋", "role-workshop-supervisor"),
+      user("U-007", "zhangsan", DEMO_PASSWORD_HASH, "18500000006", "张三", "role-erp-clerk"),
+      user("U-008", "lisi", DEMO_PASSWORD_HASH, "18500000007", "李四", "role-mes-operator"),
+      user("U-009", "wangwu", DEMO_PASSWORD_HASH, "18500000008", "王五", "role-plm-engineer"),
     ],
   };
 }

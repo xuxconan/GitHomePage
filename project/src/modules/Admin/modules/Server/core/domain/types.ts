@@ -156,19 +156,26 @@ export interface Eco extends AuditFields {
 
 export interface User {
   readonly id: string; // U-001 递增
-  readonly username: string; // 唯一，内置 admin
-  readonly passwordHash: string; // 不可逆散列（D15/C13），只比对不还原
-  readonly phone: string; // 唯一，短信登录标识（D17）
-  readonly displayName: string;
-  readonly roleIds: string[];
+  readonly username: string; // 登录名：3~20 位字母/数字/下划线，未删除账户内唯一；创建后不可修改（D33）
+  readonly passwordHash: string; // 不可逆散列（D15/C13），只比对不还原；密码策略 6~32 位不含空白（D36）
+  readonly phone: string; // 唯一（未删除账户内），短信登录标识（D17）
+  displayName: string;
+  roleIds: string[];
+  deleted: boolean; // 软删除标记（D33，口径同 D25）：删除后不可登录、不可被管理
+  createdAt: number;
+  updatedAt: number;
 }
 
 export type DataScope = "all" | "department" | "own";
 export interface Role {
-  readonly id: string; // 形如 role-superadmin
-  readonly name: string;
-  readonly permissions: string[]; // ["*"] 表示通配全部
-  readonly dataScope: DataScope; // 用户挂多角色时取最宽
+  readonly id: string; // 内置角色为语义 id（role-superadmin 等）；页面创建的为 ROLE-0001 递增
+  name: string;
+  level: number; // 角色层级（D32）：正整数，越大越高；1 = 非管理层，≥ 2 = 管理层，内置超管 9
+  permissions: string[]; // ["*"] 表示通配全部
+  dataScope: DataScope; // 用户挂多角色时取最宽
+  deleted: boolean; // 软删除标记（D33）：被未删除账户引用的角色不可删除
+  createdAt: number;
+  updatedAt: number;
 }
 
 /** 登录会话快照（领域文档 §2.11）：登录时从角色解析，localStorage 持有 */
@@ -179,9 +186,10 @@ export interface SessionUser {
   readonly roleIds: string[];
   readonly permissions: readonly string[]; // 角色并集
   readonly dataScope: DataScope;
+  readonly level: number; // 账户层级 = 所挂角色最高 level（无角色 0），管理范围的判定依据（D32）
 }
 
-export type SeqKind = "po" | "so" | "mo" | "wo" | "eco" | "mv" | "u";
+export type SeqKind = "po" | "so" | "mo" | "wo" | "eco" | "mv" | "u" | "role";
 
 /** 全库形状（架构文档 §5）：core 持有的唯一事实源，整体序列化进 localStorage */
 export interface FactoryDb {

@@ -55,6 +55,11 @@ describe("error-codes 错误码体系（分段制）", () => {
     expect(ERROR_CODE.PHONE_FORMAT_INVALID).toBe(8003);
     expect(ERROR_CODE.NO_SESSION).toBe(8004);
     expect(ERROR_CODE.UNKNOWN_RESOURCE).toBe(8005);
+    // 8xxx 认证与权限（v2.4 起段名扩展，D32~D37）
+    expect(ERROR_CODE.USER_OUT_OF_SCOPE).toBe(8009);
+    expect(ERROR_CODE.ROLE_OUT_OF_SCOPE).toBe(8015);
+    expect(ERROR_CODE.ROLE_CLONE_FORBIDDEN).toBe(8020);
+    expect(ERROR_CODE.ROLE_PERMISSION_DEPENDENCY).toBe(8022);
     // 9xxx 短信
     expect(ERROR_CODE.SMS_COOLDOWN).toBe(9001);
     expect(ERROR_CODE.SMS_INVALID).toBe(9002);

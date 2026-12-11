@@ -1,4 +1,5 @@
-// 权限烟测（架构文档 §4.1/领域文档 §2.11）：映射全覆盖双保险、通配/缺权、数据范围取宽、会话快照。
+// 权限烟测（架构文档 §4.1/领域文档 §2.11/D34）：映射全覆盖双保险、权限目录结构（parent / dependsOn / 标记列）、
+// 通配/缺权、数据范围取宽、会话快照（含账户层级）。
 import { describe, expect, it } from "vitest";
 
 import type { CommandType } from "@/modules/Admin/modules/Server/core/dtos";
@@ -6,10 +7,14 @@ import {
   buildSessionUser,
   COMMAND_PERMISSION,
   hasPermission,
+  PERMISSION_CATALOG,
+  PERMISSION_MAP,
   PERMISSIONS,
+  rootOf,
+  subtreeOf,
   widestDataScope,
 } from "@/modules/Admin/modules/Server/core/domain/permissions";
-import type { SessionUser } from "@/modules/Admin/modules/Server/core/domain/types";
+import type { Role, SessionUser, User } from "@/modules/Admin/modules/Server/core/domain/types";
 
 const ALL_COMMANDS: CommandType[] = [
   "po.create", "po.update", "po.audit", "po.delete", "po.receive", "po.archive",
@@ -35,9 +40,9 @@ describe("permissions 权限映射", () => {
   it('["*"] 通配恒通过；缺权拒绝；无用户拒绝（I13）', () => {
     const superUser: SessionUser = {
       id: "U-001", username: "admin", displayName: "超级管理员", roleIds: ["role-superadmin"],
-      permissions: ["*"], dataScope: "all",
+      permissions: ["*"], dataScope: "all", level: 9,
     };
-    const lowUser: SessionUser = { ...superUser, id: "U-002", permissions: ["po:create"] };
+    const lowUser: SessionUser = { ...superUser, id: "U-002", permissions: ["po:create"], level: 1 };
     expect(hasPermission(superUser, "sys:reset")).toBe(true);
     expect(hasPermission(lowUser, "po:create")).toBe(true);
     expect(hasPermission(lowUser, "so:ship")).toBe(false);
@@ -51,18 +56,84 @@ describe("permissions 权限映射", () => {
     expect(widestDataScope([])).toBe("own");
   });
 
-  it("会话快照：权限取并集、数据范围取最宽（登录时固化）", () => {
-    const session = buildSessionUser(
-      {
-        id: "U-002", username: "clerk", passwordHash: "x",
-        phone: "13000000000", displayName: "专员", roleIds: ["a", "b"],
-      },
-      [
-        { id: "a", name: "A", permissions: ["po:create"], dataScope: "own" },
-        { id: "b", name: "B", permissions: ["so:ship", "po:audit"], dataScope: "department" },
-      ],
-    );
+  it("会话快照：权限取并集、数据范围取最宽、层级取最高（登录时固化）", () => {
+    const clerk: User = {
+      id: "U-002", username: "clerk", passwordHash: "x",
+      phone: "13000000000", displayName: "专员", roleIds: ["a", "b"],
+      deleted: false, createdAt: 0, updatedAt: 0,
+    };
+    const roleA: Role = {
+      id: "a", name: "A", level: 1, permissions: ["po:create"], dataScope: "own", deleted: false, createdAt: 0, updatedAt: 0,
+    };
+    const roleB: Role = {
+      id: "b", name: "B", level: 3, permissions: ["so:ship", "po:audit"], dataScope: "department", deleted: false, createdAt: 0, updatedAt: 0,
+    };
+    const session = buildSessionUser(clerk, [roleA, roleB]);
     expect([...session.permissions].sort()).toEqual(["po:audit", "po:create", "so:ship"]);
     expect(session.dataScope).toBe("department");
+    expect(session.level).toBe(3);
+    expect(buildSessionUser(clerk, []).level).toBe(0); // 无角色为 0
+  });
+});
+
+describe("权限目录（D34：扁平数组 + parent + dependsOn）", () => {
+  const indexOf = new Map(PERMISSION_CATALOG.map((p, i) => [p.code, i]));
+
+  it("编码唯一；清单由目录派生；每个权限点的上级都在目录内且排在它之前（树的先序，不交叉）", () => {
+    expect(new Set(PERMISSIONS).size).toBe(PERMISSION_CATALOG.length);
+    expect(PERMISSIONS).toHaveLength(PERMISSION_CATALOG.length);
+    for (const p of PERMISSION_CATALOG) {
+      if (p.parent === null) continue;
+      expect(indexOf.has(p.parent)).toBe(true);
+      expect(indexOf.get(p.parent)!).toBeLessThan(indexOf.get(p.code)!);
+    }
+  });
+
+  it("根节点是四个系统菜单点；rootOf 沿 parent 链归到系统", () => {
+    const roots = PERMISSION_CATALOG.filter((p) => p.parent === null).map((p) => p.code);
+    expect(roots).toEqual(["menu:erp", "menu:mes", "menu:plm", "menu:hrm"]);
+    expect(rootOf("po:audit")).toBe("menu:erp");
+    expect(rootOf("sys:reset")).toBe("menu:hrm");
+    expect(rootOf("not-exist")).toBeNull();
+  });
+
+  it("依赖权限都指向目录内的权限点且不成环；菜单组依赖它要显示的页面与接口", () => {
+    for (const p of PERMISSION_CATALOG) {
+      for (const dep of p.dependsOn) expect(indexOf.has(dep)).toBe(true);
+      const seen = new Set<string>();
+      const stack = [...p.dependsOn];
+      while (stack.length > 0) {
+        const cur = stack.pop()!;
+        expect(cur).not.toBe(p.code); // 依赖链绕回自己即成环
+        if (seen.has(cur)) continue;
+        seen.add(cur);
+        stack.push(...(PERMISSION_MAP.get(cur)?.dependsOn ?? []));
+      }
+    }
+    expect(PERMISSION_MAP.get("menu:hrm-role")?.dependsOn).toEqual(["role:list", "permission:list"]);
+    expect(PERMISSION_MAP.get("menu:erp-purchase")?.dependsOn).toEqual(["po:list"]);
+  });
+
+  it("超管专属与管理类由目录的数据标出：permission:list 不超管专属，它所在的菜单组才是", () => {
+    const superOnly = PERMISSION_CATALOG.filter((p) => p.superadminOnly).map((p) => p.code).sort();
+    expect(superOnly).toEqual(["menu:hrm-permission", "sys:reset"]);
+    expect(PERMISSION_MAP.get("permission:list")).toMatchObject({ superadminOnly: false, management: false, parent: "menu:hrm-permission" });
+    const management = PERMISSION_CATALOG.filter((p) => p.management).map((p) => p.code).sort();
+    expect(management).toEqual([
+      "menu:hrm-account", "menu:hrm-role",
+      "role:create", "role:delete", "role:edit", "role:list",
+      "user:create", "user:delete", "user:edit", "user:list",
+    ]);
+  });
+
+  it("subtreeOf：某系统的全部权限点（不含超管专属），按目录顺序", () => {
+    const mes = subtreeOf("menu:mes");
+    expect(mes[0]).toBe("menu:mes");
+    expect(mes).toContain("wo:cancel");
+    expect(mes).not.toContain("menu:erp");
+    const hrm = subtreeOf("menu:hrm");
+    expect(hrm).toContain("permission:list"); // 查询接口的权限对管理层开放
+    expect(hrm).not.toContain("menu:hrm-permission");
+    expect(hrm).not.toContain("sys:reset");
   });
 });

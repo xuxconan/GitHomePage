@@ -12,8 +12,8 @@ export const STORAGE_KEYS = {
   session: "factory-sim:session:v1",
 } as const;
 
-/** 版本号（FactoryDb.version，架构文档 §5），当前仅预留、无迁移逻辑 */
-export const DB_VERSION = 1;
+/** 版本号（FactoryDb.version，架构文档 §5）。v2（领域文档 D38）：Role.level、User.deleted 等新字段进入持久化形状；版本不等于当前版本即重建种子，不写迁移 */
+export const DB_VERSION = 2;
 
 export const localStorageAdapter: StorageAdapter = {
   get: (key) => window.localStorage.getItem(key),
