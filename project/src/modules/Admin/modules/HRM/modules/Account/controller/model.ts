@@ -13,6 +13,8 @@ type IModelProps = {
   loading: boolean;
   /** 抽屉/弹窗操作进行中：重置密码/删除按钮统一禁点防重复请求 */
   acting: boolean;
+  /** 查看密码请求进行中（D39，仅超管）：密码列的眼睛按钮禁点防重复请求 */
+  revealing: boolean;
   /** 列表查询/命令错误文案（业务码 → ERROR_MESSAGES，C14） */
   error: string;
   /** 可选角色（服务端只返回操作者可管理的角色）：账户行角色名关联 + 新建/编辑页复选框选项 */
@@ -44,6 +46,7 @@ class Model {
       accounts: [],
       loading: false,
       acting: false,
+      revealing: false,
       error: "",
       roles: [],
       username: "",

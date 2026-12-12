@@ -42,6 +42,48 @@
     font-size: 12px;
     color: var(--color-text-dim);
   }
+
+  // ── 列表"角色"列（唯一的弹性列）：内容最小宽度，保证加入密码列后不被挤到逐字换行 ──
+  &__roles {
+    display: inline-block;
+    min-width: 9em;
+  }
+
+  // ── 列表"密码"列（决议 16 / 领域 D39，仅超管）：掩码或明文 + 行内眼睛按钮 ──
+  &__secret {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  &__secret-text {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 1px;
+  }
+
+  &__eye {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: none;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--color-text-dim);
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      background: var(--color-accent-soft);
+      color: var(--color-accent);
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+  }
 }
 
 // 编辑模式只读账号（创建后不可修改，D33）

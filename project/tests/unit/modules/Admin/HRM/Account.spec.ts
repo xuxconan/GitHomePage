@@ -1,5 +1,5 @@
 // 账户域页面（D7，d7-hrm-pages.md §4.1/§4.2）：列表（StatCard/层级筛选/抽屉操作按权限显隐/重置密码结果弹窗/
-// 删除确认）+ 新建/编辑（校验拦截/角色复选框/提交参数/编辑回填与只读账号）。mock apis 层（对齐 ERP/MES/PLM 域
+// 删除确认/密码列：按权限渲染、掩码与眼睛）+ 新建/编辑（校验拦截/角色复选框/提交参数/编辑回填与只读账号）。mock apis 层（对齐 ERP/MES/PLM 域
 // spec 模式），controller 走真实实例；v-perm 用按授权清单显隐的指令桩，验证页面把正确的权限串绑到了按钮上。
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
@@ -12,7 +12,7 @@ import AccountController from "@/modules/Admin/modules/HRM/modules/Account/contr
 import { useToasts } from "@/modules/Admin/components/Toast/toast";
 
 import type { AccountRow } from "@/modules/Admin/modules/HRM/modules/Account/apis";
-import type { Role } from "@/modules/Admin/modules/Server/core";
+import type { Role, SessionUser } from "@/modules/Admin/modules/Server/core";
 
 const MOCK_ROLES: Role[] = [
   { id: "role-erp-admin", name: "ERP 管理员", level: 2, permissions: ["menu:erp"], dataScope: "all", deleted: false, createdAt: 1700000000000, updatedAt: 1700000000000 },
@@ -33,7 +33,7 @@ function makeAccount(partial: Partial<AccountRow> & { id: string }): AccountRow 
   };
 }
 
-// 服务端投影：User 去掉 passwordHash + 派生层级（D35）
+// 服务端投影：User 去掉 passwordHash / passwordCipher + 派生层级（D35/D39）
 const MOCK_ACCOUNTS: AccountRow[] = [
   makeAccount({ id: "U-003", username: "sunqi", displayName: "孙七", phone: "18500000002", roleIds: ["role-erp-admin"], level: 2 }),
   makeAccount({ id: "U-007", username: "zhangsan", displayName: "张三", phone: "18500000006", createdAt: 1700000001000 }),
@@ -46,10 +46,17 @@ vi.mock("@/modules/Admin/modules/HRM/modules/Account/apis", () => ({
   CreateUser: vi.fn(),
   UpdateUser: vi.fn(),
   ResetUserPassword: vi.fn(),
+  RevealUserPassword: vi.fn(),
   DeleteUser: vi.fn(),
 }));
 
+// 当前会话用户（密码列的渲染条件读会话权限；缺省无会话 = 不持有 user:reveal）
+vi.mock("@/modules/Admin/modules/Login/apis", () => ({
+  CurrentUser: vi.fn(),
+}));
+
 import * as apis from "@/modules/Admin/modules/HRM/modules/Account/apis";
+import { CurrentUser } from "@/modules/Admin/modules/Login/apis";
 
 function restubApis(): void {
   vi.mocked(apis.QueryAccounts).mockResolvedValue({ code: 0, data: MOCK_ACCOUNTS });
@@ -58,6 +65,8 @@ function restubApis(): void {
   vi.mocked(apis.UpdateUser).mockResolvedValue({ code: 0, data: { id: "U-003" } });
   vi.mocked(apis.ResetUserPassword).mockResolvedValue({ code: 0, data: { id: "U-003", password: "135790" } });
   vi.mocked(apis.DeleteUser).mockResolvedValue({ code: 0, data: { id: "U-003" } });
+  vi.mocked(apis.RevealUserPassword).mockResolvedValue({ code: 0, data: { id: "U-007", password: "123456" } });
+  vi.mocked(CurrentUser).mockReturnValue(null); // 缺省无会话：不持有查看密码权限
 }
 
 function freshRouter() {
@@ -86,6 +95,7 @@ function resetModel(): void {
   c.Accounts = [];
   c.Loading = false;
   c.Acting = false;
+  c.Revealing = false;
   c.Error = "";
   c.Roles = [];
   c.Username = "";
@@ -310,6 +320,97 @@ describe("账户列表页", () => {
     vi.mocked(apis.QueryAccounts).mockResolvedValue({ code: 0, data: [] });
     const { wrapper } = await mountList();
     expect(wrapper.find(".data-table__empty").text()).toBe("当前没有可管理的账户");
+    wrapper.unmount();
+  });
+
+  // ── 密码列（决议 16 / 领域 D39，仅超管） ──
+  const SESSION: Omit<SessionUser, "permissions"> = {
+    id: "U-001", username: "admin", displayName: "超级管理员", roleIds: ["role-superadmin"], dataScope: "all", level: 9,
+  };
+  /** 切换当前会话用户的权限（密码列的渲染条件读会话权限，与 v-perm 指令桩无关） */
+  const loginAs = (permissions: readonly string[]): void => {
+    vi.mocked(CurrentUser).mockReturnValue({ ...SESSION, permissions });
+  };
+  const headers = (wrapper: Wrapper) => wrapper.findAll(".data-table__th").map((th) => th.text());
+  const secretOf = (wrapper: Wrapper, index: number) => wrapper.findAll(".hrm-account__secret")[index]!;
+  const eyeOf = (wrapper: Wrapper, index: number) => wrapper.findAll(".hrm-account__eye")[index]!;
+
+  it("密码列按权限渲染：不持有 user:reveal（业务经理型会话、无会话）→ 没有这一列，也没有眼睛按钮", async () => {
+    loginAs(["menu:hrm", "menu:hrm-account", "user:list", "user:create", "user:edit", "user:delete"]);
+    const manager = await mountList(["user:list", "user:edit"]);
+    expect(headers(manager.wrapper).some((h) => h.startsWith("密码"))).toBe(false);
+    expect(manager.wrapper.findAll(".hrm-account__eye")).toHaveLength(0);
+    manager.wrapper.unmount();
+
+    vi.mocked(CurrentUser).mockReturnValue(null); // 没有会话就没有密码列——v-perm 桩通配不等于会话权限
+    const anonymous = await mountList(["*"]);
+    expect(headers(anonymous.wrapper).some((h) => h.startsWith("密码"))).toBe(false);
+    anonymous.wrapper.unmount();
+  });
+
+  it("持有 user:reveal（超管）：密码列在手机号之后、表头带标注、默认掩码，每行一个眼睛；点击之前不取回", async () => {
+    loginAs(["*"]);
+    const { wrapper } = await mountList();
+    expect(headers(wrapper).slice(0, 5)).toEqual(["账号", "姓名", "手机号", "密码（密码查看功能仅用于测试员工账号）", "角色"]);
+    expect(wrapper.findAll(".hrm-account__secret-text").map((n) => n.text())).toEqual(["******", "******", "******"]);
+    expect(wrapper.findAll(".hrm-account__eye").map((b) => b.attributes("aria-label"))).toEqual([
+      "显示 sunqi 的密码", "显示 zhangsan 的密码", "显示 multi 的密码",
+    ]);
+    expect(vi.mocked(apis.RevealUserPassword)).not.toHaveBeenCalled(); // 密码不随列表下发
+    wrapper.unmount();
+  });
+
+  it("点击眼睛 → RevealUserPassword(id) → 显示明文并切换为闭眼；再点恢复掩码且不重复请求；点击不打开抽屉", async () => {
+    loginAs(["*"]);
+    const { wrapper } = await mountList();
+    await eyeOf(wrapper, 1).trigger("click");
+    await flushPromises();
+    expect(vi.mocked(apis.RevealUserPassword)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(apis.RevealUserPassword)).toHaveBeenCalledWith("U-007");
+    expect(secretOf(wrapper, 1).text()).toBe("123456");
+    expect(secretOf(wrapper, 0).text()).toBe("******"); // 其它行不受影响
+    expect(eyeOf(wrapper, 1).attributes("aria-label")).toBe("隐藏 zhangsan 的密码");
+    expect(wrapper.find(".detail-drawer").exists()).toBe(false); // 未触发行点击
+
+    await eyeOf(wrapper, 1).trigger("click");
+    await flushPromises();
+    expect(secretOf(wrapper, 1).text()).toBe("******");
+    expect(eyeOf(wrapper, 1).attributes("aria-label")).toBe("显示 zhangsan 的密码");
+    expect(vi.mocked(apis.RevealUserPassword)).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
+
+  it("查看失败（8009）：Toast 显示错误文案，保持掩码", async () => {
+    vi.mocked(apis.RevealUserPassword).mockResolvedValue({ code: 8009 });
+    loginAs(["*"]);
+    const { wrapper } = await mountList();
+    await eyeOf(wrapper, 0).trigger("click");
+    await flushPromises();
+    expect(secretOf(wrapper, 0).text()).toBe("******");
+    expect(useToasts().items[0]).toMatchObject({ message: "该账户不在你的管理范围内", type: "error" });
+    wrapper.unmount();
+  });
+
+  it("列表重查后已显示的明文恢复掩码；请求进行中眼睛禁点（防重复请求）", async () => {
+    loginAs(["*"]);
+    const { wrapper } = await mountList();
+    await eyeOf(wrapper, 0).trigger("click");
+    await flushPromises();
+    expect(secretOf(wrapper, 0).text()).toBe("123456");
+
+    await AccountController.Inst.LoadAccounts(); // 任一命令成功后的整体重查
+    await flushPromises();
+    expect(secretOf(wrapper, 0).text()).toBe("******");
+
+    let resolveReveal!: (v: { code: 0; data: { id: string; password: string } }) => void;
+    vi.mocked(apis.RevealUserPassword).mockImplementation(
+      () => new Promise((resolve) => { resolveReveal = resolve as never; }),
+    );
+    await eyeOf(wrapper, 0).trigger("click"); // 请求挂起
+    expect(wrapper.findAll(".hrm-account__eye").every((b) => (b.element as HTMLButtonElement).disabled)).toBe(true);
+    resolveReveal({ code: 0, data: { id: "U-003", password: "654321" } });
+    await flushPromises();
+    expect(wrapper.findAll(".hrm-account__eye").every((b) => (b.element as HTMLButtonElement).disabled)).toBe(false);
     wrapper.unmount();
   });
 });

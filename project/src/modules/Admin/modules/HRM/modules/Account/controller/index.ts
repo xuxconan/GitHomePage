@@ -3,7 +3,9 @@
 // 客户端只做表单预检；重置密码的随机明文只随本次响应返回一次，由列表页弹窗展示（不走 Toast）。
 import AdminController from "../../../../../controller";
 
-import type { BusinessResult, Role, UserResetPasswordData } from "../../../../Server/core";
+import type { BusinessResult, Role, UserRevealPasswordData, UserResetPasswordData } from "../../../../Server/core";
+
+import { CurrentUser } from "../../../../Login/apis";
 
 import Model from "./model";
 
@@ -13,12 +15,16 @@ import {
   QueryAccounts,
   QueryRoles,
   ResetUserPassword,
+  RevealUserPassword,
   UpdateUser,
   type AccountRow,
 } from "../apis";
 
 /** 管理层门槛（D32）：账户层级 = 所挂角色最高 level，≥ 2 为管理层 */
 export const MANAGEMENT_LEVEL = 2;
+
+/** 查看密码的权限点（D39，仅演示环境）：超管专属，由权限目录数据标出——账户列表"密码"列的渲染条件 */
+const REVEAL_PERMISSION = "user:reveal";
 
 /** 层级分组（列表"层级"筛选键 + 徽标状态）：management 管理层 / non-management 非管理层 */
 export type LevelGroup = "management" | "non-management";
@@ -35,6 +41,7 @@ class Controller {
   Accounts = Model.Inst.Accounts;
   Loading = Model.Inst.Loading;
   Acting = Model.Inst.Acting;
+  Revealing = Model.Inst.Revealing;
   Error = Model.Inst.Error;
   Roles = Model.Inst.Roles;
   Username = Model.Inst.Username;
@@ -204,6 +211,26 @@ class Controller {
       return "";
     } finally {
       this.Acting = false;
+    }
+  }
+
+  // ── 查看密码（D39，仅演示环境） ──
+  /** 会话是否持有查看密码权限（超管专属权限点 user:reveal，超管经通配持有）——账户列表"密码"列的渲染条件 */
+  CanRevealPassword(): boolean {
+    const user = CurrentUser();
+    return !!user && (user.permissions.includes("*") || user.permissions.includes(REVEAL_PERMISSION));
+  }
+
+  /** 查看密码：返回 { password } 供列表行内显示；失败返回 { error } 供视图 Toast（保持掩码）。
+   *  请求进行中 Revealing 置位，眼睛按钮统一禁点防重复请求 */
+  async RevealPassword(id: string): Promise<{ password: string } | { error: string }> {
+    this.Revealing = true;
+    try {
+      const result = await RevealUserPassword(id);
+      if (result.code !== 0) return { error: this.MessageOf(result) };
+      return { password: (result.data as UserRevealPasswordData).password };
+    } finally {
+      this.Revealing = false;
     }
   }
 }

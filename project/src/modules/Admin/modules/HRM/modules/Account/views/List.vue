@@ -3,7 +3,8 @@
 // 数据经 AccountController（views → controller → apis → stub → core）：服务端只返回操作者可管理的账户
 //（D32 全覆盖规则），本页不做范围判断；命令成功 Toast + 整体重查。
 // 重置密码（D36）：确认弹窗 → user.resetPassword → 结果弹窗显示随机新密码（明文只返回一次，不走 Toast）。
-import { computed, onMounted, ref } from "vue";
+// 密码列（决议 16 / 领域 D39，仅超管）：默认掩码，行内眼睛点击才经 user.revealPassword 单条取回后显示。
+import { computed, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 
 import DetailDrawer from "@/components/DetailDrawer/index.vue";
@@ -38,14 +39,19 @@ const FILTERS: FilterField[] = [
   ] },
 ];
 
-const COLUMNS: DataTableColumn[] = [
+/** "密码"列（决议 16 / 领域 D39，仅超管）：标注直接显示在表头，不做悬停提示 */
+const PASSWORD_COLUMN: DataTableColumn = { key: "password", label: "密码（密码查看功能仅用于测试员工账号）", width: 256 };
+
+/** 列定义：会话持有查看密码权限（超管专属 user:reveal）时，"密码"列出现在手机号之后；不持有时没有这一列 */
+const COLUMNS = computed<DataTableColumn[]>(() => [
   { key: "username", label: "账号", width: 110 },
   { key: "displayName", label: "姓名", width: 100 },
   { key: "phone", label: "手机号", width: 124 },
+  ...(controller.CanRevealPassword() ? [PASSWORD_COLUMN] : []),
   { key: "rolesText", label: "角色" },
   { key: "levelGroup", label: "层级", width: 140 },
   { key: "createdAtText", label: "创建时间", width: 150, sortable: true, sortField: "createdAt" },
-];
+]);
 
 // 展示行：原始快照 + 派生展示字段（呈现层映射，不改业务数据）
 const tableRows = computed(() =>
@@ -129,6 +135,40 @@ async function submitDelete(): Promise<void> {
   drawerVisible.value = false;
 }
 
+// ── 查看密码（决议 16 / 领域 D39，仅超管）：默认掩码，点击眼睛才经 user.revealPassword 单条取回 ──
+const PASSWORD_MASK = "******";
+
+/** 已显示的密码明文（账户 id → 明文）：视图态，不落 Model */
+const revealed = ref<Record<string, string>>({});
+// 列表开始重查即全部恢复掩码（数据即将刷新，不保留已显示的明文）——不依赖列表引用是否变化
+watch(() => controller.Loading, (loading) => {
+  if (loading) revealed.value = {};
+});
+
+function isRevealed(row: Record<string, unknown>): boolean {
+  return Object.hasOwn(revealed.value, String(row.id));
+}
+
+/** 单元格文案：已显示 → 明文；否则掩码 */
+function passwordText(row: Record<string, unknown>): string {
+  return revealed.value[String(row.id)] ?? PASSWORD_MASK;
+}
+
+/** 点击眼睛：未显示 → 取回并显示；已显示 → 恢复掩码（不重复请求）。失败走 Toast 并保持掩码 */
+async function toggleReveal(row: Record<string, unknown>): Promise<void> {
+  const id = String(row.id);
+  if (isRevealed(row)) {
+    revealed.value = Object.fromEntries(Object.entries(revealed.value).filter(([key]) => key !== id));
+    return;
+  }
+  const result = await controller.RevealPassword(id);
+  if ("error" in result) {
+    showToast(result.error, "error");
+    return;
+  }
+  revealed.value = { ...revealed.value, [id]: result.password };
+}
+
 onMounted(() => {
   void controller.LoadAccounts();
   void controller.LoadRoles();
@@ -160,6 +200,32 @@ onMounted(() => {
         >
           新建账户
         </button>
+      </template>
+      <!-- 角色列（唯一的弹性列）：内容给最小宽度，保证加入密码列后不被挤到逐字换行；更窄的屏幕由表格容器横向滚动 -->
+      <template #cell-rolesText="{ value }">
+        <span class="hrm-account__roles">{{ value }}</span>
+      </template>
+      <!-- 密码列（仅持有 user:reveal 的会话有这一列）：默认掩码，行内眼睛点击才显示；点击不触发行点击（不打开抽屉） -->
+      <template #cell-password="{ row }">
+        <span class="hrm-account__secret">
+          <span class="hrm-account__secret-text">{{ passwordText(row) }}</span>
+          <button
+            class="hrm-account__eye"
+            type="button"
+            :disabled="controller.Revealing"
+            :aria-label="`${isRevealed(row) ? '隐藏' : '显示'} ${String(row.username)} 的密码`"
+            @click.stop="toggleReveal(row)"
+          >
+            <svg v-if="isRevealed(row)" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
+              <path d="M1 8s2.5-4.5 7-4.5S15 8 15 8s-2.5 4.5-7 4.5S1 8 1 8Z" fill="none" stroke="currentColor" stroke-width="1.3" />
+              <path d="m3.5 12.5 9-9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+            </svg>
+            <svg v-else viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
+              <path d="M1 8s2.5-4.5 7-4.5S15 8 15 8s-2.5 4.5-7 4.5S1 8 1 8Z" fill="none" stroke="currentColor" stroke-width="1.3" />
+              <circle cx="8" cy="8" r="2" fill="none" stroke="currentColor" stroke-width="1.3" />
+            </svg>
+          </button>
+        </span>
       </template>
       <template #cell-levelGroup="{ value, row }">
         <StatusBadge :status="String(value)" :map="LEVEL_META" />
