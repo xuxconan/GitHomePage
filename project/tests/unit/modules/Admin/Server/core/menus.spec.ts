@@ -10,10 +10,10 @@ const pageNames = (nodes: readonly MenuNode[]): string[] =>
   nodes.flatMap((n) => (n.children ? pageNames(n.children) : [n.name]));
 
 describe("filterMenus 权限过滤（纯函数）", () => {
-  it("超管 [\"*\"] 直通：15 个页面全可见、四系统组齐全", () => {
+  it("超管 [\"*\"] 直通：19 个页面全可见、四系统组齐全", () => {
     const out = filterMenus(MENU_TREE, ["*"]);
     expect(out).toHaveLength(4);
-    expect(pageNames(out)).toHaveLength(15);
+    expect(pageNames(out)).toHaveLength(19);
   });
 
   it("受限角色：仅保留授权页面与可达组（自底向上裁剪）", () => {
@@ -24,14 +24,29 @@ describe("filterMenus 权限过滤（纯函数）", () => {
     expect(pageNames(out)).toEqual(["采购单列表", "采购单新建", "库存查询"]); // 库存组仅列表页
   });
 
+  it("HRM 子树（D7）：账户/角色/权限管理三组共 5 页；权限管理组超管专属，管理层角色看不到", () => {
+    const hrm = MENU_TREE.filter((n) => n.permission === "menu:hrm");
+    expect(hrm[0]!.children).toHaveLength(3);
+    expect(pageNames(hrm)).toEqual(["账户列表", "账户新建", "角色列表", "角色新建", "权限查询"]);
+
+    // 管理层角色持有管理类权限点与 permission:list，但没有超管专属的 menu:hrm-permission → 权限管理组整支剔除
+    const manager = [
+      "menu:hrm", "menu:hrm-account", "user:list", "user:create", "user:edit", "user:delete",
+      "menu:hrm-role", "role:list", "role:create", "role:edit", "role:delete", "permission:list",
+    ];
+    const out = filterMenus(hrm, manager);
+    expect(out[0]!.children).toHaveLength(2);
+    expect(pageNames(out)).toEqual(["账户列表", "账户新建", "角色列表", "角色新建"]);
+  });
+
   it("组权限缺失但页面权限存在 → 组整支剔除（组点必要）", () => {
     const out = filterMenus(MENU_TREE, ["po:list"]); // 有页面点但无 menu:erp/menu:erp-purchase
     expect(out).toHaveLength(0);
   });
 
-  it("菜单表完整性：15 页面、组权限点均在 PERMISSIONS 清单（三类零遗漏）", () => {
+  it("菜单表完整性：19 页面、组权限点均在 PERMISSIONS 清单（三类零遗漏）", () => {
     const pages = pageNames(MENU_TREE);
-    expect(pages).toHaveLength(15);
+    expect(pages).toHaveLength(19);
     const perms = new Set<string>(PERMISSIONS);
     const walk = (nodes: readonly MenuNode[]): void => {
       for (const n of nodes) {
@@ -59,6 +74,6 @@ describe("auth.menus 集成（token 语义）", () => {
     await loginAdmin(h.core);
     const r = await call(h.core, "auth.menus");
     expect(r.body?.code).toBe(0);
-    expect(pageNames(r.body!.data as MenuNode[])).toHaveLength(15);
+    expect(pageNames(r.body!.data as MenuNode[])).toHaveLength(19);
   });
 });

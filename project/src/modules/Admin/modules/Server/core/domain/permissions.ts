@@ -97,9 +97,6 @@ const CATALOG_ROWS = [
   { code: "menu:hrm-permission", name: "权限管理", parent: "menu:hrm", kind: "menu", superadminOnly: true, dependsOn: ["permission:list"] },
   { code: "permission:list", name: "权限查询", parent: "menu:hrm-permission", kind: "page" },
   { code: "sys:reset", name: "重置演示数据", parent: "menu:hrm", kind: "api", superadminOnly: true },
-  // 占位页"员工列表"的权限点：HRM 页面步骤替换占位页（menus.ts 的组件路径）时随之废除
-  { code: "menu:hrm-staff", name: "员工管理", parent: "menu:hrm", kind: "menu" },
-  { code: "hrm:list", name: "员工列表", parent: "menu:hrm-staff", kind: "page" },
 ] as const;
 
 export type Permission = (typeof CATALOG_ROWS)[number]["code"];

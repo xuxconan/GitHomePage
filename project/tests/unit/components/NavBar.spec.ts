@@ -54,10 +54,10 @@ async function createTestRouter() {
             meta: { label: "HRM", isPage: false, sysPath: "hrm" },
             children: [
               {
-                path: "staff/list",
-                name: "hrm-staff-list",
-                component: { template: "<div>staff</div>" },
-                meta: { label: "员工列表", isPage: true },
+                path: "account/list",
+                name: "hrm-account-list",
+                component: { template: "<div>account</div>" },
+                meta: { label: "账户列表", isPage: true },
               },
             ],
           },
@@ -102,7 +102,7 @@ describe("NavBar（已登录）", () => {
   it("返回跳过非页面框架层级（v1.2-r10）：业务页返回落到管理后台而非布局路由", async () => {
     mockSession(true);
     const router = await createTestRouter();
-    await router.push("/admin/hrm/staff/list");
+    await router.push("/admin/hrm/account/list");
     await router.isReady();
     const wrapper = mount(NavBar, { global: { plugins: [router] } });
     // HRM 布局层级（非页面）仍展示但不可点击
@@ -132,7 +132,7 @@ describe("NavBar（未登录，v1.2-r11 可达性）", () => {
   it("未登录业务页点返回 → 落首页；管理后台面包屑降级纯文本不可点", async () => {
     mockSession(false);
     const router = await createTestRouter();
-    await router.push("/admin/hrm/staff/list");
+    await router.push("/admin/hrm/account/list");
     await router.isReady();
     const wrapper = mount(NavBar, { global: { plugins: [router] } });
     const linkTexts = wrapper.findAll("a").map((a) => a.text());

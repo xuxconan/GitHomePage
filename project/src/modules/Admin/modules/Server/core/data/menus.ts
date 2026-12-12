@@ -182,13 +182,49 @@ export const MENU_TREE: readonly MenuNode[] = [
     permission: "menu:hrm",
     children: [
       {
-        name: "员工管理",
-        permission: "menu:hrm-staff",
+        name: "账户管理",
+        permission: "menu:hrm-account",
         children: [
           {
-            name: "员工列表",
-            permission: "hrm:list",
-            route: { path: "hrm/staff/list", name: "hrm-staff-list", component: "HRM/modules/Staff/views/List.vue" },
+            name: "账户列表",
+            permission: "user:list",
+            route: { path: "hrm/account/list", name: "hrm-account-list", component: "HRM/modules/Account/views/List.vue" },
+            isPage: true,
+          },
+          {
+            name: "账户新建",
+            permission: "user:create",
+            route: { path: "hrm/account/create", name: "hrm-account-create", component: "HRM/modules/Account/views/Create.vue" },
+            isPage: true,
+          },
+        ],
+      },
+      {
+        name: "角色管理",
+        permission: "menu:hrm-role",
+        children: [
+          {
+            name: "角色列表",
+            permission: "role:list",
+            route: { path: "hrm/role/list", name: "hrm-role-list", component: "HRM/modules/Role/views/List.vue" },
+            isPage: true,
+          },
+          {
+            name: "角色新建",
+            permission: "role:create",
+            route: { path: "hrm/role/create", name: "hrm-role-create", component: "HRM/modules/Role/views/Create.vue" },
+            isPage: true,
+          },
+        ],
+      },
+      {
+        name: "权限管理",
+        permission: "menu:hrm-permission",
+        children: [
+          {
+            name: "权限查询",
+            permission: "permission:list",
+            route: { path: "hrm/permission/list", name: "hrm-permission-list", component: "HRM/modules/Permission/views/List.vue" },
             isPage: true,
           },
         ],

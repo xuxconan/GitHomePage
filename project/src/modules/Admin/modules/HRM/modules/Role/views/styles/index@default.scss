@@ -1,0 +1,149 @@
+// 角色域页面样式（D7）：List/Create 复用 Admin 共享骨架（page.scss）；
+// 本文件承载列表层级数值、抽屉权限清单（三级缩进）与权限树编辑器（缩进 / 折叠 / 置灰 / 标签）的私有样式，
+// 颜色一律消费主题变量。
+@use "../../../../../../styles/page.scss";
+
+.hrm-role {
+  // 列表层级列：徽标后的数值（"3 级"）
+  &__level {
+    margin-left: 6px;
+    font-size: 12px;
+    color: var(--color-text-dim);
+  }
+
+  // ── 列表页抽屉：权限清单（按权限树三级缩进：0 系统 / 1 业务域 / 2 权限点） ──
+  &__perms-title {
+    margin: 0 0 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--color-text-dim);
+  }
+
+  &__perms {
+    margin: 0 0 16px;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__perm {
+    padding: 4px 8px 4px 0;
+    font-size: 13px;
+    color: var(--color-text);
+
+    &.is-depth-0 {
+      font-weight: 600;
+    }
+
+    &.is-depth-1 {
+      padding-left: 16px;
+    }
+
+    &.is-depth-2 {
+      padding-left: 32px;
+    }
+  }
+
+  // ── 新建/编辑页：权限树编辑器（行缩进 = 10px + depth × 20px，depth 由模板写入 --depth） ──
+  &__tree {
+    display: flex;
+    flex-direction: column;
+    max-height: 420px;
+    overflow: auto;
+    border: 1px solid var(--color-border);
+    border-radius: 4px;
+    background: var(--color-bg-soft);
+    // 深色卡片内的滚动条（写法同 ButtonLayout）：原生亮白轨道在深色主题下很扎眼
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border) transparent;
+
+    &::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    &::-webkit-scrollbar-thumb {
+      border-radius: 3px;
+      background-color: var(--color-border);
+    }
+  }
+
+  &__node {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px 4px calc(10px + var(--depth, 0) * 20px);
+    border-bottom: 1px solid var(--color-border);
+
+    &:last-child {
+      border-bottom: none;
+    }
+  }
+
+  // 分组节点的折叠按钮；叶子节点留等宽占位，使复选框纵向对齐
+  &__toggle {
+    flex: 0 0 20px;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--color-text-dim);
+    font-size: 12px;
+    line-height: 20px;
+    cursor: pointer;
+
+    &:hover {
+      color: var(--color-accent);
+    }
+
+    &.is-blank {
+      cursor: default;
+    }
+  }
+
+  &__check {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    font-size: 13px;
+    color: var(--color-text);
+    cursor: pointer;
+
+    input {
+      accent-color: var(--color-accent);
+    }
+  }
+
+  // 置灰：不可授予（授权上限 / 超管专属 / 授予守卫），悬停 title 给出原因
+  &__node.is-locked &__check {
+    color: var(--color-text-dim);
+  }
+
+  // 复选框已禁用（未勾选的置灰节点）
+  &__node.is-disabled &__check {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  // 目录标记：管理类 / 超管专属
+  &__tag {
+    padding: 0 6px;
+    border: 1px solid var(--color-border);
+    border-radius: 3px;
+    font-size: 11px;
+    line-height: 16px;
+    color: var(--color-text-dim);
+  }
+
+  // 提示行：本人持有被修改的角色（保存后自己会被登出，D36）
+  &__notice {
+    margin: 0;
+    padding: 8px 12px;
+    border: 1px solid var(--color-border-accent);
+    border-radius: 4px;
+    background: var(--color-accent-soft);
+    color: var(--color-accent);
+    font-size: 13px;
+  }
+}

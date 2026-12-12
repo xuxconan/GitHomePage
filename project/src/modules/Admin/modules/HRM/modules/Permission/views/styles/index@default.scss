@@ -1,0 +1,35 @@
+// 权限查询页样式（D7）：StatCard/错误条复用 Admin 共享骨架（page.scss）；
+// 本文件承载按系统分段的目录列表私有样式（段落卡片 + 段标题），颜色一律消费主题变量。
+@use "../../../../../../styles/page.scss";
+
+.hrm-perm {
+  display: flex;
+  flex-direction: column;
+
+  &__segment {
+    margin-bottom: 16px;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    background: var(--color-card);
+  }
+
+  // 段标题 = 系统菜单点（"ERP 系统（menu:erp）"）
+  &__segment-title {
+    margin: 0;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--color-border);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--color-text);
+  }
+
+  &__empty {
+    margin: 0;
+    padding: 24px 16px;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    font-size: 13px;
+    color: var(--color-text-dim);
+    text-align: center;
+  }
+}

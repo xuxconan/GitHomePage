@@ -57,7 +57,7 @@ describe("router 动态菜单路由（v1.2-r8）", () => {
     await router.push("/admin");
     await settleFor(() => router.hasRoute("erp-purchase-list")); // 守卫拉菜单注册
     expect(router.hasRoute("erp-purchase-list")).toBe(true);
-    expect(router.hasRoute("hrm-staff-list")).toBe(true);
+    expect(router.hasRoute("hrm-account-list")).toBe(true);
 
     await router.push("/admin/erp/purchase/list");
     expect(router.currentRoute.value.name).toBe("erp-purchase-list");
