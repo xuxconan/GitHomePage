@@ -16,6 +16,7 @@ import ProductController from "../../PLM/modules/Product/controller";
 import AccountController from "../../HRM/modules/Account/controller";
 import RoleController from "../../HRM/modules/Role/controller";
 import PermissionController from "../../HRM/modules/Permission/controller";
+import TwinController from "../../DTWIN/modules/Screen/controller";
 
 import {
   SendSmsCode,
@@ -140,6 +141,7 @@ class Controller {
     AccountController.Inst.Reset();
     RoleController.Inst.Reset();
     PermissionController.Inst.Reset();
+    TwinController.Inst.Reset(); // DTWIN 大屏(r28):引擎销毁 + 数据态归零
   }
 
   async Logout() {
