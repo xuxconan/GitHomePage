@@ -1,0 +1,89 @@
+// 数字孪生大屏页样式(d8):canvas 全幅铺满 ModuleLayout 内容区,顶栏悬浮(z 高于 canvas);
+// 颜色一律消费主题变量,场景配色在引擎内(world.ts),不在此处。
+@use "../../../../../../styles/page.scss";
+
+.screen {
+  position: relative;
+  height: 100%;
+  min-height: 480px;
+  display: flex;
+  flex-direction: column;
+}
+
+.screen__canvas {
+  flex: 1;
+  min-height: 0;
+}
+
+.screen__canvas :deep(canvas) {
+  display: block;
+}
+
+.screen__topbar {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  z-index: 5;
+  pointer-events: none; // 让空白区域穿透到 canvas(拖拽旋转),控件单独恢复
+}
+
+.screen__back {
+  pointer-events: auto;
+  padding: 7px 14px;
+  font-size: 13px;
+  color: var(--color-text);
+  background: var(--color-bg-soft);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    border-color: var(--color-accent);
+    color: var(--color-accent);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.screen__crumbs {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  font-size: 13px;
+  color: var(--color-text-dim);
+  background: var(--color-bg-soft);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+}
+
+.screen__crumb-sep {
+  opacity: 0.5;
+}
+
+.screen__crumb {
+  color: var(--color-text);
+}
+
+.screen__error {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  padding: 14px 22px;
+  font-size: 14px;
+  color: var(--color-text);
+  background: var(--color-bg-soft);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  z-index: 6;
+}

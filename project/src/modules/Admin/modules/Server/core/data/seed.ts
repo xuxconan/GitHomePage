@@ -17,6 +17,9 @@ export const DEMO_PASSWORD_CIPHER = "3XtRU2DRky4oik0r.p9d6RB3/n/SHq8g2zyRVYjtxKi
 
 const NOW = 0; // 种子统一时间戳 0：真实时间只在运行期命令里产生（D9）
 
+/** 能力展示大屏（d8，2026-12-13）：DTWIN / GIS 全员可见（用户裁决）——非超管角色各持两系统权限子树 */
+const SHOWCASE = [...subtreeOf("menu:dtwin"), ...subtreeOf("menu:gis")];
+
 /** 账户与角色管理（D32/D40）：HRM 系统菜单点 + 10 个管理类权限点 + 角色管理菜单所依赖的权限目录查询（dependsOn） */
 const HRM_MANAGEMENT = [
   "menu:hrm",
@@ -90,15 +93,17 @@ export function buildSeedDb(): FactoryDb {
       role("role-superadmin", "超级管理员", 9, "all", ["*"]),
       role("role-ops-manager", "业务经理", 3, "all", [
         ...subtreeOf("menu:erp"), ...subtreeOf("menu:mes"), ...subtreeOf("menu:plm"), ...HRM_MANAGEMENT,
+        ...SHOWCASE,
       ]),
-      role("role-erp-admin", "ERP 管理员", 2, "all", [...subtreeOf("menu:erp"), ...HRM_MANAGEMENT]),
-      role("role-mes-admin", "MES 管理员", 2, "all", [...subtreeOf("menu:mes"), ...HRM_MANAGEMENT]),
-      role("role-plm-admin", "PLM 管理员", 2, "all", [...subtreeOf("menu:plm"), ...HRM_MANAGEMENT]),
+      role("role-erp-admin", "ERP 管理员", 2, "all", [...subtreeOf("menu:erp"), ...HRM_MANAGEMENT, ...SHOWCASE]),
+      role("role-mes-admin", "MES 管理员", 2, "all", [...subtreeOf("menu:mes"), ...HRM_MANAGEMENT, ...SHOWCASE]),
+      role("role-plm-admin", "PLM 管理员", 2, "all", [...subtreeOf("menu:plm"), ...HRM_MANAGEMENT, ...SHOWCASE]),
       // 车间主管：MES 全部 + 生产订单/库存/BOM 列表只读（跨系统角色，只有同时拥有这些权限的角色能管）
       role("role-workshop-supervisor", "车间主管", 1, "all", [
         ...subtreeOf("menu:mes"),
         "menu:erp", "menu:erp-production", "mo:list", "menu:erp-inventory", "inventory:list",
         "menu:plm", "menu:plm-product", "bom:list",
+        ...SHOWCASE,
       ]),
       // 专员建单、管理员审核（职责分离）：非管理层不含审核、删除、归档
       role("role-erp-clerk", "ERP 专员", 1, "own", [
@@ -107,16 +112,19 @@ export function buildSeedDb(): FactoryDb {
         "menu:erp-sales", "so:list", "so:create", "so:edit", "so:ship",
         "menu:erp-production", "mo:list", "mo:create", "mo:edit", "mo:release", "mo:cancel",
         "menu:erp-inventory", "inventory:list",
+        ...SHOWCASE,
       ]),
       role("role-mes-operator", "MES 操作员", 1, "own", [
         "menu:mes",
         "menu:mes-workorder", "wo:list", "wo:execute", "wo:create", "wo:pick", "wo:start", "wo:report", "wo:cancel",
         "menu:mes-equipment", "eq:list",
+        ...SHOWCASE,
       ]),
       role("role-plm-engineer", "PLM 工程师", 1, "own", [
         "menu:plm",
         "menu:plm-product", "bom:list",
         "menu:plm-eco", "eco:list", "eco:create", "eco:submit",
+        ...SHOWCASE,
       ]),
     ],
     users: [

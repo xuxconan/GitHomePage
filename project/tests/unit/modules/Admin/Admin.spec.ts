@@ -42,10 +42,12 @@ async function mountShell(perms: readonly string[] = ["*"]) {
 }
 
 describe("Admin 壳页（子模块入口）", () => {
-  it("超管（通配）：渲染四个子模块入口按钮（label + desc）", async () => {
+  it("超管（通配）：渲染六个子模块入口按钮（label + desc，d8 起 DTWIN/GIS 入列）", async () => {
     const { wrapper } = await mountShell();
     const buttons = wrapper.findAll("a.route-btn");
-    expect(buttons.map((b) => b.text())).toEqual(["ERP企业资源计划", "MES制造执行系统", "PLM产品生命周期管理", "HRM人力资源"]);
+    expect(buttons.map((b) => b.text())).toEqual([
+      "ERP企业资源计划", "MES制造执行系统", "PLM产品生命周期管理", "HRM人力资源", "DTWIN数字孪生", "GIS物流展示",
+    ]);
     wrapper.unmount();
   });
 

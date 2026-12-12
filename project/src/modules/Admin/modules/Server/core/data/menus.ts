@@ -231,6 +231,44 @@ export const MENU_TREE: readonly MenuNode[] = [
       },
     ],
   },
+  {
+    // DTWIN · 数字孪生(d8,2026-12-13):Three.js 关注梯度大屏——组件路径协议 <系统>/modules/<域>/views/<Page>.vue
+    name: "DTWIN · 数字孪生",
+    permission: "menu:dtwin",
+    children: [
+      {
+        name: "数字孪生",
+        permission: "menu:dtwin-screen",
+        children: [
+          {
+            name: "数字孪生大屏",
+            permission: "dtwin:view",
+            route: { path: "dtwin/screen", name: "dtwin-screen", component: "DTWIN/modules/Screen/views/Screen.vue" },
+            isPage: true,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    // GIS · 物流展示(d8 仅登记菜单与占位页,正式设计另立 d9)
+    name: "GIS · 物流展示",
+    permission: "menu:gis",
+    children: [
+      {
+        name: "物流展示",
+        permission: "menu:gis-map",
+        children: [
+          {
+            name: "物流地图",
+            permission: "gis:view",
+            route: { path: "gis/map", name: "gis-map", component: "GIS/modules/Map/views/Map.vue" },
+            isPage: true,
+          },
+        ],
+      },
+    ],
+  },
 ];
 
 /** 菜单树按权限过滤（纯函数）：超管 ["*"] 直通；页面按权限点保留；组自底向上（无可见子级则剔除） */

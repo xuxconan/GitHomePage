@@ -1,0 +1,23 @@
+// GIS 物流地图页样式：复用 Admin 共享骨架（page.scss）；占位居中提示，d9 立项后替换为地图布局。颜色一律消费主题变量。
+@use "../../../../../../styles/page.scss";
+
+.map-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 60vh;
+  gap: 10px;
+}
+
+.map-placeholder__title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.map-placeholder__desc {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-text-dim);
+}

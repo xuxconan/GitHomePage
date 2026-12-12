@@ -99,6 +99,14 @@ const CATALOG_ROWS = [
   { code: "menu:hrm-permission", name: "权限管理", parent: "menu:hrm", kind: "menu", superadminOnly: true, dependsOn: ["permission:list"] },
   { code: "permission:list", name: "权限查询", parent: "menu:hrm-permission", kind: "page" },
   { code: "sys:reset", name: "重置演示数据", parent: "menu:hrm", kind: "api", superadminOnly: true },
+  // ── DTWIN / GIS（d8 数字孪生大屏，2026-12-13）：能力展示大屏，全员可见——
+  //    权限点正式登记，8 个非超管种子角色各持两系统子树（seed.ts）；无新增命令，COMMAND_PERMISSION 不动
+  { code: "menu:dtwin", name: "数字孪生系统", parent: null, kind: "menu", dependsOn: ["dtwin:view"] },
+  { code: "menu:dtwin-screen", name: "数字孪生", parent: "menu:dtwin", kind: "menu", dependsOn: ["dtwin:view"] },
+  { code: "dtwin:view", name: "数字孪生大屏", parent: "menu:dtwin-screen", kind: "page" },
+  { code: "menu:gis", name: "GIS 物流系统", parent: null, kind: "menu", dependsOn: ["gis:view"] },
+  { code: "menu:gis-map", name: "物流展示", parent: "menu:gis", kind: "menu", dependsOn: ["gis:view"] },
+  { code: "gis:view", name: "物流地图", parent: "menu:gis-map", kind: "page" },
 ] as const;
 
 export type Permission = (typeof CATALOG_ROWS)[number]["code"];

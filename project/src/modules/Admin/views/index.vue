@@ -18,6 +18,9 @@ const ALL_ENTRIES = [
   { label: "MES", desc: "制造执行系统", to: "/admin/mes", permission: "menu:mes" },
   { label: "PLM", desc: "产品生命周期管理", to: "/admin/plm", permission: "menu:plm" },
   { label: "HRM", desc: "人力资源", to: "/admin/hrm", permission: "menu:hrm" },
+  // d8(2026-12-13):能力展示大屏——全员可见(seed 角色已各持两系统子树)
+  { label: "DTWIN", desc: "数字孪生", to: "/admin/dtwin", permission: "menu:dtwin" },
+  { label: "GIS", desc: "物流展示", to: "/admin/gis", permission: "menu:gis" },
 ];
 
 const routes = computed(() => {

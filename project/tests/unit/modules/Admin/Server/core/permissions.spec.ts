@@ -91,11 +91,13 @@ describe("权限目录（D34：扁平数组 + parent + dependsOn）", () => {
     }
   });
 
-  it("根节点是四个系统菜单点；rootOf 沿 parent 链归到系统", () => {
+  it("根节点是六个系统菜单点；rootOf 沿 parent 链归到系统", () => {
     const roots = PERMISSION_CATALOG.filter((p) => p.parent === null).map((p) => p.code);
-    expect(roots).toEqual(["menu:erp", "menu:mes", "menu:plm", "menu:hrm"]);
+    expect(roots).toEqual(["menu:erp", "menu:mes", "menu:plm", "menu:hrm", "menu:dtwin", "menu:gis"]);
     expect(rootOf("po:audit")).toBe("menu:erp");
     expect(rootOf("sys:reset")).toBe("menu:hrm");
+    expect(rootOf("dtwin:view")).toBe("menu:dtwin");
+    expect(rootOf("gis:view")).toBe("menu:gis");
     expect(rootOf("not-exist")).toBeNull();
   });
 

@@ -1,0 +1,48 @@
+<script setup lang="ts">
+// 数字孪生大屏(d8):canvas 全幅 + 顶栏(返回/面包屑)+ Loading 遮罩 + WebGL 降级提示。
+// 引擎生命周期由 controller 编排(Mount/Unmount);本组件纯展示,不做业务判断。
+import { onBeforeUnmount, onMounted, ref } from "vue";
+
+import Loading from "@/components/Loading/index.vue";
+
+import TwinController from "../controller";
+
+const controller = TwinController.Inst;
+const canvasHost = ref<HTMLElement | null>(null);
+
+onMounted(() => {
+  void controller.Mount(canvasHost.value!);
+});
+onBeforeUnmount(() => {
+  controller.Unmount();
+});
+</script>
+
+<template>
+  <main class="screen">
+    <div ref="canvasHost" class="screen__canvas" />
+    <header class="screen__topbar">
+      <button
+        class="screen__back"
+        type="button"
+        :disabled="controller.Path.length === 0"
+        @click="controller.Back()"
+      >
+        ← 返回上级
+      </button>
+      <nav class="screen__crumbs">
+        <span>厂区</span>
+        <template v-for="name in controller.Path" :key="name">
+          <span class="screen__crumb-sep">/</span>
+          <span class="screen__crumb">{{ name }}</span>
+        </template>
+      </nav>
+    </header>
+    <p v-if="controller.Error" class="screen__error">{{ controller.Error }}</p>
+    <Loading v-if="controller.Loading" immediate position="absolute" teleport-to=".screen" />
+  </main>
+</template>
+
+<style lang="scss" scoped>
+@import url("./styles/index@default.scss");
+</style>

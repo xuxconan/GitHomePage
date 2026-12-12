@@ -10,10 +10,10 @@ const pageNames = (nodes: readonly MenuNode[]): string[] =>
   nodes.flatMap((n) => (n.children ? pageNames(n.children) : [n.name]));
 
 describe("filterMenus 权限过滤（纯函数）", () => {
-  it("超管 [\"*\"] 直通：19 个页面全可见、四系统组齐全", () => {
+  it("超管 [\"*\"] 直通：21 个页面全可见、六系统组齐全（d8 起 DTWIN/GIS 入列）", () => {
     const out = filterMenus(MENU_TREE, ["*"]);
-    expect(out).toHaveLength(4);
-    expect(pageNames(out)).toHaveLength(19);
+    expect(out).toHaveLength(6);
+    expect(pageNames(out)).toHaveLength(21);
   });
 
   it("受限角色：仅保留授权页面与可达组（自底向上裁剪）", () => {
@@ -44,9 +44,9 @@ describe("filterMenus 权限过滤（纯函数）", () => {
     expect(out).toHaveLength(0);
   });
 
-  it("菜单表完整性：19 页面、组权限点均在 PERMISSIONS 清单（三类零遗漏）", () => {
+  it("菜单表完整性：21 页面、组权限点均在 PERMISSIONS 清单（三类零遗漏）", () => {
     const pages = pageNames(MENU_TREE);
-    expect(pages).toHaveLength(19);
+    expect(pages).toHaveLength(21);
     const perms = new Set<string>(PERMISSIONS);
     const walk = (nodes: readonly MenuNode[]): void => {
       for (const n of nodes) {
@@ -74,6 +74,6 @@ describe("auth.menus 集成（token 语义）", () => {
     await loginAdmin(h.core);
     const r = await call(h.core, "auth.menus");
     expect(r.body?.code).toBe(0);
-    expect(pageNames(r.body!.data as MenuNode[])).toHaveLength(19);
+    expect(pageNames(r.body!.data as MenuNode[])).toHaveLength(21);
   });
 });
