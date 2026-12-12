@@ -23,6 +23,23 @@
     margin: 0 0 16px;
     padding: 0;
     list-style: none;
+    max-height: 320px;
+    overflow: auto;
+    border: 1px solid var(--color-border);
+    border-radius: 4px;
+    background: var(--color-bg-soft);
+    // 深色卡片内的滚动条（写法同权限树容器）：原生亮白轨道在深色主题下很扎眼
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border) transparent;
+
+    &::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    &::-webkit-scrollbar-thumb {
+      border-radius: 3px;
+      background-color: var(--color-border);
+    }
   }
 
   &__perm {
@@ -115,18 +132,7 @@
     }
   }
 
-  // 置灰：不可授予（授权上限 / 超管专属 / 授予守卫），悬停 title 给出原因
-  &__node.is-locked &__check {
-    color: var(--color-text-dim);
-  }
-
-  // 复选框已禁用（未勾选的置灰节点）
-  &__node.is-disabled &__check {
-    opacity: 0.55;
-    cursor: not-allowed;
-  }
-
-  // 目录标记：管理类 / 超管专属
+  // "依赖"标识（决议 19）：依赖权限显示在所依赖它的权限子树里（无父子关系）
   &__tag {
     padding: 0 6px;
     border: 1px solid var(--color-border);

@@ -68,7 +68,7 @@ class Controller {
     const self: any = this;
     const model: any = Model.Inst;
     Object.getOwnPropertyNames(this).forEach((key) => {
-      if (!key || key === "lastSort") return; // 私有记账字段不转发 Model
+      if (!key || key === "lastSort" || key === "nodeIndex") return; // 私有记账字段不转发 Model
       const descriptor: PropertyDescriptor = {};
       descriptor.get = () => { return model[key]; };
       descriptor.set = (val) => { model[key] = val; };
@@ -114,7 +114,44 @@ class Controller {
     if (result.code === 0) {
       this.Permissions = result.data as PermissionDef[];
       this.PermissionTree = buildPermissionTree(this.Permissions);
+      this.nodeIndex = new Map();
+      const fill = (nodes: readonly PermissionNode[]): void => {
+        for (const node of nodes) {
+          this.nodeIndex.set(node.def.code, node);
+          fill(node.children);
+        }
+      };
+      fill(this.PermissionTree);
     }
+  }
+
+  /** 树节点的编码索引（LoadPermissions 时构建）：编辑器把依赖权限显示进子树用 */
+  private nodeIndex = new Map<string, PermissionNode>();
+
+  /** 编辑器节点是否显示（决议 19/21 剪枝）：本身可授予，且（无子内容 或 剪枝后仍有可见子内容）——
+   *  父节点自身可授予但子内容全部不可见时同样隐藏（空壳不渲染） */
+  IsVisibleInEditor(node: PermissionNode): boolean {
+    if (this.LockReasonOf(node.def.code)) return false;
+    const mixed = this.MixedChildrenOf(node);
+    if (mixed.length === 0) return true; // 叶子权限点
+    return mixed.some((entry) => this.IsVisibleInEditor(entry.node));
+  }
+
+  /** 剪枝后的可见子内容（决议 21）：供编辑器递归渲染 */
+  VisibleChildrenOf(node: PermissionNode): { node: PermissionNode; via: "tree" | "dependency" }[] {
+    return this.MixedChildrenOf(node).filter((entry) => this.IsVisibleInEditor(entry.node));
+  }
+
+  /** 编辑器子内容（决议 19 混合树）：树子节点 ∪ 依赖权限——X 依赖 Y ⇒ Y 显示在 X 的子树里（已在树子节点中的不重复）；
+   *  依赖项带 via="dependency"（无父子关系，界面加"依赖"标识）；同一权限多处出现勾选天然同步（本质同一编码） */
+  MixedChildrenOf(node: PermissionNode): { node: PermissionNode; via: "tree" | "dependency" }[] {
+    const out: { node: PermissionNode; via: "tree" | "dependency" }[] = node.children.map((child) => ({ node: child, via: "tree" }));
+    for (const dep of node.def.dependsOn) {
+      if (node.children.some((child) => child.def.code === dep)) continue; // 树子节点已包含
+      const target = this.nodeIndex.get(dep);
+      if (target) out.push({ node: target, via: "dependency" });
+    }
+    return out;
   }
 
   // ── 目录查询（树与依赖关系都从扁平目录派生，不另存索引） ──
@@ -233,7 +270,8 @@ class Controller {
     this.Checked = this.InCatalogOrder(next);
   }
 
-  /** 取消权限点：同时取消它在树上的全部下级（菜单组取消后组内页面无从进入）与依赖它的权限点（传递） */
+  /** 取消权限点：同时取消它在树上的全部下级（菜单组取消后组内页面无从进入）与依赖它的权限点（传递）；
+   *  级联结束后沿父链消除悬空节点（决议 21）——全部子内容都已未勾的父节点自动取消，递归向上 */
   Uncheck(code: string): void {
     const removed = new Set<string>();
     const collect = (target: string): void => {
@@ -244,6 +282,29 @@ class Controller {
     };
     collect(code);
     this.Checked = this.Checked.filter((c) => !removed.has(c));
+    const parents = new Set<string>();
+    for (const target of removed) {
+      const parent = this.DefOf(target)?.parent;
+      if (parent) parents.add(parent);
+    }
+    this.PruneDangling(parents);
+  }
+
+  /** 悬空消除（决议 21）：候选节点若已勾但其全部子内容（混合树口径）都已未勾 → 取消，并继续向上检查 */
+  private PruneDangling(candidates: ReadonlySet<string>): void {
+    for (const code of candidates) this.PruneNode(code);
+  }
+
+  private PruneNode(code: string | undefined): void {
+    if (!code || !this.IsChecked(code)) return;
+    const node = this.nodeIndex.get(code);
+    if (!node) return;
+    const mixed = this.MixedChildrenOf(node);
+    if (mixed.length === 0) return; // 叶子不会悬空
+    if (mixed.every((entry) => !this.IsChecked(entry.node.def.code))) {
+      this.Checked = this.Checked.filter((c) => c !== code);
+      this.PruneNode(this.DefOf(code)?.parent ?? undefined);
+    }
   }
 
   /** 按目录先序整理勾选结果（提交的 permissions 与抽屉清单顺序稳定，与点击先后无关）；不在目录内的编码排在最后 */

@@ -81,8 +81,8 @@ const CATALOG_ROWS = [
   { code: "eco:reject", name: "驳回变更单", parent: "menu:plm-eco", kind: "api" },
   { code: "eco:release", name: "发布变更单", parent: "menu:plm-eco", kind: "api" },
   { code: "eco:cancel", name: "取消变更单", parent: "menu:plm-eco", kind: "api" },
-  // ── HRM（账户与角色管理：user:* / role:* 及两个菜单组为管理类；查看密码例外——超管专属）──
-  { code: "menu:hrm", name: "HRM 系统", parent: null, kind: "menu" },
+  // ── HRM（账户与角色管理：user:* / role:*、两个菜单组与 HRM 系统菜单点为管理类；查看密码例外——超管专属）──
+  { code: "menu:hrm", name: "HRM 系统", parent: null, kind: "menu", management: true },
   { code: "menu:hrm-account", name: "账户管理", parent: "menu:hrm", kind: "menu", management: true, dependsOn: ["user:list", "role:list"] },
   { code: "user:list", name: "账户列表", parent: "menu:hrm-account", kind: "page", management: true },
   { code: "user:create", name: "新建账户", parent: "menu:hrm-account", kind: "api", management: true },

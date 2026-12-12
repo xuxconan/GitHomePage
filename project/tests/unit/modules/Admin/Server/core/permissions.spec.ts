@@ -123,7 +123,7 @@ describe("权限目录（D34：扁平数组 + parent + dependsOn）", () => {
     expect(PERMISSION_MAP.get("user:reveal")).toMatchObject({ superadminOnly: true, management: false, kind: "api", parent: "menu:hrm-account" }); // 查看密码（D39）：超管专属、不标管理类
     const management = PERMISSION_CATALOG.filter((p) => p.management).map((p) => p.code).sort();
     expect(management).toEqual([
-      "menu:hrm-account", "menu:hrm-role",
+      "menu:hrm", "menu:hrm-account", "menu:hrm-role",
       "role:create", "role:delete", "role:edit", "role:list",
       "user:create", "user:delete", "user:edit", "user:list",
     ]);

@@ -160,7 +160,7 @@ onMounted(() => {
           <div><dt>创建时间</dt><dd>{{ formatDateTime(current.createdAt) }}</dd></div>
         </dl>
 
-        <!-- 权限清单：按权限树三级缩进（系统 → 业务域 → 权限点），逐行列出"名称（编码）" -->
+        <!-- 权限清单（决议 21）：按权限树三级缩进只显示名称（编码除权限查询页外不显示），框内滚动 -->
         <p class="hrm-role__perms-title">权限清单</p>
         <ul v-if="currentLines.length > 0" class="hrm-role__perms">
           <li
@@ -169,7 +169,7 @@ onMounted(() => {
             class="hrm-role__perm"
             :class="`is-depth-${line.depth}`"
           >
-            {{ line.name }}（{{ line.code }}）
+            {{ line.name }}
           </li>
         </ul>
         <p v-else class="doc-list__hint">该角色没有任何权限</p>

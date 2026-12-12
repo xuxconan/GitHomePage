@@ -1,8 +1,9 @@
 <script setup lang="ts">
-// 角色新建/编辑页（D7，d7-hrm-pages.md §4.4）：角色名称 / 层级 / 数据范围 + 权限树编辑器。
-// 权限树由服务端目录按 parent 组装（系统 → 业务域 → 权限点），每个节点带复选框，分组节点可折叠。
+// 角色新建/编辑页（D7，d7-hrm-pages.md §4.4 决议 19）：角色名称 / 层级 / 数据范围 + 权限树编辑器（混合树）。
+// 节点只显示名称；子内容 = 父子树 ∪ 依赖树（依赖项带"依赖"标识，同一权限多处出现勾选同步）；
+// 不可授予的节点（操作者没有 / 超管专属 / 管理类且层级 < 2）整枝不渲染，层级切换时动态剪枝。
 // 联动（controller 只改表单态）：父子联动（勾权限点带勾上级菜单点）、依赖联动（勾 X 带出其依赖，
-// 取消 X 级联取消依赖它的权限点）、取消菜单点级联其下级；授权上限 / 超管专属 / 授予守卫的节点置灰。
+// 取消 X 级联取消依赖它的权限点）、取消菜单点级联其下级。
 // 编辑模式（D21 同例）：路由带 ?id=<角色 id> 时回填，提交走 role.update；
 // client 预检（controller.ValidateForm）→ 服务端校验为最终防线（8012~8022）。
 import { computed, onMounted, ref } from "vue";
@@ -34,24 +35,22 @@ function toggleCollapse(code: string): void {
     : [...collapsed.value, code];
 }
 
-/** 可见行：权限树先序扁平化，折叠的分组节点跳过其下级；depth = 缩进层级（0 系统 / 1 业务域 / 2 权限点） */
+/** 可见行（决议 19/21）：混合树先序扁平化——节点子内容 = 树子节点 ∪ 依赖权限（依赖项带 via="dependency"，
+ *  界面加"依赖"标识）；不可授予的节点整枝剪掉（操作者没有 / 超管专属 / 管理类且层级 < 2），
+ *  自身可授予但子内容剪枝后全不可见的父节点同样隐藏；层级切换时动态剪枝；折叠的分组节点跳过其子内容 */
 const visibleNodes = computed(() => {
-  const out: { node: PermissionNode; depth: number }[] = [];
-  const walk = (nodes: readonly PermissionNode[], depth: number): void => {
-    for (const node of nodes) {
-      out.push({ node, depth });
-      if (node.children.length > 0 && !isCollapsed(node.def.code)) walk(node.children, depth + 1);
+  const out: { node: PermissionNode; via: "tree" | "dependency"; depth: number }[] = [];
+  const walk = (entries: { node: PermissionNode; via: "tree" | "dependency" }[], depth: number): void => {
+    for (const entry of entries) {
+      if (!controller.IsVisibleInEditor(entry.node)) continue; // 剪枝（含空壳父节点）；已勾选的保留在表单态，提交预检兜底
+      out.push({ ...entry, depth });
+      const children = controller.VisibleChildrenOf(entry.node);
+      if (!isCollapsed(entry.node.def.code) && children.length > 0) walk(children, depth + 1);
     }
   };
-  walk(controller.PermissionTree, 0);
+  walk(controller.PermissionTree.map((node) => ({ node, via: "tree" as const })), 0);
   return out;
 });
-
-/** 复选框是否禁用：不可授予的节点置灰不可勾；已勾选的保留可操作性，让用户能取消
- *  （如层级下调到 2 以下后，原先勾上的管理类权限点） */
-function isDisabled(code: string): boolean {
-  return controller.LockReasonOf(code) !== "" && !controller.IsChecked(code);
-}
 
 /** 本人是否持有正在修改的角色（保存后自己会被登出，D36）：提交前提示的依据 */
 const selfHeld = computed(() => editId !== null && controller.HoldsRole(editId));
@@ -132,22 +131,19 @@ onMounted(async () => {
         </select>
       </label>
 
-      <!-- 权限树编辑器：先序扁平渲染，按 depth 缩进；置灰节点悬停给出不可授予的原因 -->
+      <!-- 权限树编辑器（决议 19）：混合树（树子节点 ∪ 依赖权限，依赖项带"依赖"标识），只显示名称；
+           不可授予的节点整枝不渲染；先序扁平渲染，按 depth 缩进 -->
       <div class="doc-create__lines">
         <p class="doc-create__label">权限</p>
         <div class="hrm-role__tree">
           <div
             v-for="row in visibleNodes"
-            :key="row.node.def.code"
+            :key="`${row.via}-${row.node.def.code}-${row.depth}`"
             class="hrm-role__node"
-            :class="{
-              'is-locked': controller.LockReasonOf(row.node.def.code) !== '',
-              'is-disabled': isDisabled(row.node.def.code),
-            }"
             :style="{ '--depth': row.depth }"
           >
             <button
-              v-if="row.node.children.length > 0"
+              v-if="controller.VisibleChildrenOf(row.node).length > 0"
               class="hrm-role__toggle"
               type="button"
               :aria-label="`${isCollapsed(row.node.def.code) ? '展开' : '折叠'}${row.node.def.name}`"
@@ -156,25 +152,20 @@ onMounted(async () => {
               {{ isCollapsed(row.node.def.code) ? "▸" : "▾" }}
             </button>
             <span v-else class="hrm-role__toggle is-blank" aria-hidden="true"></span>
-            <label
-              class="hrm-role__check"
-              :title="controller.LockReasonOf(row.node.def.code)"
-            >
+            <label class="hrm-role__check">
               <input
                 type="checkbox"
                 :checked="controller.IsChecked(row.node.def.code)"
-                :disabled="isDisabled(row.node.def.code)"
                 :aria-label="row.node.def.code"
                 @change="controller.SetChecked(row.node.def.code, ($event.target as HTMLInputElement).checked)"
               />
-              <span>{{ row.node.def.name }}（{{ row.node.def.code }}）</span>
-              <span v-if="row.node.def.management" class="hrm-role__tag">管理类</span>
-              <span v-if="row.node.def.superadminOnly" class="hrm-role__tag">超管专属</span>
+              <span>{{ row.node.def.name }}</span>
+              <span v-if="row.via === 'dependency'" class="hrm-role__tag">依赖</span>
             </label>
           </div>
         </div>
         <p class="doc-create__lines-hint">
-          勾选权限点会自动带勾它的上级菜单点与依赖权限；取消菜单点会同时取消其下级。置灰的权限点不可授予。
+          勾选权限点会自动带勾它的上级菜单点与依赖权限；取消菜单点会同时取消其下级。依赖权限显示在所依赖它的权限子树里（标"依赖"），勾选任一处即同步。
         </p>
       </div>
 

@@ -3,7 +3,7 @@
 // 目录是服务端数据（query.list("permissions")，返回顺序即树的先序），本页原样展示、不内置：
 // 每个系统一段（段标题 = 系统菜单点），段内逐行列出"名称（编码）"、类别、上级、依赖权限与标记。
 // 只读无抽屉操作区——权限目录的变更须改服务端 PERMISSION_CATALOG。
-import { computed, onMounted } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 
 import DataTable from "@/components/DataTable/index.vue";
 import type { DataTableColumn } from "@/components/DataTable/index.vue";
@@ -43,7 +43,7 @@ const COLUMNS: DataTableColumn[] = [
   { key: "label", label: "权限点" },
   { key: "kind", label: "类别", width: 104 },
   { key: "parentText", label: "上级", width: 110 },
-  { key: "dependsText", label: "依赖权限" },
+  { key: "dependsOn", label: "依赖权限" },
   { key: "flagText", label: "标记", width: 120 },
 ];
 
@@ -52,6 +52,29 @@ function onFilterChange(value: Record<string, string>): void {
   controller.FilterKind = value.kind ?? "";
   controller.FilterSystem = value.system ?? "";
 }
+
+// ── 依赖权限高亮（决议 20）：依赖列是超链接样式，点击 → 目标行高亮并滚动到可见；点击页面其它位置取消 ──
+const highlighted = ref("");
+
+/** 行 class 注入（DataTable rowClass）：目标行高亮 */
+function rowClassOf(row: Record<string, unknown>): string {
+  return row["code"] === highlighted.value ? "is-highlighted" : "";
+}
+
+/** 点击依赖权限：目标行高亮并滚动到可见（目标可能在另一段）；.stop 防止冒泡到 document 立即清除 */
+function jumpTo(code: string): void {
+  highlighted.value = code;
+  void nextTick(() => {
+    document.querySelector(".data-table__row.is-highlighted")?.scrollIntoView({ block: "center", behavior: "smooth" });
+  });
+}
+
+function clearHighlight(): void {
+  highlighted.value = "";
+}
+
+onMounted(() => document.addEventListener("click", clearHighlight));
+onUnmounted(() => document.removeEventListener("click", clearHighlight));
 
 // 分段展示数据：原始目录行 + 派生展示字段（呈现层映射，不改业务数据）
 const segments = computed(() =>
@@ -62,7 +85,6 @@ const segments = computed(() =>
       ...p,
       label: `${p.name}（${p.code}）`,
       parentText: p.parent ? controller.NameOf(p.parent) : "—", // 系统菜单点没有上级
-      dependsText: p.dependsOn.length > 0 ? p.dependsOn.map((d) => controller.NameOf(d)).join("、") : "—",
       flagText: [p.management ? "管理类" : "", p.superadminOnly ? "超管专属" : ""].filter(Boolean).join("、") || "—",
     })),
   })),
@@ -106,9 +128,22 @@ onMounted(() => {
         row-key="code"
         :loading="controller.Loading"
         empty-text="没有符合条件的权限点"
+        :row-class="rowClassOf"
       >
         <template #cell-kind="{ value }">
           <StatusBadge :status="String(value)" :map="KIND_META" />
+        </template>
+        <!-- 依赖权限列（决议 20）：超链接样式，点击高亮并滚动到目标行 -->
+        <template #cell-dependsOn="{ row }">
+          <template v-if="(row.dependsOn as string[]).length > 0">
+            <template v-for="(d, i) in row.dependsOn as string[]" :key="d">
+              <button class="hrm-perm__dep-link" type="button" @click.stop="jumpTo(d)">
+                {{ controller.NameOf(d) }}
+              </button>
+              <span v-if="i < (row.dependsOn as string[]).length - 1" class="hrm-perm__dep-sep">、</span>
+            </template>
+          </template>
+          <template v-else>—</template>
         </template>
       </DataTable>
     </section>

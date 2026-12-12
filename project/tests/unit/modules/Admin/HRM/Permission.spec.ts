@@ -64,8 +64,9 @@ function resetModel(): void {
 
 type Wrapper = Awaited<ReturnType<typeof mountList>>;
 
-async function mountList() {
-  const wrapper = mount(List);
+async function mountList(attach = false) {
+  // attach：高亮滚动定位用 document.querySelector 查目标行（决议 20），须挂在 document 上才能命中
+  const wrapper = attach ? mount(List, { attachTo: document.body }) : mount(List);
   await flushPromises();
   return wrapper;
 }
@@ -179,14 +180,41 @@ describe("权限查询页", () => {
     wrapper.unmount();
   });
 
-  it("只读：无抽屉、无操作区、无新建入口", async () => {
+  it("只读：无抽屉、无操作区、无新建入口（依赖权限链接是查看辅助，不是操作按钮）", async () => {
     const wrapper = await mountList();
     await wrapper.findAll(".data-table__row")[0]!.trigger("click");
     expect(wrapper.find(".detail-drawer").exists()).toBe(false);
     expect(wrapper.find(".doc-list__ops").exists()).toBe(false);
     expect(wrapper.find(".doc-list__new").exists()).toBe(false);
-    expect(wrapper.find("button").exists()).toBe(false); // 没有任何操作按钮
+    expect(wrapper.find(".form-dialog").exists()).toBe(false);
+    expect(wrapper.findAll(".hrm-perm__dep-link").length).toBeGreaterThan(0); // 依赖链接存在（决议 20）
     wrapper.unmount();
+  });
+
+  it("依赖权限超链接（决议 20）：点击 → 目标行高亮并滚动定位；点击页面其它位置取消", async () => {
+    const scrollSpy = vi.fn(); // jsdom 没有 scrollIntoView：直接注入 stub（测完删除）
+    (Element.prototype as unknown as Record<string, unknown>).scrollIntoView = scrollSpy;
+    const wrapper = await mountList(true);
+    // 跨树枝依赖：角色管理行的依赖"权限查询"（其树上级是超管专属的权限管理组，同段不同位置）
+    const link = rowOf(wrapper, "menu:hrm-role").findAll(".hrm-perm__dep-link").find((b) => b.text() === "权限查询")!;
+    await link.trigger("click");
+    await flushPromises();
+    const highlighted = wrapper.findAll(".data-table__row.is-highlighted");
+    expect(highlighted).toHaveLength(1);
+    expect(highlighted[0]!.text()).toContain("权限查询（permission:list）");
+    expect(scrollSpy).toHaveBeenCalledTimes(1);
+
+    // 再点同一链接：重新定位（高亮不变）；点击页面其它位置：取消高亮
+    await link.trigger("click");
+    await flushPromises();
+    expect(wrapper.findAll(".data-table__row.is-highlighted")).toHaveLength(1);
+    expect(scrollSpy).toHaveBeenCalledTimes(2);
+    document.body.click();
+    await flushPromises();
+    expect(wrapper.findAll(".data-table__row.is-highlighted")).toHaveLength(0);
+    expect(scrollSpy).toHaveBeenCalledTimes(2); // 取消不触发滚动
+    wrapper.unmount();
+    delete (Element.prototype as unknown as Record<string, unknown>).scrollIntoView;
   });
 
   it("查询失败（1001 无权限）：错误条取 ERROR_MESSAGES 文案", async () => {

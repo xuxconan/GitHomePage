@@ -17,7 +17,7 @@ export const DEMO_PASSWORD_CIPHER = "3XtRU2DRky4oik0r.p9d6RB3/n/SHq8g2zyRVYjtxKi
 
 const NOW = 0; // 种子统一时间戳 0：真实时间只在运行期命令里产生（D9）
 
-/** 账户与角色管理（D32）：10 个管理类权限点 + HRM 系统菜单点 + 角色管理菜单所依赖的权限目录查询（dependsOn） */
+/** 账户与角色管理（D32/D40）：HRM 系统菜单点 + 10 个管理类权限点 + 角色管理菜单所依赖的权限目录查询（dependsOn） */
 const HRM_MANAGEMENT = [
   "menu:hrm",
   "menu:hrm-account", "user:list", "user:create", "user:edit", "user:delete",

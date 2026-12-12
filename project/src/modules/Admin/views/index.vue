@@ -3,6 +3,7 @@ import { computed } from "vue";
 import { useRoute } from "vue-router";
 
 import ButtonLayout from "@/components/ButtonLayout/index.vue";
+import LoginController from "../modules/Login/controller";
 
 const route = useRoute();
 
@@ -10,29 +11,19 @@ const route = useRoute();
 // （子模块页面 = 模块布局：左侧菜单侧边栏 + 右侧业务页，路由由菜单表驱动动态注册）
 const isRoot = computed(() => route.name === "admin");
 
-// 子模块入口按钮：点击进入模块布局（先重定向到该系统首个可见页面）
-const routes = [
-  {
-    label: "ERP",
-    desc: "企业资源计划",
-    to: "/admin/erp",
-  },
-  {
-    label: "MES",
-    desc: "制造执行系统",
-    to: "/admin/mes",
-  },
-  {
-    label: "PLM",
-    desc: "产品生命周期管理",
-    to: "/admin/plm",
-  },
-  {
-    label: "HRM",
-    desc: "人力资源",
-    to: "/admin/hrm",
-  },
+// 子模块入口（r25/D40 配套）：按会话权限过滤——持有该系统的菜单点才显示入口，
+// ERP 管理员不再看到点开 404 的 MES/PLM 入口；超管经通配全部可见
+const ALL_ENTRIES = [
+  { label: "ERP", desc: "企业资源计划", to: "/admin/erp", permission: "menu:erp" },
+  { label: "MES", desc: "制造执行系统", to: "/admin/mes", permission: "menu:mes" },
+  { label: "PLM", desc: "产品生命周期管理", to: "/admin/plm", permission: "menu:plm" },
+  { label: "HRM", desc: "人力资源", to: "/admin/hrm", permission: "menu:hrm" },
 ];
+
+const routes = computed(() => {
+  const permissions = LoginController.Inst.Permissions;
+  return ALL_ENTRIES.filter((e) => permissions.includes("*") || permissions.includes(e.permission));
+});
 </script>
 
 <template>

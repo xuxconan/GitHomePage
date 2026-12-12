@@ -23,6 +23,33 @@
     color: var(--color-text);
   }
 
+  // 依赖权限链接（决议 20）：点击高亮并滚动到目标行
+  &__dep-link {
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--color-accent);
+    font-size: 12px;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+
+    & + & {
+      margin-left: 2px; // 多个依赖权限之间的间距（顿号已占位）
+    }
+
+    &:hover {
+      color: var(--color-accent-strong);
+    }
+  }
+
+  // 高亮行（滚动定位目标）：行元素属于 DataTable 子组件，:deep 穿透 scoped
+  :deep(.data-table__row.is-highlighted) {
+    background: var(--color-accent-soft);
+    box-shadow: inset 2px 0 0 var(--color-accent);
+    transition: background 0.2s;
+  }
+
   &__empty {
     margin: 0;
     padding: 24px 16px;

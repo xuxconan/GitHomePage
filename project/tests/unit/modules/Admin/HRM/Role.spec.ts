@@ -32,7 +32,7 @@ const MOCK_PERMISSIONS: PermissionDef[] = [
   def("po:create", "新建采购单", "menu:erp-purchase", "api"),
   def("menu:erp-sales", "销售管理", "menu:erp", "menu", { dependsOn: ["so:list"] }),
   def("so:list", "销售单列表", "menu:erp-sales", "page"),
-  def("menu:hrm", "HRM 系统", null, "menu"),
+  def("menu:hrm", "HRM 系统", null, "menu", { management: true }), // D40：HRM 菜单点归管理类——层级 1 勾不到
   def("menu:hrm-account", "账户管理", "menu:hrm", "menu", { management: true, dependsOn: ["user:list", "role:list"] }),
   def("user:list", "账户列表", "menu:hrm-account", "page", { management: true }),
   def("menu:hrm-role", "角色管理", "menu:hrm", "menu", { management: true, dependsOn: ["role:list", "permission:list"] }),
@@ -177,7 +177,6 @@ async function openDrawer(wrapper: Wrapper, index: number): Promise<void> {
 const ops = (wrapper: Wrapper, text: string) => wrapper.findAll(".doc-list__op").find((b) => b.text() === text)!;
 
 const box = (wrapper: Wrapper, code: string) => wrapper.find(`input[aria-label="${code}"]`);
-const isDisabled = (wrapper: Wrapper, code: string) => (box(wrapper, code).element as HTMLInputElement).disabled;
 const isChecked = (wrapper: Wrapper, code: string) => (box(wrapper, code).element as HTMLInputElement).checked;
 
 /** 勾选 / 取消权限点（经复选框 change 事件走 controller.SetChecked，含全部联动） */
@@ -254,21 +253,22 @@ describe("角色列表页", () => {
     wrapper.unmount();
   });
 
-  it("抽屉权限清单：按权限树三级列出「名称（编码）」（乱序存放的权限集合按树重排）", async () => {
+  it("抽屉权限清单：按权限树三级只列出名称（决议 21：编码不显示；乱序存放的权限集合按树重排）", async () => {
     const { wrapper } = await mountList();
     await openDrawer(wrapper, 0); // ERP 管理员
     const lines = wrapper.findAll(".hrm-role__perm");
     expect(lines.map((l) => l.text().replace(/\s+/g, ""))).toEqual([
-      "ERP系统（menu:erp）",
-      "采购管理（menu:erp-purchase）",
-      "采购单列表（po:list）",
-      "新建采购单（po:create）",
-      "销售管理（menu:erp-sales）",
-      "销售单列表（so:list）",
+      "ERP系统",
+      "采购管理",
+      "采购单列表",
+      "新建采购单",
+      "销售管理",
+      "销售单列表",
     ]);
     expect(lines.map((l) => l.classes().filter((c) => c.startsWith("is-depth-")))).toEqual([
       ["is-depth-0"], ["is-depth-1"], ["is-depth-2"], ["is-depth-2"], ["is-depth-1"], ["is-depth-2"],
     ]);
+    expect(wrapper.find(".hrm-role__perms").text()).not.toContain("po:list"); // 编码不显示
     wrapper.unmount();
   });
 
@@ -359,80 +359,109 @@ describe("角色新建/编辑页", () => {
     wrapper.unmount();
   });
 
-  it("授权上限与超管专属：操作者没有的权限点、超管专属节点置灰不可勾", async () => {
+  it("不可授予的节点整枝不渲染（决议 19）：操作者没有的、超管专属的、层级不足的管理类全部隐藏", async () => {
     loginAs(ERP_ADMIN); // 不持有销售权限
     const erp = await mountCreate();
-    expect(isDisabled(erp.wrapper, "so:list")).toBe(true); // 操作者没有的权限点
-    expect(isDisabled(erp.wrapper, "menu:erp-sales")).toBe(true);
-    expect(isDisabled(erp.wrapper, "menu:hrm-permission")).toBe(true); // 超管专属（权限管理菜单组、重置演示数据）
-    expect(isDisabled(erp.wrapper, "sys:reset")).toBe(true);
-    expect(isDisabled(erp.wrapper, "po:list")).toBe(false);
-    expect(isDisabled(erp.wrapper, "menu:erp")).toBe(false);
+    await pickLevel(erp.wrapper, "2"); // 管理类需层级 ≥ 2 才显示
+    expect(box(erp.wrapper, "so:list").exists()).toBe(false); // 操作者没有的权限点
+    expect(box(erp.wrapper, "menu:erp-sales").exists()).toBe(false); // 其上级菜单组连带隐藏
+    expect(box(erp.wrapper, "menu:hrm-permission").exists()).toBe(false); // 超管专属
+    expect(box(erp.wrapper, "sys:reset").exists()).toBe(false);
+    expect(box(erp.wrapper, "po:list").exists()).toBe(true);
+    const po = box(erp.wrapper, "po:list");
+    expect((po.element as HTMLInputElement).disabled).toBe(false);
     erp.wrapper.unmount();
 
-    // 超管通配拥有全部权限点，但超管专属节点照样不可授予
+    // 超管通配拥有全部权限点，但超管专属节点照样整枝隐藏
     loginAs(SUPER_ADMIN);
     const admin = await mountCreate();
-    expect(isDisabled(admin.wrapper, "sys:reset")).toBe(true);
-    expect(isDisabled(admin.wrapper, "so:list")).toBe(false);
+    expect(box(admin.wrapper, "sys:reset").exists()).toBe(false);
+    expect(box(admin.wrapper, "so:list").exists()).toBe(true);
     admin.wrapper.unmount();
   });
 
-  it("授予守卫：所选层级 < 2 时管理类权限点整组置灰，改到 ≥ 2 后恢复可勾", async () => {
+  it("授予守卫（决议 19）：层级 < 2 时管理类整组不渲染（含 menu:hrm——D40 后 HRM 菜单点也是管理类），改到 ≥ 2 恢复", async () => {
     const { wrapper } = await mountCreate();
-    const management = ["menu:hrm-account", "user:list", "menu:hrm-role", "role:list"];
-    expect(management.every((c) => isDisabled(wrapper, c))).toBe(true); // 未选层级
+    const management = ["menu:hrm", "menu:hrm-account", "user:list", "menu:hrm-role", "role:list", "permission:list"];
+    expect(management.every((c) => !box(wrapper, c).exists())).toBe(true); // 未选层级：HRM 整块隐藏
+    expect(box(wrapper, "po:list").exists()).toBe(true); // 非管理类不受影响
     await pickLevel(wrapper, "1");
-    expect(management.every((c) => isDisabled(wrapper, c))).toBe(true);
-    expect(isDisabled(wrapper, "po:list")).toBe(false); // 非管理类不受影响
+    expect(management.every((c) => !box(wrapper, c).exists())).toBe(true);
     await pickLevel(wrapper, "2");
-    expect(management.some((c) => isDisabled(wrapper, c))).toBe(false);
+    expect(management.every((c) => box(wrapper, c).exists())).toBe(true); // 层级 ≥ 2：HRM 块整体恢复
     await pickLevel(wrapper, "1");
-    expect(management.every((c) => isDisabled(wrapper, c))).toBe(true);
+    expect(management.every((c) => !box(wrapper, c).exists())).toBe(true);
     wrapper.unmount();
   });
 
-  it("层级下调到 2 以下：已勾选的管理类权限点置灰但仍可取消，未取消则提交被授予守卫预检拦截", async () => {
+  it("层级下调到 2 以下：已勾选的管理类节点被剪掉但保留在表单态——提交被授予守卫预检拦截；恢复层级后节点与勾选都在", async () => {
     const { wrapper } = await mountCreate();
     await pickLevel(wrapper, "2");
-    await check(wrapper, "role:list");
+    await check(wrapper, "role:list"); // 带出 menu:hrm / menu:hrm-role / permission:list
+    expect(RoleController.Inst.Checked).toEqual(["menu:hrm", "menu:hrm-role", "role:list", "permission:list"]);
     await pickLevel(wrapper, "1");
-    expect(isChecked(wrapper, "role:list")).toBe(true);
-    expect(isDisabled(wrapper, "role:list")).toBe(false); // 已勾选的保留可操作性，避免"勾上了却取消不了"
-    const node = wrapper.findAll(".hrm-role__node").find((n) => n.text().includes("role:list"))!;
-    expect(node.classes()).toContain("is-locked"); // 视觉上仍置灰
-    expect(node.classes()).not.toContain("is-disabled");
+    for (const code of ["menu:hrm", "menu:hrm-role", "role:list", "permission:list"]) {
+      expect(box(wrapper, code).exists()).toBe(false); // 节点剪掉不渲染
+    }
 
     await wrapper.find('input[aria-label="角色名称"]').setValue("新角色");
     await submit(wrapper);
-    expect(wrapper.find(".doc-create__error").text()).toBe("账户与角色管理权限只能授予层级不低于 2 的角色");
+    expect(wrapper.find(".doc-create__error").text()).toBe("账户与角色管理权限只能授予层级不低于 2 的角色"); // 表单态仍在，预检兜底
     expect(vi.mocked(apis.CreateRole)).not.toHaveBeenCalled();
 
-    await uncheck(wrapper, "role:list");
+    await pickLevel(wrapper, "2"); // 恢复层级：节点重新出现且勾选保留
+    expect(isChecked(wrapper, "role:list")).toBe(true);
+
+    // 在层级 2 下逐项取消，再调回层级 1 提交成功（权限集合为空）
+    await uncheck(wrapper, "role:list"); // 级联取消 menu:hrm-role 与其依赖位 permission:list；悬空的 menu:hrm 自动取消（决议 21）
+    expect(RoleController.Inst.Checked).toEqual(["permission:list"]);
+    await uncheck(wrapper, "permission:list");
+    expect(RoleController.Inst.Checked).toEqual([]); // 无勾选子内容的 menu:hrm 已随悬空消除自动取消
+    await pickLevel(wrapper, "1");
     await submit(wrapper);
     expect(vi.mocked(apis.CreateRole)).toHaveBeenCalledWith({
-      name: "新角色", level: 1, dataScope: "own", permissions: ["menu:hrm", "permission:list"],
+      name: "新角色", level: 1, dataScope: "own", permissions: [],
     });
     wrapper.unmount();
   });
 
-  it("权限树编辑器：按目录先序渲染全部节点（带管理类 / 超管专属标记），分组节点可折叠", async () => {
+  it("混合树（决议 19）：节点只显示名称、依赖权限显示在所依赖它的权限子树里并带「依赖」标识，分组可折叠", async () => {
     const { wrapper } = await mountCreate();
+    await pickLevel(wrapper, "2"); // 管理类需层级 ≥ 2 才渲染（未选层级时 HRM 块整体剪枝）
     const nodes = wrapper.findAll(".hrm-role__node");
-    expect(nodes).toHaveLength(MOCK_PERMISSIONS.length);
-    expect(nodes[0]!.text()).toContain("ERP 系统（menu:erp）");
-    expect(nodes[1]!.text()).toContain("采购管理（menu:erp-purchase）");
-    expect(nodes[6]!.text()).toContain("HRM 系统（menu:hrm）");
-    expect(nodes.find((n) => n.text().includes("user:list"))!.text()).toContain("管理类");
-    expect(nodes.find((n) => n.text().includes("sys:reset"))!.text()).toContain("超管专属");
+    // 业务经理（层级 3）可授予 12 项；menu:hrm-account 与 menu:hrm-role 的子树各多一行依赖项 → 13 行
+    expect(nodes).toHaveLength(13);
+    expect(nodes[0]!.text()).toContain("ERP 系统"); // 无编码、无管理类/超管专属标记
+    expect(nodes[0]!.text()).not.toContain("menu:erp");
+    expect(nodes.find((n) => n.text().includes("账户列表"))!.text()).not.toContain("管理类");
+
+    // role:list 出现两次：menu:hrm-account 子树的依赖位（带「依赖」标识）与 menu:hrm-role 子树的树位（不带）
+    const depRole = nodes.find((n) => n.text().includes("依赖") && n.text().includes("角色列表"))!;
+    expect(depRole.text()).toContain("依赖");
+    const treeRole = nodes.filter((n) => n.text().includes("角色列表")).find((n) => !n.text().includes("依赖"))!;
+    expect(treeRole).toBeDefined();
+    expect(nodes.filter((n) => n.text().includes("权限查询")).every((n) => n.text().includes("依赖"))).toBe(true); // permission:list 只以依赖位出现
 
     // 折叠 ERP 系统：其下 5 个节点隐藏，再次点击展开
     const toggle = wrapper.find(".hrm-role__toggle:not(.is-blank)");
     await toggle.trigger("click");
-    expect(wrapper.findAll(".hrm-role__node")).toHaveLength(MOCK_PERMISSIONS.length - 5);
+    expect(wrapper.findAll(".hrm-role__node")).toHaveLength(13 - 5);
     expect(box(wrapper, "po:list").exists()).toBe(false);
     await toggle.trigger("click");
-    expect(wrapper.findAll(".hrm-role__node")).toHaveLength(MOCK_PERMISSIONS.length);
+    expect(wrapper.findAll(".hrm-role__node")).toHaveLength(13);
+    wrapper.unmount();
+  });
+
+  it("同一权限多处出现勾选同步（决议 19）：勾/取消依赖位的 role:list，树位的 role:list 同步勾选（本质同一编码）", async () => {
+    const { wrapper } = await mountCreate();
+    await pickLevel(wrapper, "2");
+    await check(wrapper, "role:list"); // 第一处 = menu:hrm-account 子树的依赖位
+    expect(isChecked(wrapper, "role:list")).toBe(true);
+    const boxes = wrapper.findAll('input[aria-label="role:list"]');
+    expect(boxes).toHaveLength(2);
+    expect(boxes.every((b) => (b.element as HTMLInputElement).checked)).toBe(true); // 两处同步
+    await uncheck(wrapper, "role:list");
+    expect(boxes.every((b) => (b.element as HTMLInputElement).checked)).toBe(false);
     wrapper.unmount();
   });
 
@@ -449,33 +478,34 @@ describe("角色新建/编辑页", () => {
 
   it("自动带勾只在可授予范围内生效：上级菜单组超管专属时不带出", async () => {
     const { wrapper } = await mountCreate();
+    await pickLevel(wrapper, "2"); // permission:list 渲染在 menu:hrm-role 的依赖位（menu:hrm-permission 整枝隐藏）
     await check(wrapper, "permission:list");
     expect(RoleController.Inst.Checked).toEqual(["permission:list"]); // 上级 menu:hrm-permission 超管专属，带不出来
     wrapper.unmount();
   });
 
-  it("依赖联动：勾 menu:hrm-role 带出 role:list 与 permission:list；取消任一依赖则 menu:hrm-role 取消", async () => {
+  it("依赖联动：勾 menu:hrm-role 带出 role:list 与 permission:list；取消任一依赖则 menu:hrm-role 取消，悬空的 menu:hrm 随之自动取消", async () => {
     const first = await mountCreate();
     await pickLevel(first.wrapper, "2"); // menu:hrm-role 是管理类，须层级 ≥ 2
     await check(first.wrapper, "menu:hrm-role");
     expect(RoleController.Inst.Checked).toEqual(["menu:hrm", "menu:hrm-role", "role:list", "permission:list"]);
     await uncheck(first.wrapper, "permission:list");
-    expect(RoleController.Inst.Checked).toEqual(["menu:hrm"]); // menu:hrm-role 连同其下级被级联取消
+    expect(RoleController.Inst.Checked).toEqual([]); // menu:hrm-role 连同其下级被级联取消；menu:hrm 悬空自动取消（决议 21）
     first.wrapper.unmount();
 
     const second = await mountCreate();
     await pickLevel(second.wrapper, "2");
     await check(second.wrapper, "menu:hrm-role");
     await uncheck(second.wrapper, "role:list");
-    expect(RoleController.Inst.Checked).toEqual(["menu:hrm", "permission:list"]); // menu:hrm-role 取消，permission:list 保留
+    expect(RoleController.Inst.Checked).toEqual(["permission:list"]); // menu:hrm-role 与悬空的 menu:hrm 取消，permission:list 保留
     second.wrapper.unmount();
   });
 
-  it("取消菜单点：级联取消它在树上的全部下级", async () => {
+  it("取消菜单点：级联取消它在树上的全部下级，悬空的 ERP 系统菜单点随之自动取消（决议 21）", async () => {
     const { wrapper } = await mountCreate();
     await check(wrapper, "po:create");
     await uncheck(wrapper, "menu:erp-purchase");
-    expect(RoleController.Inst.Checked).toEqual(["menu:erp"]); // po:list / po:create 随菜单点取消
+    expect(RoleController.Inst.Checked).toEqual([]); // po:list / po:create 随菜单点取消；menu:erp 子内容全空自动取消
     wrapper.unmount();
   });
 
@@ -541,14 +571,14 @@ describe("角色新建/编辑页", () => {
     expect(isChecked(wrapper, "po:create")).toBe(true);
     expect(isChecked(wrapper, "so:list")).toBe(false);
 
-    await uncheck(wrapper, "menu:erp-purchase"); // 级联取消 po:list / po:create
+    await uncheck(wrapper, "menu:erp-purchase"); // 级联取消 po:list / po:create；悬空的 menu:erp 自动取消（决议 21）
     await wrapper.find('input[aria-label="角色名称"]').setValue("ERP 专员（改）");
     await submit(wrapper);
     expect(vi.mocked(apis.UpdateRole)).toHaveBeenCalledWith("role-erp-clerk", {
       name: "ERP 专员（改）",
       level: 1,
       dataScope: "own",
-      permissions: ["menu:erp"],
+      permissions: [],
     });
     expect(vi.mocked(apis.CreateRole)).not.toHaveBeenCalled();
     expect(router.currentRoute.value.name).toBe("hrm-role-list");

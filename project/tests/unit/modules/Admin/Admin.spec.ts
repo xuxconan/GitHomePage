@@ -6,8 +6,9 @@ import { createMemoryHistory, createRouter } from "vue-router";
 
 import Admin from "@/modules/Admin/views/index.vue";
 import ModuleLayout from "@/modules/Admin/components/ModuleLayout/index.vue";
+import LoginController from "@/modules/Admin/modules/Login/controller";
 
-async function mountShell() {
+async function mountShell(perms: readonly string[] = ["*"]) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -34,17 +35,28 @@ async function mountShell() {
   });
   router.push("/admin");
   await router.isReady();
+  LoginController.Inst.Permissions = [...perms]; // 入口按会话权限过滤（r25/D40 配套）
   const wrapper = mount(Admin, { global: { plugins: [router] } });
   await flushPromises();
   return { wrapper, router };
 }
 
 describe("Admin 壳页（子模块入口）", () => {
-  it("渲染四个子模块入口按钮（label + desc）", async () => {
+  it("超管（通配）：渲染四个子模块入口按钮（label + desc）", async () => {
     const { wrapper } = await mountShell();
     const buttons = wrapper.findAll("a.route-btn");
     expect(buttons.map((b) => b.text())).toEqual(["ERP企业资源计划", "MES制造执行系统", "PLM产品生命周期管理", "HRM人力资源"]);
     wrapper.unmount();
+  });
+
+  it("入口按权限过滤（r25）：ERP 管理员只见 ERP 与 HRM 入口，无权限的系统不渲染（点开 404 的入口不再出现）", async () => {
+    const erp = await mountShell(["menu:erp", "menu:erp-purchase", "po:list", "menu:hrm", "menu:hrm-account", "user:list"]);
+    expect(erp.wrapper.findAll("a.route-btn").map((b) => b.text())).toEqual(["ERP企业资源计划", "HRM人力资源"]);
+    erp.wrapper.unmount();
+
+    const none = await mountShell([]); // 无任何菜单点：没有入口可显示
+    expect(none.wrapper.findAll("a.route-btn")).toHaveLength(0);
+    none.wrapper.unmount();
   });
 
   it("点击 ERP 入口 → 进入 /admin/erp（模块布局落地页）", async () => {
