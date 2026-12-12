@@ -136,9 +136,10 @@ tests/unit/modules/Admin/DTWIN/*.spec.ts
 
 ### 3.2 坐标与缺省规则
 
-- 配置坐标统一为**节点局部坐标系**(相对父节点),引擎经节点矩阵换算世界坐标后驱动相机;根节点局部 = 世界。
-- `focus` 缺省 → 该节点世界包围盒中心;`camera.position` 缺省 → 包围盒中心沿默认方向按包围盒半径退距;`distance`/`angle` 缺省 → 继承父节点同字段。
-- 配置解析(parseConfig)校验结构(表达式字符串留到执行期解析),坏结构 → console.error + 该项失效,不中断大屏。
+- 配置坐标统一为**节点自身局部坐标系**(经自身 localToWorld 换算世界坐标;v1.1 实施修订:原方案为"相对父节点",改自身系后**模型挪位配置零改动**,更符合配置驱动;根节点局部 = 世界)。
+- `focus` 缺省 → 该节点世界包围盒中心;`camera.position` 缺省 → 包围盒中心沿默认对角方向按包围盒半径退距;`distance`/`angle` 缺省 → 继承父节点同字段。
+- `angle`/`distance` 区间接受 `[min,max]` 数组或 `{min,max}` 对象两种形态(parseConfig 归一化为对象——未归一化会使滑轨取 `.min` 得 undefined,经 clamp 产生 NaN 永久污染相机,实施期缺陷③)。
+- 配置解析(parseConfig)校验结构并产出归一化配置(表达式字符串留到执行期解析),坏结构 → console.error + 该项失效,不中断大屏。
 
 ### 3.3 节点查找(决议 #3)
 
@@ -186,25 +187,30 @@ literal := "string" | number | true | false | null
 - 触发:点击模型(可关注判定)下钻;**右键 contextmenu(preventDefault)= back()**;顶部"返回上级"按钮 = back()。
 - **可关注判定**:hover/click 命中的场景节点 ∈ 当前关注节点 children 名单解析结果(BFS 缓存);名单外节点不响应(不高亮、点击无效)。
 
-### 5.2 可见性三态(任一时刻,场景中每个节点居其一)
+### 5.2 可见性三态(任一时刻,场景中每个节点居其一;v1.1 定稿为字面语义)
 
 | 态 | 范围 | 表现 |
 |---|---|---|
-| **active** | 当前关注节点的 children 名单命中集(展开集) | 正常材质,可 hover/click |
-| **ghost** | 关注链上各祖先壳(看内部必需)+ 兄弟分支 + 场景树内一切非展开集、非 hidden 的节点 | 半透明(不透明度 ~0.18,目视后可调);**不参与拾取** |
-| **hidden** | 展开集节点之下、未被下一级名单展开的后代(下下级) | `visible = false`(不渲染) |
+| **normal** | 当前关注节点的下级模型(栈顶展开集)及其子树 + 容器链(链上跳过关注栈对象) | 正常材质,可 hover/click |
+| **ghost** | **其余一切**(已进入内部时全场兜底):被注视对象自身的壳、兄弟分支、道路装饰等 | 半透明(不透明度 ~0.18);**不参与拾取** |
+| **hidden** | 展开集各自的下一级名单命中对象(下下级内容)及其子树 | `visible = false`(不渲染) |
 
-- 初始(root):建筑们 active,建筑内部(楼层以下)hidden——"第一层只展示建筑模型,其他都隐藏" ✓
-- 下钻建筑 A:楼层们 active;建筑 A 壳、兄弟建筑、A 子树中名单外内容 ghost;楼层以下 hidden——"除下级模型外其他都半透明化" ✓
-- **背景由引擎提供**(地面网格/灯光/雾),不属于配置树,永不透明化。
+- 覆盖优先级:hidden > normal > ghost。
+- 初始(root 不兜底):建筑们 normal(壳/楼板随行),楼层以下 hidden,厂区装饰默认正常——"第一层只展示建筑模型,其他都隐藏" ✓
+- 下钻建筑 A:楼层们 normal;A 壳、兄弟建筑、道路 ghost;车间 hidden——"除下级模型外其他都半透明化" ✓(注视对象自身壳也 ghost,用户语义字面执行)
+- 进入车间:设备 normal(动态名单),楼板/壳/兄弟 ghost。
+- **背景由引擎提供**(`__` 前缀:地面网格/灯光/雾),不属于配置树,三态永不作用。
 - 三态集合计算是纯函数(focus.ts),单测断言集合划分;恢复规则:back() 后按新栈顶重算三态。
 
 ## 6. 数据联动与动画(决议 #10)
 
-### 6.1 binding
+### 6.1 binding 与动态名单注册
 
 - 配置节点可选 `"binding": { "resource": "equipments", "id": "EQ-001" }`;**缺省规则**:节点 name 直接作为 equipments 的数据 id 匹配(名字即数据 id,如设备节点 name = "EQ-001")。
-- 快照来源:`apis/index.ts` 经 `query.list` 拉 `equipments` / `workOrders` / `materials`;进入页面加载一次 + **10s 轮询** + 大屏角落手动刷新按钮;离开页面清 timer;`Reset()`(r26 清理链)清空快照与关注栈。
+- **动态名单注册**(v1.1 实施定稿):设备/材料不入静态配置——装载方法(LoadEquipments/LoadMaterials)读服务端快照实例化后,把动态生成的节点配置(含 binding 与下级 init_func)**运行期注册到父配置节点**(`dynamicChildren: Map<配置节点, 子配置[]>`);resolveEntries 消费"静态 children + 动态名单",BFS/位姿推导对动态节点一视同仁——**动态节点零配置即可关注**(视角全缺省推导)。
+- 演示映射(后续换真映射只动 controller 的 EQUIPMENT_SLOTS):EQ-001→A_WS_1、EQ-002→A_WS_2、EQ-003→B_WS_1;每台设备旁挂一箱原料(材料配置由 loadMaterials 注册到设备配置)。
+- 加载时机经配置声明(决议 6):车间配置 `init_func="loadEquipments()"`、设备配置 `init_func="loadMaterials()"`(动态生成时写入),均幂等。
+- 快照来源:`apis/index.ts` 经 `query.list` 拉 `equipments` / `materials`;装载即同步一次 + **10s 轮询** + 大屏右上手动刷新按钮;离开页面清 timer 与场景态(重进重载);`Reset()`(r26 清理链)清空快照与关注栈。
 
 ### 6.2 状态 → 表现映射(bindings.ts 集中定义,预期目视后调整)
 
@@ -266,4 +272,5 @@ GIS 正式设计(Leaflet/离线瓦片/物流动线)另立 d9,不在本阶段。
 
 | 日期 | 版本 | 说明 |
 |---|---|---|
+| 2026-12-13 | v1.1 | 实施定稿(步骤①~⑤全部落地并目视):①§3.2 配置坐标改**节点自身局部系**(模型挪位配置零改动)②§5.2 三态改**字面语义**(下级模型 normal、其余一切 ghost、下下级 hidden;root 态不兜底)③§6.1 **动态名单注册**机制(设备/材料运行期注册到父配置节点,零配置即可关注)④区间数组归一化(normalize,防滑轨 NaN)⑤实施期三大缺陷记录:ObjectLoader 白名单外几何(EdgesGeometry 无 fromJSON)反序列化抛错;渲染循环首帧先于相机落位 → OrbitControls 零距离 offset 产生 NaN 永久污染相机(位姿必须先于 start() 落位);prefab 生成脚本 node 下不刷 updateMatrixWorld → toJSON 序列化的 matrix 全为单位阵(toJSON 存 matrix 非 position)⑥目视记录:hover 外轮廓发光描边生效;三级下钻/两级返回/右键返回全链路;eq.maintain → 黄色慢闪;完整工单链(po→mo→wo→start)→ occupied 履带三方块循环 |
 | 2026-12-13 | v1.0 | 初稿:双系统菜单登记 + 数字孪生大屏设计(用户裁决 §0 全部 11 条) |
