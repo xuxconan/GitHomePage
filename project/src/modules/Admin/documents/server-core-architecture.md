@@ -45,7 +45,7 @@ flowchart TD
 
 1. **依赖只许向内**：传输层 → services → domain/data；domain 零依赖（纯数据与纯函数，零 Vue/Pinia/DOM）。
 2. **core 是框架无关的普通 TS**：不 import vue、pinia、vue-router——领域可被 vitest 裸测，这是"模拟服务端"的正当性（服务端本就不该知道 UI 框架）。
-3. **加密/散列算法只有一份**：`core/security/`（`algorithm.ts` 可逆传输加密 + `hash.ts` 不可逆凭据散列）同时被服务端传输层与客户端桩 import——"前端引用一个前端文件，该文件引用加密文件来中转"（同进程模拟，天然免维护两套实现）。
+3. **加密/散列算法只有一份**：`core/security/`（`algorithm.ts` 可逆传输加密 + `hash.ts` 不可逆凭据散列 + `vault.ts` 密码密文——D39 演示例外，v1.2-r24）同时被服务端传输层与客户端桩 import——"前端引用一个前端文件，该文件引用加密文件来中转"（同进程模拟，天然免维护两套实现）。
 4. **唯一出口**：外部只允许 `import { createCore } from ".../core"` 与 `import { transportStub } from "@/modules/Admin/stub"`；core 实例只交给客户端桩（stub）一次，controller 拿不到裸 core——加密边界由构造保证。ESLint `no-restricted-imports` 固化禁深导入（C2）。
 5. **stub 只做连接**（C15，v1.2-r5）：stub 是传输层的模拟（= 真实项目的 HTTP client + 加密通道），只提供**通用加密请求** `request(method, args)`（含透明重握手重放）与**会话存储透传** `session.read()/clear()`（会话凭证由服务端签发落盘、客户端经此通道读取——core 实例仅在 stub，此透传是客户端读会话的唯一合法路径）。**业务语义封装（login/smsSend/queryList 等）归客户端各模块 apis 层，uuid/登录态等客户端状态归模块 controller/model（MVC）**——真实项目中 stub 相当于不存在，故 stub 内不得出现任何客户端或服务端业务逻辑。
 
@@ -67,7 +67,8 @@ Server/core/
 │   └── seed.ts               # 领域文档 §6 种子（admin hash 预计算常量、phone）
 ├── security/
 │   ├── algorithm.ts          # 可逆：CryptoAlgorithm 接口 + 默认 AES-GCM + XOR 演示实现（替换示例）
-│   └── hash.ts               # 不可逆：HashAlgorithm 接口 + 默认 SHA-256（凭据只比对不还原，C13）
+│   ├── hash.ts               # 不可逆：HashAlgorithm 接口 + 默认 SHA-256（凭据只比对不还原，C13）
+│   └── vault.ts              # 密码保险库（D39 演示例外，v1.2-r24）：独立密钥的 AES-GCM 密文 seal/open，仅供超管查看密码
 ├── services/
 │   ├── engine.service.ts     # dispatch 命令总线（§3.8 七步流程唯一实现处）
 │   ├── inventory.service.ts  # 库存收发存唯一入口（出库守卫 I1、流水必记 I2）
@@ -76,7 +77,7 @@ Server/core/
 │   ├── sms.service.ts        # 验证码：生成/TTL 5min/一次性/5 次尝试/60s 冷却（D17）
 │   └── transport.service.ts  # 动态密钥握手 + Envelope 加解密路由（§4.5）
 ├── controllers/              # API 面：按资源分文件，薄壳（参数绑定 → dispatch）
-│   ├── auth.controller.ts    # login（四要素）/ logout / currentUser（免权限点）
+│   ├── auth.controller.ts    # login（四要素）/ logout / currentUser（免权限点）；密码散列前置与加解密（createUser / resetPassword / revealPassword，D39）
 │   ├── po.controller.ts      # 采购单命令入口（本步 po:create 端到端样例）
 │   ├── so / mo / wo / eco / eq / sys.controller.ts   # 骨架空壳（TODO：引擎行为阶段补全守卫/副作用）
 │   └── index.ts              # 汇总导出 api 对象
@@ -211,6 +212,13 @@ interface HashAlgorithm { name: string; digest(input: string): Promise<string> }
 
 注意：种子里的 admin hash 常量与默认散列算法**强耦合**，更换 `hash` 注入须同步重算种子常量（单测把守一致性）。
 
+**演示例外——密码可查看**（v1.2-r24 / 领域文档 D39，用户裁决）：为了能用员工账号登录测试，账户另存一份可逆加密的**密码密文** `User.passwordCipher`，供超管"查看密码"时解密显示。
+
+- **密码保险库** `security/vault.ts`：`PasswordVault { seal(plain) → cipher; open(cipher) → plain }`，默认实现复用 `CryptoAlgorithm` 的 AES-256-GCM 原语，但**密钥独立**——保险库密钥是代码常量，与传输加密的动态会话密钥分钥，传输密钥被破译不影响密文，反之亦然。
+- **密钥为何只能是常量**：种子是同步纯函数，种子账户的密文必须预计算成常量（与 admin hash 常量同理，单测把守一致性）；而模拟服务端运行在浏览器里，密钥对客户端本就不可保密——这是模拟架构的固有局限。**该密文的真实强度同样不构成安全边界**（同传输加密口径）；真实系统的密码不可逆，任何角色都查看不了，本能力仅用于演示环境。
+- **加密前置 / 解密后置**：加密与散列一样是异步运算，命令总线是同步的。`user.create` 与 `user.resetPassword` 的密码在认证控制器里先散列、再加密，handler 同时落 `passwordHash` 与 `passwordCipher`；`user.revealPassword` 方向相反——命令总线完成权限点与管理范围校验并取回密文，认证控制器解密后才返回明文，密文不出服务端边界。
+- **登录链路不变**：`auth.login` 仍只比对 `passwordHash`；`query.list` 的 `accounts` 资源恒剔除散列与密文，明文只能经 `user.revealPassword` 单条取回。
+
 ### 4.6 内存 KV 与短信验证码（kv.service + sms.service）——Redis 语义模拟
 
 ```ts
@@ -244,6 +252,8 @@ interface MemoryKv { set(key, value, ttlMs?): void; get(key): unknown | undefine
 | 8003 | PHONE_FORMAT_INVALID | 8 认证会话 | 手机号格式不正确（服务端兜底） |
 | 8004 | NO_SESSION | 8 认证会话 | 免权限点但需登录态的方法无会话（query.list 等） |
 | 8005 | UNKNOWN_RESOURCE | 8 认证会话 | query.list 未知资源名 |
+| 8006~8022 | USER_* / ROLE_* / PASSWORD_POLICY / PERMISSION_UNKNOWN | 8 认证与权限 | v1.2-r23 账户与角色管理（领域文档 §3.9，逐项见 `error-codes.ts`） |
+| 8023 | PASSWORD_CIPHER_UNREADABLE | 8 认证与权限 | 查看密码时密码密文无法解读（密钥或密文损坏，v1.2-r24 / 领域文档 D39） |
 | 9001 | SMS_COOLDOWN | 9 短信 | 验证码发送冷却中（60s） |
 | 9002 | SMS_INVALID | 9 短信 | 验证码错误/过期/已消费/尝试超限/uuid 不匹配 |
 | 9003 | PHONE_NOT_BOUND | 9 短信 | 手机号未绑定账户（真实系统应静默防枚举，demo 明确报错） |
@@ -344,7 +354,7 @@ Phase B：`stub.spec.ts`（handshake→加密往返、透明重握手）+ 登录
 | C10 | 加密覆盖范围 | **全部命令与查询报文**（除 handshake 外）经 Envelope 加密 | 你要求"上送和下发报文"全加密；数据量小，性能无虞 |
 | C11 | 容量越界策略 | 接口 `EvictionPolicy` 可注入；默认 `OldestHistoryPolicy` 阈值 4MB 写死：删最旧终态单据 + 强关联（子工单/流水），净额折 `openingBalance` 保 I2；进行中单据与主数据永不删 | 你的需求原文落地；openingBalance 折算是"删审计流水不破坏对账"的正统解（领域文档 I2 已同步 openingBalance 口径） |
 | C12 | Redis 语义模拟范围 | 模拟**语义**：TTL 内存 KV（验证码/密钥/冷却）+ 惰性过期；不模拟部署属性（独立实例/共享/持久化）；MQ 暂不做（pull 同步替代） | 见 §7 对照表；"无时钟下惰性过期是正统做法"是可讲的设计点 |
-| C13 | 算法二分类（可逆/不可逆） | **凭据散列独立为 `HashAlgorithm`**（`security/hash.ts`，默认 SHA-256）：密码只落摘要、只比对、从不还原，与可逆传输加密分属两个接口两份文件——即使可逆算法被破译也不泄露密码；种子 hash 常量与默认散列强耦合，更换 `hash` 注入须同步重算（单测把守） | 你的需求原文落地；领域文档 D15 已同步修订（v1.3）。备选"一个接口带 optional decrypt"在类型上不诚实，否决 |
+| C13 | 算法二分类（可逆/不可逆） | **凭据散列独立为 `HashAlgorithm`**（`security/hash.ts`，默认 SHA-256）：密码只落摘要、只比对、从不还原，与可逆传输加密分属两个接口两份文件——即使可逆算法被破译也不泄露密码；种子 hash 常量与默认散列强耦合，更换 `hash` 注入须同步重算（单测把守） | 你的需求原文落地；领域文档 D15 已同步修订（v1.3）。备选"一个接口带 optional decrypt"在类型上不诚实，否决。**v1.2-r24 修订（领域文档 D39，用户裁决）**：演示环境为超管另开"查看密码"能力——账户另存可逆加密的密码密文（`security/vault.ts`，密钥与传输加密分钥），仅经超管专属命令 `user.revealPassword` 解密返回；散列接口本身仍无解密方法、登录仍只比对散列，"从不还原"由绝对约束收窄为"鉴权链路从不还原"（§4.5 演示例外） |
 | C14 | 错误码体系 | **单文件** `core/domain/error-codes.ts` 存业务码 + 提示词；`0 = 业务成功`、错误自 **1001** 起算（1001 FORBIDDEN / 1002 INVALID_TRANSITION / 1003 GUARD_FAILED / 1004 NOT_FOUND / 1005 VALIDATION / 1006 SMS_COOLDOWN / 1007 SMS_INVALID / 1008 INVALID_KEY / 1009 AUTH_FAILED）；服务端只回码不回提示词，前端读同文件显示；与网络状态码**分层**（200 业务信封 / 401 密钥失效明文 / 500 基础设施未知错误），提示词文件兼收 status 层文案。**v1.2-r5 结构化强化**：服务端 `fail(code, detail?, refId?)` 的用户提示词**自动取自 ERROR_MESSAGES[code]**——服务端代码禁止出现面向用户的提示词字符串字面量（结构上保证"提示词只在一处"）；动态上下文走 `detail`（调试/日志/单测用，不出服务端边界） | 你的需求原文落地；提示词只维护一处；500 语义精确化——清空 localStorage 与启动时损坏均自愈重建种子，仅**运行期写入灾难**（配额满/存储禁用）触发 500 |
 | C15 | stub 分层纪律（v1.2-r5，用户裁决） | **stub 只做连接**：= 真实项目的传输层（HTTP client + 加密通道），仅提供通用加密 `request(method, args)`（透明重握手重放）与会话存储透传 `session.read()/clear()`；**业务语义封装（login/smsSend/queryList 等）归客户端各模块 apis 层**（经 request 调服务端）；**客户端状态（uuid/会话判定/表单态）归模块 controller/model（MVC）**——真实项目中 stub 相当于不存在，stub 内不得出现任何客户端或服务端业务逻辑；服务端逻辑一律留 Server/core。登录域示范落地：`modules/Login/{apis,controller,views,router}` + `Admin/controller`（Controller 基类 + error-codes 客户端桥） | 三条用户意见的结构化：①服务端/客户端逻辑不进 stub ②uuid 归客户端 MVC（Login model）③真实项目心智模型（删掉 stub 系统仍成立）。备选"stub 保留便捷方法当 SDK"会让业务渗入传输层，否决 |
 
@@ -369,6 +379,7 @@ MQ/领域事件流（pull 同步替代，列为可选后续）、HTTPS/真实证
 
 | 日期 | 版本 | 说明 |
 |---|---|---|
+| 2026-12-12 | v1.2-r24 | **密码可查看**（领域 v2.5 / D39，用户裁决，仅演示环境）：①**密码保险库**——新增 `security/vault.ts`（`PasswordVault`：seal / open，复用 AES-256-GCM 原语，密钥为独立常量、与传输加密的动态会话密钥分钥；种子密文为预计算常量，单测把守其与散列常量一致，即不变式 I19）；`User` 增 `passwordCipher`，登录仍只比对 `passwordHash` ②**加密前置 / 解密后置**——认证控制器在 `createUser` / `resetPassword` 里散列的同时加密并交 handler 落库；新增 `revealPassword`：命令总线完成权限与管理范围校验并取回密文，控制器解密后返回明文（密文不出服务端边界），密文无法解读 → 新码 8023 ③**命令面与权限目录**——`user.revealPassword` 进 `COMMAND_PERMISSION`，权限点 `user:reveal`（超管专属，由目录数据标出，清单 66 → 67）；`TARGET_RESOURCE` 登记（noTransition + manage: user）④**查询服务**——`accounts` 投影同时剔除 `passwordHash` 与 `passwordCipher` ⑤**存储**——`DB_VERSION` 2 → 3 ⑥**客户端**——账户列表加"密码"列（仅会话持有 `user:reveal` 时渲染；默认掩码，行内眼睛点击经 `user.revealPassword` 单条取回），见 `documents/d7-hrm-pages.md` 决议 16 / §4.1。C13 增补修订说明：这是"密码从不还原"的显式演示例外，真实系统无此能力 |
 | 2026-12-10 | v1.2-r23 | **D7 HRM（账户/角色/权限管理）领域 v2.4 落地登记**（D32~D38，用户裁决）：①**权限目录**——`domain/permissions.ts` 的 `PERMISSIONS` 升级为权限目录 `PERMISSION_CATALOG`（仍是扁平数组，每项含编码/名称/`parent`/类别/管理类/超管专属/依赖权限 `dependsOn`；单一事实源，每个权限点有且只有一个上级；超管专属由数据标出，守卫不写死清单），`Permission` 类型与码表由目录派生；权限树是目录按 `parent` 组装的展示结构，由客户端组装；`COMMAND_PERMISSION` 增 `user.create/update/delete/resetPassword`、`role.create/update/delete`（`satisfies` 锁定，清单 56 → 66 项）②**命令总线**——7 个管理命令的 handler 全部在 `engine.service`，不占转移表（主数据无状态机，meta-test 37+2 不变）；`TARGET_RESOURCE` 登记 `user.update/resetPassword/delete`、`role.update/delete`（noTransition），dispatch 在目标定位后统一执行管理范围校验（领域 §2.11/§3.9 全覆盖规则）与克隆拦截、权限依赖校验；**密码散列前置**——总线同步而散列异步，`user.create` 与 `user.resetPassword` 的密码（后者为认证控制器生成的随机 6 位数字，明文只随响应返回一次）经认证控制器在进入 dispatch 前完成散列，handler 只收 `passwordHash` ③**认证控制器**——`login`/`verifyToken`/`sms.send` 拒绝已软删除账户；**token 索引与吊销**——KV 增按账户的 token 索引，`revokeUserTokens(userId)` 由 `user.update/resetPassword/delete` 与 `role.update`（权限、层级或数据范围变化时吊销全部持有者，仅改名不吊销）调用，engine 经注入的吊销钩子访问（避免 engine → auth 循环依赖）④**查询服务**——`QUERY_RESOURCES` 增 `accounts`（需 `user:list`，管理范围过滤，带派生的账户层级）/`roles`（需 `role:list`，管理范围过滤）/`permissions`（权限目录，需 `permission:list`）——该资源不读 `db`，直接返回 `PERMISSION_CATALOG` 扁平数组；`users` 收紧为名字字典 `{ id, displayName }` 且包含已删除账户（领域 D25 成文例外）——**契约变更**：这三个管理类资源是 `query.list` 中首批要求页面访问点的资源 ⑤**存储**——`DB_VERSION` 1 → 2，`loadDb` 版本不等于当前版本即告警重建种子（不写迁移）⑥**种子**——9 角色 / 9 账户（领域 D37），`seq` 增 `role` 序列 ⑦**客户端**——HRM 菜单重排为账户管理/角色管理/权限管理 5 页（菜单 15 → 19 页），角色编辑器与权限查询页经 `query.list` 取权限目录、在客户端按 `parent` 组装成树（权限数据不内置在客户端），存量 5 域的用户字典类型 `User` → `UserName`；`documents/d7-hrm-pages.md` 为本阶段页面实施依据；用户自助修改密码页列下期 |
 | 2026-12-03 | v1.2-r22 | **领域 v2.3 落地登记**（D30~D31，用户实测指正）：①`eco.approve`/`eco.release` 增自动失效副作用——同产品同基线其他在途单 → `obsolete`（已失效终态，新不变式 I15，批准即排他；原"先后 release 均合法、后发者胜"经实测否决）②**修复 `eco.release` 的 I6 违例**——原替代 `baseBomId` 在基线漂移时留双 active（`activeBomOf` 取首致新版本不生效，用户复现），改为替代当前 active + 6004 防御守卫 ③`eco.create` 增 6003 无实质变更拦截（原仅 submit 拦）+ 客户端 ValidateForm 预检（d6 决议③）。转移表/权限点/错误码表零新增（6003/6004 语义复用；自动失效为 handler 副作用不进 TRANSITIONS，meta-test 37+2 口径不变）；客户端 Eco List 加已失效徽标/筛选、Create 加预检；测试补 invariants（I6 回归+I15）/dispatch（四用例）/PLM Eco.spec |
 | 2026-12-03 | v1.2-r21 | D6 PLM 页面阶段登记（d6-plm-pages.md 两项裁决：①变更新建页载入现 BOM 为初始明细+基线对照 ②release/cancel 确认弹窗（release 预览 NextBomIdOf）、submit/approve/reject 直接按钮）。服务端零改动（eco 六命令/6xxx/权限点/菜单/演示数据 D2 起全就绪）；PLM 三占位页替换为 Eco 域（List/Create）+ Product 域（BomList 只读）全链路 MVC，模式照 ERP D4/MES D5；`documents/d6-plm-pages.md` 为本阶段实施依据 |
