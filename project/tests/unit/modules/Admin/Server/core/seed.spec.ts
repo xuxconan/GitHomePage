@@ -2,7 +2,13 @@
 // 演示角色矩阵的层级、管理类门槛（I17）、权限依赖（I18）与"上级覆盖下级"的全覆盖关系（D32）。
 import { describe, expect, it } from "vitest";
 
-import { ADMIN_PASSWORD_HASH, DEMO_PASSWORD_HASH, buildSeedDb } from "@/modules/Admin/modules/Server/core/data/seed";
+import {
+  ADMIN_PASSWORD_CIPHER,
+  ADMIN_PASSWORD_HASH,
+  DEMO_PASSWORD_CIPHER,
+  DEMO_PASSWORD_HASH,
+  buildSeedDb,
+} from "@/modules/Admin/modules/Server/core/data/seed";
 import { PERMISSION_CATALOG, PERMISSION_MAP } from "@/modules/Admin/modules/Server/core/domain/permissions";
 import { sha256Hash } from "@/modules/Admin/modules/Server/core/security/hash";
 
@@ -48,8 +54,10 @@ describe("seed 种子数据", () => {
     expect(admin?.phone).toBe("18500000000");
     expect(admin?.roleIds).toEqual(["role-superadmin"]);
     expect(admin?.passwordHash).toBe(ADMIN_PASSWORD_HASH);
+    expect(admin?.passwordCipher).toBe(ADMIN_PASSWORD_CIPHER);
     expect(db.users.every((u, i) => u.phone === `1850000000${i}`)).toBe(true);
     expect(db.users.slice(1).every((u) => u.passwordHash === DEMO_PASSWORD_HASH)).toBe(true);
+    expect(db.users.slice(1).every((u) => u.passwordCipher === DEMO_PASSWORD_CIPHER)).toBe(true);
     expect(db.users.every((u) => !u.deleted)).toBe(true);
   });
 
@@ -100,7 +108,7 @@ describe("种子角色矩阵（D32 全覆盖规则 / D34 权限目录）", () =>
   it("种子权限点都在目录内；超管专属只被通配持有（I16）", () => {
     for (const r of staff) for (const p of perms(r.id)) expect(PERMISSION_MAP.has(p)).toBe(true);
     const superOnly = PERMISSION_CATALOG.filter((p) => p.superadminOnly).map((p) => p.code);
-    expect(superOnly).toEqual(["menu:hrm-permission", "sys:reset"]);
+    expect(superOnly).toEqual(["user:reveal", "menu:hrm-permission", "sys:reset"]); // 目录顺序；user:reveal 为查看密码（D39 演示例外）
     for (const r of staff) for (const p of superOnly) expect(perms(r.id)).not.toContain(p);
   });
 

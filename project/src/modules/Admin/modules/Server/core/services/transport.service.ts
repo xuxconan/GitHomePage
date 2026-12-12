@@ -78,7 +78,9 @@ export function createTransportService(deps: {
         // 散列前置（D36）：密码经认证控制器散列后才进命令总线（权限、管理范围等校验仍在 dispatch 内）
         return deps.auth.createUser(user!, args);
       case "user.resetPassword":
-        return deps.auth.resetPassword(user!, args); // 随机密码的生成与散列在认证控制器，handler 只收散列
+        return deps.auth.resetPassword(user!, args); // 随机密码的生成、散列与加密在认证控制器，handler 只收散列与密文
+      case "user.revealPassword":
+        return deps.auth.revealPassword(user!, args); // 解密后置（D39）：命令总线校验并取回密文，认证控制器解密后才返回明文
       default:
         return deps.engine.dispatch(deps.getDb(), { user: user! }, method, args);
     }

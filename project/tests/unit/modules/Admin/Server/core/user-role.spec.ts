@@ -3,9 +3,13 @@
 // 全部经完整加密管线以不同账户身份驱动（admin / 业务经理 / ERP 管理员 / ERP 专员）。
 import { describe, expect, it } from "vitest";
 
+import { createCore } from "@/modules/Admin/modules/Server/core";
+import { STORAGE_KEYS } from "@/modules/Admin/modules/Server/core/data/storage";
 import { ERROR_CODE } from "@/modules/Admin/modules/Server/core/domain/error-codes";
 import { PERMISSION_CATALOG } from "@/modules/Admin/modules/Server/core/domain/permissions";
-import { callAs, createTestCore, loginAs, readDataDb, SEED_ACCOUNTS, type TestHarness } from "./harness";
+import { sha256Hash } from "@/modules/Admin/modules/Server/core/security/hash";
+import { createPasswordVault } from "@/modules/Admin/modules/Server/core/security/vault";
+import { callAs, createTestCore, loginAs, readDataDb, seqRandom, SEED_ACCOUNTS, type TestHarness } from "./harness";
 
 const OK = 0;
 
@@ -59,13 +63,13 @@ describe("查询资源 accounts / roles / permissions（D32 全覆盖规则 / D3
     expect(await list(s, s.admin, "roles")).toHaveLength(8);
   });
 
-  it("账户行不带 passwordHash、带派生的账户层级；permissions 返回目录扁平数组（带 parent 与依赖权限）", async () => {
+  it("账户行不带 passwordHash 与 passwordCipher（密码只能经 user.revealPassword 取回）、带派生的账户层级；permissions 返回目录扁平数组（带 parent 与依赖权限）", async () => {
     const s = await openSession();
     const accounts = await list(s, s.ops, "accounts");
     expect(accounts.find((a) => a.id === "U-003")).toMatchObject({
       username: "sunqi", displayName: "孙七", level: 2, roleIds: ["role-erp-admin"],
     });
-    expect(accounts.every((a) => !("passwordHash" in a))).toBe(true);
+    expect(accounts.every((a) => !("passwordHash" in a) && !("passwordCipher" in a))).toBe(true);
     const catalog = await list(s, s.erp, "permissions"); // 管理层都能查目录：角色权限的显示与选择要用
     expect(catalog).toHaveLength(PERMISSION_CATALOG.length);
     expect(catalog.find((p) => p.code === "menu:hrm-role")?.dependsOn).toEqual(["role:list", "permission:list"]);
@@ -181,6 +185,71 @@ describe("user.* 账户管理命令（§3.9）", () => {
     expect(names.find((u) => u.id === "U-007")?.displayName).toBe("张三");
     // 账号与手机号删除后可被新账户复用
     expect(code(await callAs(s.h.core, s.erp, "user.create", { ...newUser, username: "zhangsan", phone: "18500000006" }))).toBe(OK);
+  });
+});
+
+describe("user.revealPassword 查看密码（D39，仅演示环境）", () => {
+  const reveal = async (s: Session, token: string, id: string) =>
+    (await callAs(s.h.core, token, "user.revealPassword", { id })).body;
+  const userRow = (s: Session, id: string) =>
+    (readDataDb(s.h.storage).users as { id: string; passwordHash: string; passwordCipher: string; updatedAt: number }[])
+      .find((u) => u.id === id)!;
+  // I19：库里的密文解密后的明文，其散列恒等于库里的 passwordHash
+  const cipherConsistent = async (s: Session, id: string): Promise<boolean> => {
+    const row = userRow(s, id);
+    return (await sha256Hash.digest(await createPasswordVault().open(row.passwordCipher))) === row.passwordHash;
+  };
+
+  it("超管可查看下级账户的密码；只读——不改状态、不吊销该账户的会话", async () => {
+    const s = await openSession();
+    expect(await reveal(s, s.admin, "U-007")).toMatchObject({ code: OK, data: { id: "U-007", password: "123456" } }); // 种子账户
+    const before = userRow(s, "U-007").updatedAt;
+    expect(await reveal(s, s.admin, "U-003")).toMatchObject({ code: OK, data: { id: "U-003", password: SEED_ACCOUNTS.erpAdmin.password } });
+    expect(userRow(s, "U-007").updatedAt).toBe(before);
+    expect(code(await callAs(s.h.core, s.clerk, "auth.currentUser"))).toBe(OK); // 张三仍在线
+  });
+
+  it("仅超管可用：业务经理、系统管理员、非管理层调用 → 1001；未登录 → 1001（user:reveal 超管专属，不可授予）", async () => {
+    const s = await openSession();
+    for (const token of [s.ops, s.erp, s.clerk]) {
+      expect(code(await callAs(s.h.core, token, "user.revealPassword", { id: "U-007" }))).toBe(ERROR_CODE.FORBIDDEN);
+    }
+    expect(code(await callAs(s.h.core, undefined, "user.revealPassword", { id: "U-007" }))).toBe(ERROR_CODE.FORBIDDEN);
+  });
+
+  it("管理范围同其它账户命令（D32）：超管查看自己 → 8009；目标不存在 → 1004；已删除账户命令不可达 → 1004", async () => {
+    const s = await openSession();
+    expect(code(await callAs(s.h.core, s.admin, "user.revealPassword", { id: "U-001" }))).toBe(ERROR_CODE.USER_OUT_OF_SCOPE);
+    expect(code(await callAs(s.h.core, s.admin, "user.revealPassword", { id: "U-999" }))).toBe(ERROR_CODE.NOT_FOUND);
+    await callAs(s.h.core, s.erp, "user.delete", { id: "U-007" });
+    expect(code(await callAs(s.h.core, s.admin, "user.revealPassword", { id: "U-007" }))).toBe(ERROR_CODE.NOT_FOUND);
+  });
+
+  it("I19：新建与重置密码后密文同步——查看到的明文与设置的密码一致，库里存的是密文而非明文", async () => {
+    const s = await openSession();
+    const created = await callAs(s.h.core, s.erp, "user.create", { ...newUser, password: "abc123" }); // 本人创建的密码
+    expect(code(created)).toBe(OK);
+    const newId = (created.body!.data as { id: string }).id;
+    expect(await reveal(s, s.admin, newId)).toMatchObject({ code: OK, data: { id: newId, password: "abc123" } });
+    expect(userRow(s, newId).passwordCipher).not.toContain("abc123");
+    expect(await cipherConsistent(s, newId)).toBe(true);
+
+    const reset = await callAs(s.h.core, s.erp, "user.resetPassword", { id: "U-007" }); // 上级重置的随机密码
+    const { password: random } = reset.body!.data as { id: string; password: string };
+    expect(await reveal(s, s.admin, "U-007")).toMatchObject({ code: OK, data: { id: "U-007", password: random } }); // 重置后仍可查看
+    expect(await cipherConsistent(s, "U-007")).toBe(true);
+  });
+
+  it("密文无法解读 → 8023；重置密码会重写密文，恢复可查看", async () => {
+    const h = createTestCore(); // 先落盘种子
+    const raw = readDataDb(h.storage);
+    (raw.users as { id: string; passwordCipher: string }[]).find((u) => u.id === "U-007")!.passwordCipher = "corrupted";
+    h.storage.set(STORAGE_KEYS.data, JSON.stringify(raw));
+    const revived = createCore({ storage: h.storage, random: seqRandom(), now: h.clock.now }); // 同一存储重新启动
+    const admin = await loginAs(revived, SEED_ACCOUNTS.admin);
+    expect(code(await callAs(revived, admin, "user.revealPassword", { id: "U-007" }))).toBe(ERROR_CODE.PASSWORD_CIPHER_UNREADABLE);
+    expect(code(await callAs(revived, admin, "user.resetPassword", { id: "U-007" }))).toBe(OK);
+    expect(code(await callAs(revived, admin, "user.revealPassword", { id: "U-007" }))).toBe(OK);
   });
 });
 

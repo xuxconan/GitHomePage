@@ -10,6 +10,10 @@ export const ADMIN_PASSWORD_HASH =
   "615ed7fb1504b0c724a296d7a69e6c7b2f9ea2c57c1d8206c5afdf392ebdfd25"; // sha256("88888888")
 export const DEMO_PASSWORD_HASH =
   "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92"; // sha256("123456")
+// 密码密文（D39，仅演示环境）：同一密码经密码保险库（security/vault.ts）加密后的密文，供超管"查看密码"时解密显示。
+// 保险库密钥与种子强耦合：更换密钥须用新密钥重算这两个常量（单测把守——解密后的散列等于上面的散列常量，I19）。
+export const ADMIN_PASSWORD_CIPHER = "LOq0eNvT5fyUvHDc.J5eCYVknRNDzrtpb098XPtoi7kj+zpeA"; // 保险库密文 of "88888888"
+export const DEMO_PASSWORD_CIPHER = "3XtRU2DRky4oik0r.p9d6RB3/n/SHq8g2zyRVYjtxKiEQXQ=="; // 保险库密文 of "123456"
 
 const NOW = 0; // 种子统一时间戳 0：真实时间只在运行期命令里产生（D9）
 
@@ -25,8 +29,10 @@ function role(id: string, name: string, level: number, dataScope: DataScope, per
   return { id, name, level, permissions, dataScope, deleted: false, createdAt: NOW, updatedAt: NOW };
 }
 
-function user(id: string, username: string, passwordHash: string, phone: string, displayName: string, roleId: string): User {
-  return { id, username, passwordHash, phone, displayName, roleIds: [roleId], deleted: false, createdAt: NOW, updatedAt: NOW };
+function user(
+  id: string, username: string, passwordHash: string, passwordCipher: string, phone: string, displayName: string, roleId: string,
+): User {
+  return { id, username, passwordHash, passwordCipher, phone, displayName, roleIds: [roleId], deleted: false, createdAt: NOW, updatedAt: NOW };
 }
 
 export function buildSeedDb(): FactoryDb {
@@ -114,15 +120,15 @@ export function buildSeedDb(): FactoryDb {
       ]),
     ],
     users: [
-      user("U-001", "admin", ADMIN_PASSWORD_HASH, "18500000000", "超级管理员", "role-superadmin"),
-      user("U-002", "zhaoliu", DEMO_PASSWORD_HASH, "18500000001", "赵六", "role-ops-manager"),
-      user("U-003", "sunqi", DEMO_PASSWORD_HASH, "18500000002", "孙七", "role-erp-admin"),
-      user("U-004", "zhouba", DEMO_PASSWORD_HASH, "18500000003", "周八", "role-mes-admin"),
-      user("U-005", "wujiu", DEMO_PASSWORD_HASH, "18500000004", "吴九", "role-plm-admin"),
-      user("U-006", "liuyang", DEMO_PASSWORD_HASH, "18500000005", "刘洋", "role-workshop-supervisor"),
-      user("U-007", "zhangsan", DEMO_PASSWORD_HASH, "18500000006", "张三", "role-erp-clerk"),
-      user("U-008", "lisi", DEMO_PASSWORD_HASH, "18500000007", "李四", "role-mes-operator"),
-      user("U-009", "wangwu", DEMO_PASSWORD_HASH, "18500000008", "王五", "role-plm-engineer"),
+      user("U-001", "admin", ADMIN_PASSWORD_HASH, ADMIN_PASSWORD_CIPHER, "18500000000", "超级管理员", "role-superadmin"),
+      user("U-002", "zhaoliu", DEMO_PASSWORD_HASH, DEMO_PASSWORD_CIPHER, "18500000001", "赵六", "role-ops-manager"),
+      user("U-003", "sunqi", DEMO_PASSWORD_HASH, DEMO_PASSWORD_CIPHER, "18500000002", "孙七", "role-erp-admin"),
+      user("U-004", "zhouba", DEMO_PASSWORD_HASH, DEMO_PASSWORD_CIPHER, "18500000003", "周八", "role-mes-admin"),
+      user("U-005", "wujiu", DEMO_PASSWORD_HASH, DEMO_PASSWORD_CIPHER, "18500000004", "吴九", "role-plm-admin"),
+      user("U-006", "liuyang", DEMO_PASSWORD_HASH, DEMO_PASSWORD_CIPHER, "18500000005", "刘洋", "role-workshop-supervisor"),
+      user("U-007", "zhangsan", DEMO_PASSWORD_HASH, DEMO_PASSWORD_CIPHER, "18500000006", "张三", "role-erp-clerk"),
+      user("U-008", "lisi", DEMO_PASSWORD_HASH, DEMO_PASSWORD_CIPHER, "18500000007", "李四", "role-mes-operator"),
+      user("U-009", "wangwu", DEMO_PASSWORD_HASH, DEMO_PASSWORD_CIPHER, "18500000008", "王五", "role-plm-engineer"),
     ],
   };
 }

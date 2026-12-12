@@ -16,12 +16,14 @@ import { createSmsService } from "./services/sms.service";
 import { createTransportService } from "./services/transport.service";
 import { aesGcmAlgorithm, type CryptoAlgorithm } from "./security/algorithm";
 import { sha256Hash, type HashAlgorithm } from "./security/hash";
+import { createPasswordVault, type PasswordVault } from "./security/vault";
 
 export interface CoreDeps {
   storage?: StorageAdapter; // 默认 localStorage；测试注入内存实现
   eviction?: EvictionPolicy; // 默认 OldestHistoryPolicy（D18）
   algorithm?: CryptoAlgorithm; // 可逆传输加密，默认 AES-GCM（C9）
   hash?: HashAlgorithm; // 不可逆凭据散列，默认 SHA-256（C13）
+  vault?: PasswordVault; // 密码密文保险库（D39 演示例外），默认 AES-GCM + 独立常量密钥
   random?: () => number; // 默认 crypto 级 CSPRNG；测试注入确定性序列
   now?: () => number; // 默认 Date.now；全部 TTL/时间戳的注入时钟（D9）
 }
@@ -80,6 +82,7 @@ export function createCore(deps: CoreDeps = {}): Core {
     eviction: deps.eviction ?? createOldestHistoryPolicy(),
     algorithm: deps.algorithm ?? aesGcmAlgorithm,
     hash: deps.hash ?? sha256Hash,
+    vault: deps.vault ?? createPasswordVault(),
     random: deps.random ?? cryptoRandom,
     now: deps.now ?? (() => Date.now()),
   };
@@ -108,7 +111,7 @@ export function createCore(deps: CoreDeps = {}): Core {
       clockOverride = t;
     },
   });
-  const auth = createAuthController({ getDb: () => db, storage: d.storage, hash: d.hash, sms, kv, random: d.random, demo, engine });
+  const auth = createAuthController({ getDb: () => db, storage: d.storage, hash: d.hash, vault: d.vault, sms, kv, random: d.random, demo, engine });
 
   /** 写入管线：序列化 → 超阈值压缩 → 再序列化 → 保存（D18） */
   function persistDb(): void {
@@ -202,6 +205,7 @@ export type {
   SmsSendData,
   TransportMethod,
   UserCreateArgs,
+  UserRevealPasswordData,
   UserResetPasswordData,
   UserUpdateArgs,
 } from "./dtos";

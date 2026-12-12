@@ -81,13 +81,15 @@ const CATALOG_ROWS = [
   { code: "eco:reject", name: "驳回变更单", parent: "menu:plm-eco", kind: "api" },
   { code: "eco:release", name: "发布变更单", parent: "menu:plm-eco", kind: "api" },
   { code: "eco:cancel", name: "取消变更单", parent: "menu:plm-eco", kind: "api" },
-  // ── HRM（账户与角色管理：user:* / role:* 及两个菜单组为管理类）──
+  // ── HRM（账户与角色管理：user:* / role:* 及两个菜单组为管理类；查看密码例外——超管专属）──
   { code: "menu:hrm", name: "HRM 系统", parent: null, kind: "menu" },
   { code: "menu:hrm-account", name: "账户管理", parent: "menu:hrm", kind: "menu", management: true, dependsOn: ["user:list", "role:list"] },
   { code: "user:list", name: "账户列表", parent: "menu:hrm-account", kind: "page", management: true },
   { code: "user:create", name: "新建账户", parent: "menu:hrm-account", kind: "api", management: true },
   { code: "user:edit", name: "编辑账户（含重置密码）", parent: "menu:hrm-account", kind: "api", management: true },
   { code: "user:delete", name: "删除账户", parent: "menu:hrm-account", kind: "api", management: true },
+  // 查看密码（D39，仅演示环境）：超管专属——密码密文经 user.revealPassword 解密返回，只有内置超管经通配持有；不标管理类（超管专属已不可授予任何角色）
+  { code: "user:reveal", name: "查看密码", parent: "menu:hrm-account", kind: "api", superadminOnly: true },
   { code: "menu:hrm-role", name: "角色管理", parent: "menu:hrm", kind: "menu", management: true, dependsOn: ["role:list", "permission:list"] },
   { code: "role:list", name: "角色列表", parent: "menu:hrm-role", kind: "page", management: true },
   { code: "role:create", name: "新建角色", parent: "menu:hrm-role", kind: "api", management: true },
@@ -165,6 +167,7 @@ export const COMMAND_PERMISSION = {
   "user.update": "user:edit",
   "user.resetPassword": "user:edit", // 重置密码复用 user:edit（D33/D36）
   "user.delete": "user:delete",
+  "user.revealPassword": "user:reveal", // 查看密码：超管专属（D39，仅演示环境）
   "role.create": "role:create",
   "role.update": "role:edit",
   "role.delete": "role:delete",

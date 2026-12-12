@@ -24,7 +24,7 @@ const ALL_COMMANDS: CommandType[] = [
   "eco.create", "eco.submit", "eco.approve", "eco.reject", "eco.release", "eco.cancel",
   "eq.maintain", "eq.resume",
   "sys.reset",
-  "user.create", "user.update", "user.resetPassword", "user.delete",
+  "user.create", "user.update", "user.resetPassword", "user.delete", "user.revealPassword",
   "role.create", "role.update", "role.delete",
 ];
 
@@ -60,7 +60,7 @@ describe("permissions 权限映射", () => {
 
   it("会话快照：权限取并集、数据范围取最宽、层级取最高（登录时固化）", () => {
     const clerk: User = {
-      id: "U-002", username: "clerk", passwordHash: "x",
+      id: "U-002", username: "clerk", passwordHash: "x", passwordCipher: "x",
       phone: "13000000000", displayName: "专员", roleIds: ["a", "b"],
       deleted: false, createdAt: 0, updatedAt: 0,
     };
@@ -118,8 +118,9 @@ describe("权限目录（D34：扁平数组 + parent + dependsOn）", () => {
 
   it("超管专属与管理类由目录的数据标出：permission:list 不超管专属，它所在的菜单组才是", () => {
     const superOnly = PERMISSION_CATALOG.filter((p) => p.superadminOnly).map((p) => p.code).sort();
-    expect(superOnly).toEqual(["menu:hrm-permission", "sys:reset"]);
+    expect(superOnly).toEqual(["menu:hrm-permission", "sys:reset", "user:reveal"]);
     expect(PERMISSION_MAP.get("permission:list")).toMatchObject({ superadminOnly: false, management: false, parent: "menu:hrm-permission" });
+    expect(PERMISSION_MAP.get("user:reveal")).toMatchObject({ superadminOnly: true, management: false, kind: "api", parent: "menu:hrm-account" }); // 查看密码（D39）：超管专属、不标管理类
     const management = PERMISSION_CATALOG.filter((p) => p.management).map((p) => p.code).sort();
     expect(management).toEqual([
       "menu:hrm-account", "menu:hrm-role",

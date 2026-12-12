@@ -158,6 +158,7 @@ export interface User {
   readonly id: string; // U-001 递增
   readonly username: string; // 登录名：3~20 位字母/数字/下划线，未删除账户内唯一；创建后不可修改（D33）
   passwordHash: string; // 不可逆散列（D15/C13），只比对不还原；密码策略 6~32 位不含空白（D36）；重置密码时更新
+  passwordCipher: string; // 密码密文（D39，仅演示环境）：可逆加密的密码，供超管"查看密码"时解密显示；与 passwordHash 同步写入（I19），不参与登录比对
   phone: string; // 未删除账户内唯一，短信登录标识（D17）；账户管理里可修改
   displayName: string;
   roleIds: string[];

@@ -81,6 +81,7 @@ export const ERROR_CODE = {
   ROLE_CLONE_FORBIDDEN: 8020, // 不能创建或改成与操作者自己权限完全相同的角色（克隆规则）
   PERMISSION_UNKNOWN: 8021, // 权限点不在权限目录内（D34）
   ROLE_PERMISSION_DEPENDENCY: 8022, // 权限依赖不满足：缺少所依赖的权限（目录 dependsOn 列）
+  PASSWORD_CIPHER_UNREADABLE: 8023, // 查看密码时密码密文无法解读（密钥或密文损坏，D39）
   // ── 9xxx 短信 ──
   SMS_COOLDOWN: 9001, // 验证码发送冷却中（60s）
   SMS_INVALID: 9002, // 验证码错误/过期/已消费/尝试超限/uuid 不匹配
@@ -161,6 +162,7 @@ export const ERROR_MESSAGES: Readonly<Record<ErrorCodeValue, string>> = {
   [ERROR_CODE.ROLE_CLONE_FORBIDDEN]: "不能创建与自己权限完全相同的角色",
   [ERROR_CODE.PERMISSION_UNKNOWN]: "包含不存在的权限点",
   [ERROR_CODE.ROLE_PERMISSION_DEPENDENCY]: "权限依赖不满足，缺少所依赖的权限",
+  [ERROR_CODE.PASSWORD_CIPHER_UNREADABLE]: "该账户的密码无法查看，可重置密码后再试",
   [ERROR_CODE.SMS_COOLDOWN]: "验证码发送过于频繁，请稍后再试",
   [ERROR_CODE.SMS_INVALID]: "验证码错误或已失效",
   [ERROR_CODE.PHONE_NOT_BOUND]: "手机号未绑定账户",

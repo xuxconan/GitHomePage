@@ -79,12 +79,14 @@ export function createQueryService() {
       rows = rows.filter((row) => canManageRole(operator, row as unknown as Role));
     }
     if (name === "accounts") {
-      // 账户管理列表：凭据脱敏（C13）恒剔除 passwordHash，并带派生的账户层级（不落库）
+      // 账户管理列表：凭据脱敏（C13/D39）恒剔除 passwordHash 与 passwordCipher——密码明文只能经 user.revealPassword 单条取回；
+      // 并带派生的账户层级（不落库）
       rows = rows
         .filter((row) => canManageAccount(operator, row as unknown as User, db.roles))
         .map((row) => {
           const rest: Record<string, unknown> = { ...row };
           delete rest["passwordHash"];
+          delete rest["passwordCipher"];
           return { ...rest, level: accountLevelOf(row as unknown as User, db.roles) };
         });
     }

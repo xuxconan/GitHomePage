@@ -6,6 +6,8 @@
 // 四要素（领域文档 D17 v1.5）与错误分离校验顺序不变；凭据走不可逆散列比对（D15/C13）。
 // 账户与角色管理（v1.2-r23，D33/D36）：token 按账户建索引，账户或其所挂角色的权限变更后吊销会话；
 // 散列前置——命令总线同步而散列异步，user.create / user.resetPassword 的密码在这里完成散列后才进总线。
+// v2.5（D39，仅演示环境）：加密同理，密码密文与散列成对落库供超管查看；user.revealPassword 方向相反——
+// 命令总线校验并取回密文，在这里解密后才返回明文。
 import { STORAGE_KEYS, type StorageAdapter } from "../data/storage";
 import { filterMenus, MENU_TREE, type MenuNode } from "../data/menus";
 import { buildSessionUser } from "../domain/permissions";
@@ -15,6 +17,7 @@ import type { FactoryDb, Role, SessionUser, User } from "../domain/types";
 import type { createEngineService } from "../services/engine.service";
 import type { MemoryKv } from "../services/kv.service";
 import type { HashAlgorithm } from "../security/hash";
+import type { PasswordVault } from "../security/vault";
 import type { createSmsService } from "../services/sms.service";
 
 type SmsService = ReturnType<typeof createSmsService>;
@@ -48,16 +51,19 @@ export interface AuthController {
   menus(token: string | undefined): BusinessResult<MenuNode[]>;
   /** 吊销某账户的全部 token（D36 会话吊销）：账户或其所挂角色的权限变更后，客户端的过期快照随之失效 */
   revokeUserTokens(userId: string): void;
-  /** 散列前置（D36）：user.create 的明文密码在进入命令总线前完成散列（密码策略也在散列前校验），handler 只收 passwordHash */
+  /** 散列前置（D36）：user.create 的明文密码在进入命令总线前完成散列（密码策略也在散列前校验）与加密（D39），handler 只收 passwordHash 与 passwordCipher */
   createUser(user: SessionUser, args: unknown): Promise<BusinessResult<unknown>>;
-  /** 上级重置密码（D36）：生成随机 6 位数字密码，散列后进总线；明文只随本次响应返回一次，服务端不留存 */
+  /** 上级重置密码（D36）：生成随机 6 位数字密码，散列与加密后进总线；明文只随本次响应返回一次（密码密文留库，供超管再查看，D39） */
   resetPassword(user: SessionUser, args: unknown): Promise<BusinessResult<unknown>>;
+  /** 查看密码（D39，仅演示环境）：命令总线完成权限与管理范围校验并取回密码密文，在这里解密后返回明文；密文无法解读 → 8023 */
+  revealPassword(user: SessionUser, args: unknown): Promise<BusinessResult<unknown>>;
 }
 
 export function createAuthController(deps: {
   getDb: () => FactoryDb;
   storage: StorageAdapter;
   hash: HashAlgorithm;
+  vault: PasswordVault;
   sms: SmsService;
   kv: MemoryKv;
   random: () => number;
@@ -168,18 +174,33 @@ export function createAuthController(deps: {
         fail(ERROR_CODE.PASSWORD_POLICY, "password must be 6~32 non-whitespace chars");
       }
       const passwordHash = await deps.hash.digest(password);
-      return deps.engine.dispatch(deps.getDb(), { user }, "user.create", { ...rest, passwordHash });
+      const passwordCipher = await deps.vault.seal(password); // 密码密文（D39）：供超管查看密码，与散列成对落库
+      return deps.engine.dispatch(deps.getDb(), { user }, "user.create", { ...rest, passwordHash, passwordCipher });
     },
 
     async resetPassword(user, args) {
       const password = String(Math.floor(deps.random() * 1_000_000)).padStart(6, "0"); // 随机 6 位数字密码
       const passwordHash = await deps.hash.digest(password);
+      const passwordCipher = await deps.vault.seal(password);
       const result = await deps.engine.dispatch(deps.getDb(), { user }, "user.resetPassword", {
         ...(args as { id?: unknown } | undefined),
         passwordHash,
+        passwordCipher,
       });
       // 被拦（管理范围外等）时生成的密码作废：只有成功才把明文随响应带回一次
       return result.code === ERROR_CODE.OK ? ok({ ...(result.data as { id: string }), password }) : result;
+    },
+
+    async revealPassword(user, args) {
+      // 解密后置（D39，仅演示环境）：权限点与管理范围校验、目标定位都在命令总线里统一完成，被拦时不触碰密文
+      const result = await deps.engine.dispatch(deps.getDb(), { user }, "user.revealPassword", args);
+      if (result.code !== ERROR_CODE.OK) return result;
+      const { id, passwordCipher } = result.data as { id: string; passwordCipher: string };
+      try {
+        return ok({ id, password: await deps.vault.open(passwordCipher) });
+      } catch {
+        fail(ERROR_CODE.PASSWORD_CIPHER_UNREADABLE, `cipher unreadable: ${id}`); // 密钥或密文损坏
+      }
     },
   };
 }

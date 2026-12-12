@@ -39,7 +39,7 @@ describe("storage 存储适配", () => {
     const raw = storage.get(STORAGE_KEYS.data);
     expect(raw).not.toBeNull();
     const db = JSON.parse(raw!) as { version: number; materials: unknown[] };
-    expect(db.version).toBe(2);
+    expect(db.version).toBe(3);
     expect(db.materials).toHaveLength(5);
     expect(storage.get(STORAGE_KEYS.session)).toBeNull(); // 会话独立，不随种子写入
   });
@@ -61,7 +61,7 @@ describe("storage 存储适配", () => {
     createCore({ storage });
     expect(warn).toHaveBeenCalled();
     const db = JSON.parse(storage.get(STORAGE_KEYS.data)!) as { version: number; users: unknown[] };
-    expect(db.version).toBe(2);
+    expect(db.version).toBe(3);
     expect(db.users).toHaveLength(9); // 已重建为当前版本的种子
   });
 

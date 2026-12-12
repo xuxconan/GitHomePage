@@ -67,6 +67,7 @@ const TARGET_RESOURCE: Partial<
   "user.update": { list: "users", entity: "user", noTransition: true, manage: "user" },
   "user.resetPassword": { list: "users", entity: "user", noTransition: true, manage: "user" },
   "user.delete": { list: "users", entity: "user", noTransition: true, manage: "user" },
+  "user.revealPassword": { list: "users", entity: "user", noTransition: true, manage: "user" },
   "role.update": { list: "roles", entity: "role", noTransition: true, manage: "role" },
   "role.delete": { list: "roles", entity: "role", noTransition: true, manage: "role" },
 };
@@ -793,8 +794,8 @@ export function createEngineService(
     // ── 8xxx 账户与角色管理（领域文档 §3.9）──
     // 主数据无状态机：不占转移表；目标定位与管理范围校验（D32 全覆盖规则）由 dispatch 按 TARGET_RESOURCE.manage 统一执行
     "user.create": (ctx, args, db) => {
-      // 散列前置（D36）：明文密码经认证控制器散列后才进总线（密码策略也在散列前校验），这里只收 passwordHash
-      const a = (args ?? {}) as { username?: unknown; passwordHash?: unknown; displayName?: unknown; phone?: unknown; roleIds?: unknown };
+      // 散列前置（D36）：明文密码经认证控制器散列后才进总线（密码策略也在散列前校验），这里只收 passwordHash 与密码密文 passwordCipher（D39）
+      const a = (args ?? {}) as { username?: unknown; passwordHash?: unknown; passwordCipher?: unknown; displayName?: unknown; phone?: unknown; roleIds?: unknown };
       const username = a.username;
       if (
         typeof username !== "string" || !USERNAME_PATTERN.test(username) ||
@@ -803,6 +804,7 @@ export function createEngineService(
         fail(ERROR_CODE.USER_FIELDS_INVALID, "username must be 3~20 [A-Za-z0-9_], displayName required");
       }
       if (typeof a.passwordHash !== "string" || a.passwordHash === "") fail(ERROR_CODE.PASSWORD_POLICY, "passwordHash required");
+      if (typeof a.passwordCipher !== "string" || a.passwordCipher === "") fail(ERROR_CODE.PASSWORD_POLICY, "passwordCipher required"); // 与散列成对注入（D39）
       const phone = readPhone(a.phone);
       if (liveUsers(db).some((u) => u.username === username)) fail(ERROR_CODE.USER_USERNAME_TAKEN, `username taken: ${username}`);
       if (liveUsers(db).some((u) => u.phone === phone)) fail(ERROR_CODE.USER_PHONE_TAKEN, `phone taken: ${phone}`);
@@ -814,6 +816,7 @@ export function createEngineService(
         id,
         username,
         passwordHash: a.passwordHash,
+        passwordCipher: a.passwordCipher, // 密码密文（D39）：仅供超管查看密码，不参与登录比对
         phone,
         displayName: a.displayName.trim(),
         roleIds,
@@ -838,10 +841,12 @@ export function createEngineService(
       return { id: user.id };
     },
     "user.resetPassword": (ctx, args, db) => {
-      const a = (args ?? {}) as { id?: unknown; passwordHash?: unknown };
+      const a = (args ?? {}) as { id?: unknown; passwordHash?: unknown; passwordCipher?: unknown };
       const user = findOr404(db.users, targetIdOf(a), "user");
       if (typeof a.passwordHash !== "string" || a.passwordHash === "") fail(ERROR_CODE.PASSWORD_POLICY, "passwordHash required");
+      if (typeof a.passwordCipher !== "string" || a.passwordCipher === "") fail(ERROR_CODE.PASSWORD_POLICY, "passwordCipher required"); // 与散列成对注入（D39）
       user.passwordHash = a.passwordHash; // 随机密码的散列；明文只在认证控制器的响应里出现一次
+      user.passwordCipher = a.passwordCipher; // 随机密码的密文：超管此后可经 user.revealPassword 再查看
       bump(user);
       hooks.revokeUserTokens(user.id);
       return { id: user.id };
@@ -852,6 +857,12 @@ export function createEngineService(
       bump(user);
       hooks.revokeUserTokens(user.id);
       return { id: user.id };
+    },
+    "user.revealPassword": (ctx, args, db) => {
+      // 查看密码（D39，仅演示环境）：只读。权限点与管理范围校验由 dispatch 统一完成，这里只取回密文——
+      // 解密在认证控制器（异步运算不进总线），密文不出服务端边界
+      const user = findOr404(db.users, targetIdOf(args), "user");
+      return { id: user.id, passwordCipher: user.passwordCipher };
     },
     "role.create": (ctx, args, db) => {
       const a = (args ?? {}) as { name?: unknown; level?: unknown; dataScope?: unknown; permissions?: unknown };

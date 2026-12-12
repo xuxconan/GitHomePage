@@ -23,7 +23,7 @@ export type CommandType =
   | "eco.create" | "eco.submit" | "eco.approve" | "eco.reject" | "eco.release" | "eco.cancel"
   | "eq.maintain" | "eq.resume"
   | "sys.reset"
-  | "user.create" | "user.update" | "user.resetPassword" | "user.delete"
+  | "user.create" | "user.update" | "user.resetPassword" | "user.delete" | "user.revealPassword"
   | "role.create" | "role.update" | "role.delete";
 
 /** 传输层方法：业务命令 + 免权限命令（三级清单见架构文档 §4.7） */
@@ -91,6 +91,12 @@ export interface UserUpdateArgs {
 
 /** user.resetPassword 成功数据：随机新密码的明文只随本次响应返回一次（供上级转告，服务端不留存） */
 export interface UserResetPasswordData {
+  id: string;
+  password: string;
+}
+
+/** user.revealPassword 成功数据（D39，仅演示环境）：密码密文解密后的明文——只经这条超管专属命令返回，任何查询资源都不携带密码 */
+export interface UserRevealPasswordData {
   id: string;
   password: string;
 }
