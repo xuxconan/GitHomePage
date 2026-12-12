@@ -3,10 +3,12 @@ import type { RouteRecordRaw } from "vue-router";
 import { collectSubRoutes, type SubRouter } from "@/router/subRouter";
 
 import loginRouter from "../modules/Login/router";
+import passwordRouter from "../modules/Password/router";
 import LoginController from "../modules/Login/controller";
 import { isRegistered } from "./registry";
 
-const subRouters = [loginRouter];
+// 中心手动登记（架构既定）：login（系统入口）+ password（自助修改密码，无菜单点不进菜单表，静态注册）
+const subRouters = [loginRouter, passwordRouter];
 
 const useRoutes = async () => {
   const children = await collectSubRoutes(subRouters);

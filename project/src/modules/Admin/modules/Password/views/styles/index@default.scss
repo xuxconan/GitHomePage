@@ -1,0 +1,90 @@
+// 修改密码页样式（D41，决议 23）：居中卡片式表单，风格同登录页；颜色一律消费主题变量。
+.password {
+  flex: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 10vh;
+
+  &__card {
+    width: 360px;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: var(--color-card);
+  }
+
+  &__title {
+    margin: 0;
+    font-size: 18px;
+    text-align: center;
+    color: var(--color-text);
+  }
+
+  &__hint {
+    margin: -6px 0 0;
+    font-size: 12px;
+    text-align: center;
+    color: var(--color-text-dim);
+  }
+
+  &__error {
+    margin: 0;
+    padding: 8px 12px;
+    border: 1px solid #d06666; // 语义色 danger
+    border-radius: 4px;
+    color: #d06666;
+    font-size: 13px;
+  }
+
+  &__field {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  &__label {
+    flex: 0 0 84px;
+    font-size: 13px;
+    color: var(--color-text-dim);
+  }
+
+  &__input {
+    flex: 1;
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--color-border);
+    border-radius: 4px;
+    background: var(--color-bg-soft);
+    color: var(--color-text);
+    font-size: 13px;
+
+    &:focus {
+      outline: none;
+      border-color: var(--color-accent);
+    }
+  }
+
+  &__submit {
+    margin-top: 4px;
+    padding: 9px 0;
+    border: none;
+    border-radius: 4px;
+    background: var(--color-accent);
+    color: #fff;
+    font-size: 14px;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      background: var(--color-accent-strong);
+    }
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+  }
+}

@@ -33,6 +33,7 @@ export type TransportMethod =
   | "auth.logout"
   | "auth.menus"
   | "auth.currentUser"
+  | "auth.changePassword"
   | "sms.send"
   | "query.list";
 
@@ -110,6 +111,12 @@ export interface RoleSaveArgs {
   dataScope: DataScope;
   /** 只能从权限目录里选；全集不能超出操作者自己拥有的，且对目录的依赖关系封闭（D32/D34） */
   permissions: string[];
+}
+
+/** auth.changePassword 入参（D41，v2.7）：免权限点、需登录态——改密者与目标恒为同一人（会话即身份） */
+export interface ChangePasswordArgs {
+  oldPassword: string;
+  newPassword: string;
 }
 
 /** query.list 入参：资源名 ∈ QUERY_RESOURCES（见 query.service） */

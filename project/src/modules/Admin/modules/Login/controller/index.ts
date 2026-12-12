@@ -3,6 +3,20 @@ import Model from "./model";
 import * as Const from "./const";
 import { registerMenus, unregisterAll } from "../../../router/registry";
 
+// 会话清理链（r26，决议 22）：Login 为最上层入口，逐级调用全部业务域 controller 的 Reset()——
+// 只需在最上层调用一次即可初始化全项目数据（登出 / 会话失效 / 切换账号时防止残留上户数据）
+import ProductionController from "../../ERP/modules/Production/controller";
+import PurchaseController from "../../ERP/modules/Purchase/controller";
+import SalesController from "../../ERP/modules/Sales/controller";
+import InventoryController from "../../ERP/modules/Inventory/controller";
+import WorkorderController from "../../MES/modules/Workorder/controller";
+import EquipmentController from "../../MES/modules/Equipment/controller";
+import EcoController from "../../PLM/modules/Eco/controller";
+import ProductController from "../../PLM/modules/Product/controller";
+import AccountController from "../../HRM/modules/Account/controller";
+import RoleController from "../../HRM/modules/Role/controller";
+import PermissionController from "../../HRM/modules/Permission/controller";
+
 import {
   SendSmsCode,
   Login,
@@ -35,6 +49,7 @@ class Controller {
   Menus = Model.Inst.Menus;
   RoutesLoaded = Model.Inst.RoutesLoaded;
   Permissions = Model.Inst.Permissions;
+  DisplayName = Model.Inst.DisplayName;
 
   constructor() {
     const self: any = this;
@@ -97,11 +112,29 @@ class Controller {
     });
     if (result.code === 0) {
       this.Permissions = [...result.data.user.permissions]; // SessionPayload.user.permissions（readonly → 拷贝）
+      this.DisplayName = result.data.user.displayName; // 会话昵称（响应式，NavBar 用户菜单显示名）
+      this.ResetAll(); // 清理链（r26）：切换账号防御——登录成功即初始化全项目数据（幂等）
       // 记住凭据（v1.2-r19）：勾选 → 加密写入并刷新 7 天有效期；未勾选 → 删除本地缓存
       if (this.Remember) await SaveRememberInfo(this.Username, this.Phone);
       else ClearRememberInfo();
     }
     return result;
+  }
+
+  /** 全项目数据初始化（r26 清理链，决议 22）：逐级调用全部业务域 controller 的 Reset()。
+   *  触发点 = 登出 / 会话失效（LoadMenus 失败）/ 登录成功（切换账号防御） */
+  ResetAll() {
+    ProductionController.Inst.Reset();
+    PurchaseController.Inst.Reset();
+    SalesController.Inst.Reset();
+    InventoryController.Inst.Reset();
+    WorkorderController.Inst.Reset();
+    EquipmentController.Inst.Reset();
+    EcoController.Inst.Reset();
+    ProductController.Inst.Reset();
+    AccountController.Inst.Reset();
+    RoleController.Inst.Reset();
+    PermissionController.Inst.Reset();
   }
 
   async Logout() {
@@ -119,7 +152,9 @@ class Controller {
     this.Phone = "";
     this.Menus = [];
     this.Permissions = [];
+    this.DisplayName = "";
     this.RoutesLoaded = false;
+    this.ResetAll(); // 清理链（r26）：业务域 controller 数据态归零，防切换账号残留上户数据
     unregisterAll(); // 登出移除动态注册的路由（v1.2-r8）
     ClearSession();
     return result;
@@ -147,13 +182,16 @@ class Controller {
       // 会话失效（1001 等）：清凭证与动态路由，交由守卫重定向登录页
       this.Menus = [];
       this.Permissions = [];
+      this.DisplayName = "";
       this.RoutesLoaded = false;
+      this.ResetAll(); // 清理链（r26）：会话失效同样初始化全项目数据
       unregisterAll();
       ClearSession();
       return false;
     }
     this.Menus = result.data as MenuNode[];
     this.Permissions = [...(CurrentUser()?.permissions ?? [])]; // 刷新恢复路径：权限串随会话装载（v1.2-r12）
+    this.DisplayName = CurrentUser()?.displayName ?? ""; // 刷新恢复路径：昵称随会话装载
     registerMenus(this.Menus);
     this.RoutesLoaded = true;
     return true;

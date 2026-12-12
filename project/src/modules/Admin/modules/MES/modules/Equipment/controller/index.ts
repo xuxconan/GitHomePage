@@ -28,6 +28,14 @@ class Controller {
     });
   }
 
+  /** 会话清理（r26 清理链，决议 22）：Model 数据态归零——登出/会话失效/切换账号时由 LoginController.ResetAll() 逐级调用 */
+  Reset(): void {
+    this.Equipments = [];;
+    this.Loading = false;;
+    this.Acting = false;;
+    this.Error = "";;
+  }
+
   /** 业务结果 → 用户文案（0 = 无错误） */
   MessageOf(result: BusinessResult<unknown>): string {
     if (result.code === 0) return "";

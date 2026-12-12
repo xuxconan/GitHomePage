@@ -1,5 +1,9 @@
 // 全局导航栏：面包屑层级导航，高度用全局--navbar-h（页面ButtonLayout公式同源引用）
+// position+z-index（用户报：用户下拉菜单被页面内容盖住）——导航栏整体压在页面内容之上，
+// 低于模态类（DetailDrawer/FormDialog/Loading/Toast 的 1000），遮罩仍可覆盖导航栏
 .navbar {
+  position: relative;
+  z-index: 100;
   display: flex;
   align-items: center;
   gap: 0.625rem;
@@ -76,9 +80,14 @@
   }
 }
 
-// 登出按钮（v1.2-r8）：右对齐，弱化样式
-.navbar__logout {
+// 用户区（决议 23）：昵称按钮 + 下拉菜单（修改密码/登出）——替代原登出按钮（v1.2-r8）
+.navbar__user {
+  position: relative;
   margin-left: auto;
+  flex: 0 0 auto;
+}
+
+.navbar__user-name {
   padding: 4px 12px;
   border: 1px solid var(--color-border-accent);
   border-radius: 4px;
@@ -86,9 +95,46 @@
   color: var(--color-text-dim);
   cursor: pointer;
   font-size: 13px;
+  white-space: nowrap;
 
   &:hover {
     color: var(--color-accent);
     border-color: var(--color-accent);
+  }
+}
+
+.navbar__user-menu {
+  // fixed 定位（Teleport 到 body）：navbar 有 overflow-x: auto 会裁剪溢出其高度的 absolute 子元素——
+  // 导航栏高度固定（--navbar-h）且右侧 padding 固定（1.5rem），fixed 位置可算准；
+  // z-index 与模态类（DetailDrawer/FormDialog/Loading/Toast）同为 1000，压过全部页面内容
+  position: fixed;
+  top: calc(var(--navbar-h) + 6px);
+  right: 1.5rem;
+  min-width: 128px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-card);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  z-index: 1000;
+}
+
+.navbar__user-item {
+  padding: 8px 12px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-text);
+  text-align: left;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+
+  &:hover {
+    background: var(--color-accent-soft);
+    color: var(--color-accent);
   }
 }

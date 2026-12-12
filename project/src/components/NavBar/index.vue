@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import type { RouteRecordName } from "vue-router";
 
@@ -48,13 +48,37 @@ function goBack() {
   router.push({ name: "home" });
 }
 
-/** 登出（v1.2-r8）：服务端吊销 token + 清会话 + 移除动态路由，回登录页；登录页与未登录（首页等公共页）不显示 */
-const showLogout = computed(() => route.path !== "/admin/login" && LoginController.Inst.HasSession());
+/** 用户区显隐（原登出按钮位置，决议 23）：登录页与未登录（首页等公共页）不显示 */
+const showUser = computed(() => route.path !== "/admin/login" && LoginController.Inst.HasSession());
+
+/** 会话用户昵称（决议 23）：读 Login model 的响应式 DisplayName（登录成功/刷新恢复时装载、登出/失效清空）——
+ *  不能读 CurrentUser()（localStorage 非响应式：computed 首次求值后不重算，切换账号昵称残留，用户报） */
+const displayName = computed(() => LoginController.Inst.DisplayName);
+
+// 下拉开关；点击页面其它位置关闭（组件卸载移除监听）
+const menuOpen = ref(false);
+
+function toggleMenu(): void {
+  menuOpen.value = !menuOpen.value;
+}
+
+function closeMenu(): void {
+  menuOpen.value = false;
+}
+
+function goChangePassword(): void {
+  closeMenu();
+  void router.push("/admin/password");
+}
 
 async function logout() {
+  closeMenu();
   await LoginController.Inst.Logout();
   router.push("/admin/login");
 }
+
+onMounted(() => document.addEventListener("click", closeMenu));
+onUnmounted(() => document.removeEventListener("click", closeMenu));
 </script>
 
 <template>
@@ -78,7 +102,20 @@ async function logout() {
         {{ crumb.label }}
       </span>
     </template>
-    <button v-if="showLogout" class="navbar__logout" type="button" @click="logout">登出</button>
+    <!-- 用户区（决议 23）：昵称按钮 + 下拉（修改密码/登出）；点击页面其它位置关闭。
+         菜单 Teleport 到 body + fixed 定位——navbar 有 overflow-x: auto（面包屑滚动），
+         overflow 非 visible 会裁掉溢出导航栏高度的菜单（用户报：下拉被内容挡住） -->
+    <div v-if="showUser" class="navbar__user">
+      <button class="navbar__user-name" type="button" aria-label="用户菜单" @click.stop="toggleMenu">
+        {{ displayName }}
+      </button>
+    </div>
+    <Teleport to="body">
+      <div v-if="menuOpen && showUser" class="navbar__user-menu">
+        <button class="navbar__user-item" type="button" @click="goChangePassword">修改密码</button>
+        <button class="navbar__user-item" type="button" @click="logout">登出</button>
+      </div>
+    </Teleport>
   </nav>
 </template>
 

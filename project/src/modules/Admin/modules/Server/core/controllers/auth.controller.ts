@@ -57,6 +57,10 @@ export interface AuthController {
   resetPassword(user: SessionUser, args: unknown): Promise<BusinessResult<unknown>>;
   /** 查看密码（D39，仅演示环境）：命令总线完成权限与管理范围校验并取回密码密文，在这里解密后返回明文；密文无法解读 → 8023 */
   revealPassword(user: SessionUser, args: unknown): Promise<BusinessResult<unknown>>;
+  /** 自助修改密码（D41，v2.7）：免权限分级②——改密者与目标恒为本人（会话即身份），无越权面。
+   *  旧密码验证（8024）→ 新密码策略（8011）→ 散列与加密前置 → 直接落库（免权限命令不经 dispatch，同查询服务直读 db 模式）
+   *  → 吊销该账户全部会话（本人需重新登录） */
+  changePassword(user: SessionUser, args: unknown): Promise<BusinessResult<null>>;
 }
 
 export function createAuthController(deps: {
@@ -67,6 +71,7 @@ export function createAuthController(deps: {
   sms: SmsService;
   kv: MemoryKv;
   random: () => number;
+  now: () => number;
   demo: { ensureDemoData(user: SessionUser): void };
   engine: Engine;
 }): AuthController {
@@ -201,6 +206,30 @@ export function createAuthController(deps: {
       } catch {
         fail(ERROR_CODE.PASSWORD_CIPHER_UNREADABLE, `cipher unreadable: ${id}`); // 密钥或密文损坏
       }
+    },
+
+    async changePassword(user, args) {
+      const a = (args ?? {}) as { oldPassword?: unknown; newPassword?: unknown };
+      if (
+        typeof a.oldPassword !== "string" || a.oldPassword === "" ||
+        typeof a.newPassword !== "string" || a.newPassword === ""
+      ) {
+        fail(ERROR_CODE.VALIDATION, "oldPassword/newPassword required");
+      }
+      if (!PASSWORD_PATTERN.test(a.newPassword)) {
+        fail(ERROR_CODE.PASSWORD_POLICY, "new password must be 6~32 non-whitespace chars");
+      }
+      const account = deps.getDb().users.find((u) => u.id === user.id && u.deleted !== true);
+      if (!account) fail(ERROR_CODE.NOT_FOUND, `account not found: ${user.id}`); // 防御：会话有效但账户已被删
+      const oldDigest = await deps.hash.digest(a.oldPassword);
+      if (oldDigest !== account.passwordHash) {
+        fail(ERROR_CODE.PASSWORD_WRONG, `old password mismatch: ${user.id}`); // 只作用于本人，无枚举面，文案明确
+      }
+      account.passwordHash = await deps.hash.digest(a.newPassword);
+      account.passwordCipher = await deps.vault.seal(a.newPassword); // I19：散列与密文成对落库（第四写入点）
+      account.updatedAt = deps.now();
+      this.revokeUserTokens(user.id); // D36 口径：改密即吊销该账户全部会话——本人需重新登录
+      return ok(null);
     },
   };
 }

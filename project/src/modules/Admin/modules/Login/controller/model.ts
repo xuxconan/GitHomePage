@@ -17,6 +17,9 @@ type IModelProps = {
   routesLoaded: boolean;
   /** 当前用户权限字符串（v-perm 显隐依据；超管含 "*"；登录成功/刷新恢复时装载，登出清空） */
   permissions: string[];
+  /** 会话用户昵称（r26 决议 23：NavBar 用户菜单显示名；登录成功/刷新恢复时装载，登出/失效清空）——
+   *  必须走响应式 Model 而非 CurrentUser()（读 localStorage 非响应式，computed 首次求值后不重算 → 切换账号昵称残留） */
+  displayName: string;
 }
 type IModelExpose = {
   [K in keyof IModelProps as K extends string ? Capitalize<K> : K]: IModelProps[K];
@@ -41,6 +44,7 @@ class Model {
       menus: [],
       routesLoaded: false,
       permissions: [],
+      displayName: "",
     });
     this.reactive = _reactive;
 

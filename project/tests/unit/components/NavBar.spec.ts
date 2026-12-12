@@ -18,6 +18,11 @@ function mockSession(loggedIn: boolean): void {
   vi.spyOn(LoginController.Inst, "HasSession").mockReturnValue(loggedIn);
 }
 
+/** 用户昵称（决议 23）：NavBar 读 Login model 的响应式 DisplayName——直接设置（响应式，切换账号即更新） */
+function mockUser(displayName: string): void {
+  LoginController.Inst.DisplayName = displayName;
+}
+
 // 构建带 meta.label/isPage 的嵌套路由环境：home/admin/erp 均为页面，hrm 布局是框架层级
 async function createTestRouter() {
   return createRouter({
@@ -46,6 +51,12 @@ async function createTestRouter() {
             name: "login",
             component: { template: "<div>login</div>" },
             meta: { label: "登录" },
+          },
+          {
+            path: "password",
+            name: "password",
+            component: { template: "<div>password</div>" },
+            meta: { label: "修改密码", isPage: true },
           },
           {
             path: "hrm",
@@ -113,6 +124,63 @@ describe("NavBar（已登录）", () => {
     await wrapper.find(".navbar__back").trigger("click");
     await flushPromises();
     expect(router.currentRoute.value.name).toBe("admin");
+  });
+
+  it("用户区（决议 23）：昵称按钮显示 displayName，下拉含修改密码/登出，点击页面其它位置关闭", async () => {
+    mockSession(true);
+    mockUser("超级管理员");
+    const router = await createTestRouter();
+    await router.push("/admin/erp");
+    await router.isReady();
+    // teleport stub：菜单 Teleport 到 body（fixed 定位防 navbar overflow 裁剪），stub 内联渲染以便 wrapper 断言
+    const wrapper = mount(NavBar, { global: { plugins: [router], stubs: { teleport: true } } });
+    expect(wrapper.find(".navbar__user-name").text()).toBe("超级管理员");
+    expect(wrapper.text()).not.toContain("登出"); // 下拉收起时不出现菜单项
+    expect(wrapper.find(".navbar__user-menu").exists()).toBe(false);
+
+    await wrapper.find(".navbar__user-name").trigger("click");
+    expect(wrapper.findAll(".navbar__user-item").map((b) => b.text())).toEqual(["修改密码", "登出"]);
+
+    await document.body.click();
+    expect(wrapper.find(".navbar__user-menu").exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("切换账号昵称即时更新（用户报）：DisplayName 变化 → 昵称按钮响应式重渲染，不残留上户显示名", async () => {
+    mockSession(true);
+    mockUser("超级管理员");
+    const router = await createTestRouter();
+    await router.push("/admin/erp");
+    await router.isReady();
+    const wrapper = mount(NavBar, { global: { plugins: [router], stubs: { teleport: true } } });
+    expect(wrapper.find(".navbar__user-name").text()).toBe("超级管理员");
+
+    mockUser("吴九"); // 切换到 wujiu（DisplayName 响应式变化）
+    await flushPromises();
+    expect(wrapper.find(".navbar__user-name").text()).toBe("吴九");
+    wrapper.unmount();
+  });
+
+  it("下拉动作（决议 23）：修改密码 → 跳转 /admin/password；登出 → 走 Logout 编排回登录页", async () => {
+    mockSession(true);
+    mockUser("超级管理员");
+    const logoutSpy = vi.spyOn(LoginController.Inst, "Logout").mockResolvedValue(undefined as never);
+    const router = await createTestRouter();
+    await router.push("/admin/erp");
+    await router.isReady();
+    const wrapper = mount(NavBar, { global: { plugins: [router], stubs: { teleport: true } } });
+
+    await wrapper.find(".navbar__user-name").trigger("click");
+    await wrapper.findAll(".navbar__user-item").find((b) => b.text() === "修改密码")!.trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.path).toBe("/admin/password");
+
+    await wrapper.find(".navbar__user-name").trigger("click");
+    await wrapper.findAll(".navbar__user-item").find((b) => b.text() === "登出")!.trigger("click");
+    await flushPromises();
+    expect(logoutSpy).toHaveBeenCalledTimes(1);
+    expect(router.currentRoute.value.path).toBe("/admin/login");
+    wrapper.unmount();
   });
 });
 

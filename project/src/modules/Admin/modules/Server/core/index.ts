@@ -111,7 +111,7 @@ export function createCore(deps: CoreDeps = {}): Core {
       clockOverride = t;
     },
   });
-  const auth = createAuthController({ getDb: () => db, storage: d.storage, hash: d.hash, vault: d.vault, sms, kv, random: d.random, demo, engine });
+  const auth = createAuthController({ getDb: () => db, storage: d.storage, hash: d.hash, vault: d.vault, sms, kv, random: d.random, now, demo, engine });
 
   /** 写入管线：序列化 → 超阈值压缩 → 再序列化 → 保存（D18） */
   function persistDb(): void {
@@ -198,6 +198,7 @@ export type {
 } from "./domain/types";
 export type {
   BusinessResult,
+  ChangePasswordArgs,
   CommandType,
   ExchangeResponse,
   QueryListArgs,

@@ -65,6 +65,8 @@ export function createTransportService(deps: {
         return deps.auth.logout(token); // 服务端吊销 token + 清理会话存储
       case "auth.currentUser":
         return ok(user!); // token 校验已通过（v1.2-r8：会话用户由服务端 token 权威给出）
+      case "auth.changePassword":
+        return deps.auth.changePassword(user!, args); // 自助修改密码（D41）：免权限点、需登录态；改密者与目标恒为本人
       case "auth.menus":
         return deps.auth.menus(token); // 菜单树按登录用户权限过滤（动态路由数据源）
       case "sms.send": {

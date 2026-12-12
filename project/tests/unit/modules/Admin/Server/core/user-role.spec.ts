@@ -253,6 +253,52 @@ describe("user.revealPassword 查看密码（D39，仅演示环境）", () => {
   });
 });
 
+describe("auth.changePassword 自助修改密码（D41，v2.7）", () => {
+  const userRow = (s: Session, id: string) =>
+    (readDataDb(s.h.storage).users as { id: string; passwordHash: string; passwordCipher: string; updatedAt: number }[])
+      .find((u) => u.id === id)!;
+
+  it("改密成功：旧密码验证 → 新密码可登录、旧密码失效；该账户会话被吊销（本人重新登录）", async () => {
+    const s = await openSession();
+    expect(code(await callAs(s.h.core, s.clerk, "auth.currentUser"))).toBe(OK); // 张三在线
+    const r = await callAs(s.h.core, s.clerk, "auth.changePassword", { oldPassword: "123456", newPassword: "abc123" });
+    expect(r.body?.code).toBe(OK);
+    expect(code(await callAs(s.h.core, s.clerk, "auth.currentUser"))).toBe(ERROR_CODE.FORBIDDEN); // 会话被吊销
+    s.h.clock.advance(60_000); // 同手机号 60 秒冷却
+    const send = await callAs(s.h.core, undefined, "sms.send", { phone: SEED_ACCOUNTS.erpClerk.phone });
+    const { smsCode, uuid } = send.body!.data as { smsCode: string; uuid: string };
+    const oldLogin = await callAs(s.h.core, undefined, "auth.login", {
+      username: "zhangsan", password: "123456", phone: SEED_ACCOUNTS.erpClerk.phone, smsCode, uuid,
+    });
+    expect(oldLogin.body?.code).toBe(ERROR_CODE.AUTH_FAILED); // 旧密码失效
+    const fresh = await callAs(s.h.core, undefined, "auth.login", {
+      username: "zhangsan", password: "abc123", phone: SEED_ACCOUNTS.erpClerk.phone, smsCode, uuid,
+    });
+    expect(fresh.body?.code).toBe(OK); // 新密码可登录
+  });
+
+  it("逐项专用码：原密码不正确 → 8024（不改任何状态）；新密码策略不过 → 8011；字段缺失 → 1005；超管同样只能改自己", async () => {
+    const s = await openSession();
+    const before = userRow(s, "U-007");
+    expect(code(await callAs(s.h.core, s.clerk, "auth.changePassword", { oldPassword: "wrong!", newPassword: "abc123" }))).toBe(ERROR_CODE.PASSWORD_WRONG);
+    expect(code(await callAs(s.h.core, s.clerk, "auth.changePassword", { oldPassword: "123456", newPassword: "a b" }))).toBe(ERROR_CODE.PASSWORD_POLICY); // 含空白
+    expect(code(await callAs(s.h.core, s.clerk, "auth.changePassword", { oldPassword: "123456" }))).toBe(ERROR_CODE.VALIDATION);
+    expect(userRow(s, "U-007").passwordHash).toBe(before.passwordHash); // 失败零副作用
+    // 别人的会话改不了别人：命令只作用于会话本人（admin 会话改的是 admin 自己）
+    expect(code(await callAs(s.h.core, s.admin, "auth.changePassword", { oldPassword: "88888888", newPassword: "abc123" }))).toBe(OK);
+    expect(code(await callAs(s.h.core, s.clerk, "auth.currentUser"))).toBe(OK); // 张三不受影响
+  });
+
+  it("I19：改密后密文同步——解密新密文的散列等于新散列字段；列表资源仍不含散列与密文", async () => {
+    const s = await openSession();
+    await callAs(s.h.core, s.clerk, "auth.changePassword", { oldPassword: "123456", newPassword: "abc123" });
+    const row = userRow(s, "U-007");
+    expect(await sha256Hash.digest(await createPasswordVault().open(row.passwordCipher))).toBe(row.passwordHash);
+    const accounts = await list(s, s.admin, "accounts");
+    expect(accounts.every((a) => !("passwordHash" in a) && !("passwordCipher" in a))).toBe(true);
+  });
+});
+
 describe("role.* 角色管理命令（§3.9，I16~I18）", () => {
   it("role.create：建本系统下级 → 发号 ROLE-0001；守卫逐项专用码且零副作用", async () => {
     const s = await openSession();
