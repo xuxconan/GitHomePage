@@ -6,7 +6,41 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { ERROR_CODE } from "@/modules/Admin/modules/Server/core/domain/error-codes";
 import { STORAGE_KEYS } from "@/modules/Admin/modules/Server/core/data/storage";
+import { TARGET_RESOURCE } from "@/modules/Admin/modules/Server/core/services/engine.service";
+import type { CommandType } from "@/modules/Admin/modules/Server/core/dtos";
 import { call, createTestCore, readDataDb, type TestHarness } from "./harness";
+
+/** 全部 CommandType 清单（与 permissions.spec 的 COMMAND_PERMISSION meta-test 同源口径） */
+const ALL_COMMANDS: CommandType[] = [
+  "po.create", "po.update", "po.audit", "po.delete", "po.receive", "po.archive",
+  "so.create", "so.update", "so.audit", "so.delete", "so.ship", "so.archive",
+  "mo.create", "mo.update", "mo.audit", "mo.delete", "mo.release", "mo.cancel", "mo.archive",
+  "wo.create", "wo.pick", "wo.start", "wo.report", "wo.cancel",
+  "eco.create", "eco.submit", "eco.approve", "eco.reject", "eco.release", "eco.cancel",
+  "eq.maintain", "eq.resume", "sys.reset",
+  "user.create", "user.update", "user.resetPassword", "user.delete", "user.revealPassword",
+  "role.create", "role.update", "role.delete",
+];
+
+describe("TARGET_RESOURCE 登记覆盖（越权防御 meta-test）", () => {
+  it("全部需要目标校验的写命令都已登记——漏登记将跳过目标定位/own 数据权限/管理范围校验（横向越权风险）", () => {
+    // 无目标的例外：create 类（发号即建，无既有目标）与 sys.reset（面向全库，无单一目标）
+    const noTarget: readonly CommandType[] = [
+      "po.create", "so.create", "mo.create", "wo.create", "eco.create", "user.create", "role.create", "sys.reset",
+    ];
+    const missing = ALL_COMMANDS.filter((cmd) => !noTarget.includes(cmd) && !(cmd in TARGET_RESOURCE));
+    expect(missing).toEqual([]);
+    // 反向：登记表不得残留未知命令（命令重命名/删除后的陈旧条目）
+    const stale = Object.keys(TARGET_RESOURCE).filter((cmd) => !ALL_COMMANDS.includes(cmd as CommandType));
+    expect(stale).toEqual([]);
+    // 管理类命令必须声明 manage（账户/角色的写命令缺 manage = 跳过全覆盖规则校验）
+    const manageMissing = Object.entries(TARGET_RESOURCE)
+      .filter(([cmd]) => cmd.startsWith("user.") || cmd.startsWith("role."))
+      .filter(([, spec]) => spec.manage !== "user" && spec.manage !== "role")
+      .map(([cmd]) => cmd);
+    expect(manageMissing).toEqual([]);
+  });
+});
 
 describe("dispatch 命令总线（po:create 端到端）", () => {
   let h: TestHarness;

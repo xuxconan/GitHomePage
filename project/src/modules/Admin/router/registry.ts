@@ -5,7 +5,7 @@
 // 注册哪些路由仍由服务端菜单表显式声明并按权限过滤，并非自动收集注册（不违背中心登记原则）。
 import type { Router } from "vue-router";
 import ModuleLayout from "../components/ModuleLayout/index.vue";
-import type { MenuNode } from "../modules/Server/core/data/menus";
+import type { MenuNode } from "../modules/Server/core"; // 经唯一出口引用类型（禁止深导入 data/menus，r27 检查修复）
 
 const viewModules = import.meta.glob("../modules/**/views/**/*.vue");
 

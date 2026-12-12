@@ -33,8 +33,9 @@ type CommandHandler = (ctx: CommandContext, args: unknown, db: FactoryDb) => unk
 
 /** 目标型命令 → 单据清单/args id 字段/实体名（横向数据权限定位 + 转移表查表用）；
  * noTransition = 删除类命令（D22 软删除）：无目标态不进转移表，handler 手动守卫 + 专用错误码；
- * manage = 账户/角色的写命令（D32 全覆盖规则，§3.9）：目标定位后由 dispatch 统一校验管理范围 */
-const TARGET_RESOURCE: Partial<
+ * manage = 账户/角色的写命令（D32 全覆盖规则，§3.9）：目标定位后由 dispatch 统一校验管理范围。
+ * 导出供 meta-test 把守登记覆盖（dispatch.spec）：漏登记的写命令将跳过目标定位 / own 数据权限 / 管理范围校验——横向越权风险 */
+export const TARGET_RESOURCE: Partial<
   Record<CommandType, { list: keyof FactoryDb; entity: string; noTransition?: boolean; manage?: "user" | "role" }>
 > = {
   "po.update": { list: "purchaseOrders", entity: "po" },
