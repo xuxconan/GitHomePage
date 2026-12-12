@@ -12,6 +12,16 @@ const canvasHost = ref<HTMLElement | null>(null);
 
 onMounted(() => {
   void controller.Mount(canvasHost.value!);
+  // 指针交互:事件自 canvas 冒泡到宿主容器,controller 内部换算 ndc 并做可关注判定
+  const host = canvasHost.value;
+  if (host) {
+    host.addEventListener("pointermove", (ev) => controller.HandlePointerMove(ev));
+    host.addEventListener("click", (ev) => controller.HandleClick(ev));
+    host.addEventListener("contextmenu", (ev) => {
+      ev.preventDefault();
+      controller.HandleContextMenu();
+    });
+  }
 });
 onBeforeUnmount(() => {
   controller.Unmount();
@@ -37,6 +47,9 @@ onBeforeUnmount(() => {
           <span class="screen__crumb">{{ name }}</span>
         </template>
       </nav>
+      <button class="screen__refresh" type="button" @click="controller.RefreshStatus()">
+        ↻ 刷新状态
+      </button>
     </header>
     <p v-if="controller.Error" class="screen__error">{{ controller.Error }}</p>
     <Loading v-if="controller.Loading" immediate position="absolute" teleport-to=".screen" />

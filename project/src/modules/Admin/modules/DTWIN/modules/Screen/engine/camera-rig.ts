@@ -21,6 +21,11 @@ function easeInOutCubic(t: number): number {
 export class CameraRig {
   readonly controls: OrbitControls;
 
+  /** 缓动飞行中(picker/交互在此期间禁用) */
+  get IsFlying(): boolean {
+    return this.flying !== null;
+  }
+
   private flying: {
     fromPos: THREE.Vector3;
     toPos: THREE.Vector3;

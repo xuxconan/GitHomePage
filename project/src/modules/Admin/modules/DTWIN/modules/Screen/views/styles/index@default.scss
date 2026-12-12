@@ -73,6 +73,23 @@
   color: var(--color-text);
 }
 
+.screen__refresh {
+  pointer-events: auto;
+  margin-left: auto; // 顶栏右端
+  padding: 7px 14px;
+  font-size: 13px;
+  color: var(--color-text);
+  background: var(--color-bg-soft);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--color-accent);
+    color: var(--color-accent);
+  }
+}
+
 .screen__error {
   position: absolute;
   top: 50%;

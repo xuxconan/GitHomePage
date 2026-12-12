@@ -1,6 +1,8 @@
 // 数字孪生域 Model(MVC,对齐既有域结构):reactive 状态 + defineProperty 按大写键暴露。
 import { reactive } from "vue";
 
+import type { Equipment } from "../../../../Server/core";
+
 type IModelProps = {
   /** prefab 装载/引擎初始化中(Loading 遮罩) */
   loading: boolean;
@@ -10,6 +12,8 @@ type IModelProps = {
   ready: boolean;
   /** 关注栈(节点名链,root 不入栈)——顶部面包屑展示 */
   path: string[];
+  /** 设备快照(状态联动;轮询/手动刷新更新) */
+  equipments: Equipment[];
 }
 
 type IModelExpose = {
@@ -28,6 +32,7 @@ class Model {
       error: "",
       ready: false,
       path: [],
+      equipments: [],
     });
     this.reactive = _reactive;
 
