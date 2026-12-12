@@ -57,7 +57,7 @@ describe("transportStub 连接层（C15）", () => {
       lines: [{ materialCode: "A", qty: 100 }],
     });
     expect(r.code).toBe(0);
-    expect(r.data!.id).toBe("PO-0002"); // 登录时 demo 已生成 PO-0001（C1），重放成功且仅落一单
+    expect((r.data as { id: string }).id).toBe("PO-0002"); // 登录时 demo 已生成 PO-0001（C1），重放成功且仅落一单
   });
 
   it("会话存储透传：登录后 read 返回会话、clear 后返回 null", async () => {

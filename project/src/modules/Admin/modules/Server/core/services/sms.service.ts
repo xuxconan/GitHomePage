@@ -34,13 +34,17 @@ export function createSmsService(kv: MemoryKv, random: () => number, now: () => 
     if (!db.users.some((u) => !u.deleted && u.phone === phone)) { // 软删除账户等同未绑定（D33）
       fail(ERROR_CODE.PHONE_NOT_BOUND, `phone not bound: ${phone}`);
     }
-    if (kv.get(`sms:cooldown:${phone}`) !== undefined) {
-      fail(ERROR_CODE.SMS_COOLDOWN);
+    const cooldownExpiresAt = kv.get(`sms:cooldown:${phone}`) as number | undefined;
+    if (cooldownExpiresAt !== undefined) {
+      // 冷却期内重发被拒：data 携带剩余冷却秒数（v2.8/D42，向上取整）——客户端据此恢复倒计时
+      fail(ERROR_CODE.SMS_COOLDOWN, `cooldown: ${phone}`, undefined, {
+        cooldownSeconds: Math.max(1, Math.ceil((cooldownExpiresAt - now()) / 1000)),
+      });
     }
     const smsCode = Array.from({ length: 6 }, () => String(Math.floor(random() * 10))).join("");
     const uuid = makeUuid(random);
     kv.set(`sms:code:${phone}`, { smsCode, uuid, attempts: 0, consumed: false }, CODE_TTL_MS);
-    kv.set(`sms:cooldown:${phone}`, true, COOLDOWN_MS);
+    kv.set(`sms:cooldown:${phone}`, now() + COOLDOWN_MS, COOLDOWN_MS); // 存到期时间戳（D42）：剩余秒数由此推算
     return { smsCode, uuid, expiresAt: now() + CODE_TTL_MS, cooldownSeconds: 60, simulated: true };
   }
 

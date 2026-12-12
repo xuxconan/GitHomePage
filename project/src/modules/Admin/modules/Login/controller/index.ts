@@ -87,6 +87,11 @@ class Controller {
     const result = await SendSmsCode(this.Phone.trim());
     if (result.code === 0) {
       this.SmsUuid = result.data.uuid;
+    } else if (result.code === 9001) {
+      // 冷却被拒（v2.8/D42）：服务端 data 携带剩余冷却秒数——本地无倒计时时（如登出后再发，
+      // 倒计时随页面销毁丢失）以服务端剩余 CD 恢复倒计时；本地倒计时进行中则以本地为准
+      const remain = (result.data as { cooldownSeconds?: number } | undefined)?.cooldownSeconds;
+      if (remain && this.SmsCountdown <= 0) this.CooldownSms(remain);
     }
     return result;
   }

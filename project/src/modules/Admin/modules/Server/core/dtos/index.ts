@@ -37,14 +37,15 @@ export type TransportMethod =
   | "sms.send"
   | "query.list";
 
-/** 统一业务返回（C1）：不用异常做控制流。0 = 成功；错误自 1001 起算，只回码不回提示词 */
+/** 统一业务返回（C1）：不用异常做控制流。0 = 成功 data 为结果；业务失败 data 可选携带补充数据
+ *  （v2.8/D42 契约放宽：如 9001 冷却失败的 { cooldownSeconds: 剩余秒 }），提示词仍只按 code 取 */
 export interface BusinessOk<T> {
   code: 0;
   data: T;
 }
 export interface BusinessErr {
   code: BusinessErrorCode;
-  data?: undefined;
+  data?: unknown;
 }
 export type BusinessResult<T = unknown> = BusinessOk<T> | BusinessErr;
 

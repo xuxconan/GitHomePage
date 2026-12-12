@@ -180,19 +180,22 @@ export const STATUS_MESSAGES: Readonly<Record<number, string>> = {
 /**
  * 领域错误：core 内部用异常做短路控制流，总线统一捕获转 BusinessResult（C1 的内部实现）。
  * 用户提示词自动取自 ERROR_MESSAGES[code]（C14 v1.2-r5：服务端禁止提示词字符串字面量）；
- * `detail` 是动态调试上下文（英文，日志/单测用），不出服务端边界。
+ * `detail` 是动态调试上下文（英文，日志/单测用），不出服务端边界；
+ * `data` 是业务失败的补充数据（v2.8/D42，如 9001 冷却失败的剩余秒数），随响应 data 出服务端边界给客户端使用。
  */
 export class DomainError extends Error {
   readonly code: BusinessErrorCode;
   readonly detail: string | undefined;
   readonly refId: string | undefined;
+  readonly data: unknown;
 
-  constructor(code: BusinessErrorCode, detail?: string, refId?: string) {
+  constructor(code: BusinessErrorCode, detail?: string, refId?: string, data?: unknown) {
     super(ERROR_MESSAGES[code]);
     this.name = "DomainError";
     this.code = code;
     this.detail = detail;
     this.refId = refId;
+    this.data = data;
   }
 }
 
@@ -200,7 +203,8 @@ export function isDomainError(e: unknown): e is DomainError {
   return e instanceof DomainError;
 }
 
-/** 便捷短路：抛领域错误（永不返回）——提示词由错误码决定，成功走 ok() 构造器 */
-export function fail(code: BusinessErrorCode, detail?: string, refId?: string): never {
-  throw new DomainError(code, detail, refId);
+/** 便捷短路：抛领域错误（永不返回）——提示词由错误码决定，成功走 ok() 构造器；
+ *  `data` 为业务失败的补充数据（v2.8/D42，随响应 data 出服务端边界） */
+export function fail(code: BusinessErrorCode, detail?: string, refId?: string, data?: unknown): never {
+  throw new DomainError(code, detail, refId, data);
 }

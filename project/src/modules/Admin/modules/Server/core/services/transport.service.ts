@@ -109,7 +109,7 @@ export function createTransportService(deps: {
         result = await route(request.method, request.args, request.token);
       } catch (e) {
         if (isDomainError(e)) {
-          result = { code: e.code, data: undefined };
+          result = { code: e.code, data: e.data }; // 业务失败的补充数据（v2.8/D42，如 9001 冷却剩余秒）随响应出边界
         } else {
           throw e; // 基础设施级意外 → 500
         }

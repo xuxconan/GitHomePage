@@ -1,7 +1,7 @@
 // 会话清理链（r26，决议 22）：LoginController.ResetAll() 逐级调用全部业务域 controller 的 Reset()——
 // 最上层调用一次即初始化全项目数据；登出 / 会话失效（LoadMenus 失败）/ 登录成功三个收口均触发。
 // mock Login apis（会话凭证），各业务域 controller 走真实实例——清理链本身是真实逻辑。
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import LoginController from "@/modules/Admin/modules/Login/controller";
 import ProductionController from "@/modules/Admin/modules/ERP/modules/Production/controller";
@@ -115,5 +115,45 @@ describe("会话清理链（r26，决议 22）", () => {
     const result = await LoginController.Inst.Login();
     expect(result.code).toBe(0);
     expectAllEmpty(); // 上户残留被清，新会话从空态开始
+  });
+});
+
+describe("发送验证码冷却恢复（v2.8/D42）", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers(); // CooldownSms 启动真 interval——fake timers 挂起 tick，断言倒计时初值不被推进
+    LoginController.Inst.SmsCountdown = 0;
+    if (LoginController.Inst.SmsCDTimer) {
+      window.clearInterval(LoginController.Inst.SmsCDTimer);
+      LoginController.Inst.SmsCDTimer = 0;
+    }
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("9001 + data：本地无倒计时 → 以服务端剩余秒恢复倒计时", async () => {
+    vi.mocked(apis.SendSmsCode).mockResolvedValue({ code: 9001, data: { cooldownSeconds: 42 } });
+    LoginController.Inst.Phone = "18500000006";
+    const r = await LoginController.Inst.SendSmsCode();
+    expect(r.code).toBe(9001);
+    expect(LoginController.Inst.SmsCountdown).toBe(42);
+  });
+
+  it("本地倒计时进行中 → 以本地为准（服务端剩余秒不重置本地）", async () => {
+    LoginController.Inst.CooldownSms(10); // 本地 10s
+    vi.mocked(apis.SendSmsCode).mockResolvedValue({ code: 9001, data: { cooldownSeconds: 42 } });
+    LoginController.Inst.Phone = "18500000006";
+    await LoginController.Inst.SendSmsCode();
+    expect(LoginController.Inst.SmsCountdown).toBe(10);
+  });
+
+  it("9001 无 data（不携带剩余秒）→ 仅返回错误，不启动倒计时", async () => {
+    vi.mocked(apis.SendSmsCode).mockResolvedValue({ code: 9001 });
+    LoginController.Inst.Phone = "18500000006";
+    const r = await LoginController.Inst.SendSmsCode();
+    expect(r.code).toBe(9001);
+    expect(LoginController.Inst.SmsCountdown).toBe(0);
   });
 });

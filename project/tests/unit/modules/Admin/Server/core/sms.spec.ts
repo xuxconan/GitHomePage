@@ -26,7 +26,7 @@ describe("sms 验证码（模拟通道）", () => {
     expect(r.body?.code).toBe(9003);
   });
 
-  it("发送 → 回显 6 位验证码 + simulated 标记；冷却期内重发 → 9001", async () => {
+  it("发送 → 回显 6 位验证码 + simulated 标记；冷却期内重发 → 9001 且 data 携带剩余冷却秒数（v2.8/D42）", async () => {
     const r1 = await call(h.core, "sms.send", { phone: ADMIN_PHONE });
     expect(r1.body?.code).toBe(0);
     const data = r1.body?.data as SmsData;
@@ -35,6 +35,14 @@ describe("sms 验证码（模拟通道）", () => {
     expect(data.cooldownSeconds).toBe(60);
     const r2 = await call(h.core, "sms.send", { phone: ADMIN_PHONE });
     expect(r2.body?.code).toBe(9001);
+    const remain = (r2.body?.data as { cooldownSeconds: number }).cooldownSeconds;
+    expect(remain).toBeGreaterThan(0);
+    expect(remain).toBeLessThanOrEqual(60);
+    // 剩余秒随注入时钟递减：推进 30s 后恰好剩 30
+    h.clock.advance(30_000);
+    const r3 = await call(h.core, "sms.send", { phone: ADMIN_PHONE });
+    expect(r3.body?.code).toBe(9001);
+    expect((r3.body?.data as { cooldownSeconds: number }).cooldownSeconds).toBe(30);
   });
 
   it("冷却过期（注入时钟 +61s）后可再次发送", async () => {
