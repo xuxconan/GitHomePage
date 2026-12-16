@@ -152,12 +152,44 @@ class Controller {
     },
 
     showLabel: (text: unknown, mousePos: unknown, node?: unknown) => {
-      void node;
       if (text === null || text === undefined || mousePos === null || mousePos === undefined) {
         ScreenUi.label = null;
         return;
       }
-      ScreenUi.label = { text: typeof text === "string" ? text : JSON.stringify(text) };
+      let label = typeof text === "string" ? text : JSON.stringify(text);
+      // 动态信息(契约三参形态:传 NODE 时补数据名——如 "原材料 · 原材料A")
+      if (node !== undefined && node !== null) {
+        const dataName = this.DataNameOf(node as THREE.Object3D);
+        if (dataName) label = `${label} · ${dataName}`;
+      }
+      ScreenUi.label = { text: label };
+    },
+
+    showMaterialInfo: (mousePos: unknown, node?: unknown) => {
+      if (mousePos === null || mousePos === undefined || node === undefined) {
+        ScreenUi.label = null;
+        return;
+      }
+      const slot = [...this.materialSlots, ...this.productSlots].find((s) => s.name === (node as THREE.Object3D).name);
+      const data = slot?.data;
+      const kind = slot ? (slot.data.type === "raw" ? "原材料" : "成品") : "物料";
+      ScreenUi.label = { text: data ? `${kind} ${data.name}\n${kind === "原材料" ? "采购基准价" : "固定售价"}:${data.price}` : (node as THREE.Object3D).name };
+    },
+    showProductInfo: (mousePos: unknown, node?: unknown) => {
+      if (mousePos === null || mousePos === undefined || node === undefined) {
+        ScreenUi.label = null;
+        return;
+      }
+      const slot = this.productSlots.find((s) => s.name === (node as THREE.Object3D).name);
+      ScreenUi.label = { text: slot ? `成品 ${slot.data.name}\n固定售价:${slot.data.price}` : (node as THREE.Object3D).name };
+    },
+    showEmployeeInfo: (mousePos: unknown, node?: unknown) => {
+      if (mousePos === null || mousePos === undefined || node === undefined) {
+        ScreenUi.label = null;
+        return;
+      }
+      const slot = this.employeeSlots.find((s) => s.name === (node as THREE.Object3D).name);
+      ScreenUi.label = { text: slot ? `雇员 ${slot.data.displayName}` : (node as THREE.Object3D).name };
     },
 
     showEquipmentBasic: (mousePos: unknown, node?: unknown) => {
@@ -550,6 +582,23 @@ class Controller {
   }
 
   // ── 信息卡数据(NODE → 数据:实例槽顺序 ↔ 数据列表) ──
+
+  /** NODE 实例 → 数据名(材料/产品/雇员槽按实例名精确查;设备走 EquipmentCardOf) */
+  private DataNameOf(node: THREE.Object3D): string | null {
+    const name = node.name;
+    const slot =
+      this.materialSlots.find((s) => s.name === name) ??
+      this.productSlots.find((s) => s.name === name) ??
+      this.employeeSlots.find((s) => s.name === name);
+    if (slot) return (slot.data as { name?: string; displayName?: string }).name ?? (slot.data as { displayName?: string }).displayName ?? name;
+    const eq = /^[A-Za-z]+(\d+)$/.exec(name);
+    if (eq) {
+      const eqData = this.Equipments[Number(eq[1]) - 1];
+      if (eqData) return eqData.name;
+    }
+    return null;
+  }
+
 
   private EquipmentCardOf(node: THREE.Object3D, detailed: boolean, pos: { x: number; y: number }): EquipmentCardState {
     const match = /^[A-Za-z]+(\d+)$/.exec(node.name);
