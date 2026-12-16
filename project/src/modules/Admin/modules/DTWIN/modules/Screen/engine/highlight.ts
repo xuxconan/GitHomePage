@@ -1,9 +1,8 @@
-// hover 高亮(d8 决议 4):外轮廓发光——背面壳膨胀描边(克隆几何 + BackSide + ShaderMaterial
-// 沿法线膨胀),无需后处理管线;轮廓壳挂独立组(__ 前缀,三态应用与 BFS 查找均跳过),
-// 每帧同步源对象 matrixWorld(帧钩子)。观感不足时备选升级 OutlinePass+Bloom(接口不变)。
+// 悬停高亮 v2(d8 契约 highlight(NODE, color?)):外轮廓发光——背面壳膨胀描边
+// (克隆几何 + BackSide + ShaderMaterial 沿法线膨胀,无需后处理管线);颜色可配(不传 = 隐藏高亮);
+// 轮廓壳挂独立组(__ 前缀,三态/拾取均不作用),每帧同步源对象 matrixWorld。
+// 观感不满意时的备选升级:OutlinePass + Bloom(接口不变,只换实现)。
 import * as THREE from "three";
-
-import type { FocusEntry } from "./focus";
 
 const VERTEX = `
   uniform float uOffset;
@@ -23,7 +22,7 @@ interface OutlineMesh {
 }
 
 export class Outliner {
-  /** 轮廓壳容器:挂场景根,__ 前缀规避三态/BFS */
+  /** 轮廓壳容器:挂场景根,__ 前缀规避树操作与拾取 */
   readonly group = new THREE.Group();
   private items: OutlineMesh[] = [];
   private material: THREE.ShaderMaterial;
@@ -40,13 +39,19 @@ export class Outliner {
     });
   }
 
-  /** 高亮名单项:对可见 Mesh 克隆几何生成膨胀壳 */
-  show(entry: FocusEntry): void {
+  /** highlight(NODE, color?):对节点子树的可见 Mesh 生成膨胀壳;color 缺省 = 隐藏高亮 */
+  show(node: THREE.Object3D, color?: string): void {
+    if (!color) {
+      this.hide();
+      return;
+    }
     this.hide();
-    const box = new THREE.Box3().setFromObject(entry.object);
+    this.material.uniforms.uColor.value = new THREE.Color(color);
+    const box = new THREE.Box3().setFromObject(node);
     const radius = Math.max(0.001, box.getSize(new THREE.Vector3()).length() / 2);
-    this.material.uniforms.uOffset.value = radius * 0.025;
-    entry.object.traverse((obj) => {
+    // 膨胀量:按包围盒半径比例并设下限——小建筑在总览镜头下的边缘露出也要可辨(目视调参项)
+    this.material.uniforms.uOffset.value = Math.max(radius * 0.12, 0.7);
+    node.traverse((obj) => {
       const mesh = obj as THREE.Mesh;
       if (!(mesh as THREE.Mesh).isMesh || !obj.visible) return;
       const shell = new THREE.Mesh(mesh.geometry, this.material);
@@ -64,7 +69,7 @@ export class Outliner {
     this.items = [];
   }
 
-  /** 帧钩子:同步轮廓壳世界矩阵(源对象可能随动画/加载变化) */
+  /** 帧钩子:同步轮廓壳世界矩阵(源对象可能随动画/装载变化) */
   sync(): void {
     for (const item of this.items) {
       item.source.updateWorldMatrix(true, false);

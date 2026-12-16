@@ -1,0 +1,42 @@
+// 设备信息卡样式:跟随鼠标的深色卡片;详情卡加宽并展示工单/进度行。
+.equip-card {
+  position: fixed;
+  z-index: 1200;
+  min-width: 170px;
+  padding: 10px 14px;
+  font-size: 13px;
+  color: var(--color-text);
+  background: var(--color-bg-soft);
+  border: 1px solid var(--color-accent);
+  border-radius: 8px;
+  pointer-events: none;
+
+  p {
+    margin: 4px 0;
+  }
+
+  &.is-detailed {
+    min-width: 200px;
+  }
+
+  &__name {
+    font-weight: 600;
+    font-size: 14px;
+  }
+
+  &__code {
+    margin-left: 8px;
+    font-size: 12px;
+    color: var(--color-text-dim);
+  }
+
+  &__status-value {
+    color: var(--color-accent);
+  }
+
+  &__hint {
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--color-text-dim);
+  }
+}

@@ -1,18 +1,30 @@
-// 相机滑轨(d8 §7):OrbitControls 之上的缓动 tween——关注切换/返回时飞往目标位姿(禁用户输入),
+// 相机滑轨(d8 v2):OrbitControls 之上的缓动 tween——关注切换/返回时飞往目标位姿(禁用户输入),
 // 飞行完成应用远近/角度限制并恢复控制。限制语义:distance.min/max(滚轮缩放边界)、
 // angle.polar/azimuth(极角/方位角弧度区间,映射 OrbitControls 的 minPolarAngle 等)。
+// 位姿字段用 plain Vec3(与 engine/orbit 的解析结果同形;内部转 THREE.Vector3)。
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
-import type { AngleConfig, Range2 } from "./types";
-
-/** 目标位姿(全部世界坐标):注视点 + 相机位置 + 滑轨限制 */
-export interface CameraPose {
-  target: THREE.Vector3;
-  position: THREE.Vector3;
-  distance?: Range2;
-  angle?: AngleConfig;
+export interface Range {
+  min: number;
+  max: number;
 }
+
+export interface AngleRange {
+  polar?: Range;
+  azimuth?: Range;
+}
+
+/** 目标位姿(全部世界坐标;字段可用 plain {x,y,z} 或 THREE.Vector3——内部统一转换) */
+export interface CameraPose {
+  position: THREE.Vector3 | { x: number; y: number; z: number };
+  target: THREE.Vector3 | { x: number; y: number; z: number };
+  distance?: Range;
+  angle?: AngleRange;
+}
+
+const toV3 = (v: THREE.Vector3 | { x: number; y: number; z: number }): THREE.Vector3 =>
+  v instanceof THREE.Vector3 ? v.clone() : new THREE.Vector3(v.x, v.y, v.z);
 
 function easeInOutCubic(t: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
@@ -43,20 +55,20 @@ export class CameraRig {
     this.controls.dampingFactor = 0.08;
   }
 
-  /** 应用滑轨限制(缺省字段不覆盖——继承既有限制,对应配置的"缺省继承父节点") */
-  applyLimits(pose: CameraPose): void {
+  /** 应用滑轨限制(缺省字段不覆盖——对应配置的"缺省继承/保持") */
+  applyLimits(limits: { distance?: Range; angle?: AngleRange }): void {
     const c = this.controls;
-    if (pose.distance) {
-      c.minDistance = pose.distance.min;
-      c.maxDistance = pose.distance.max;
+    if (limits.distance) {
+      c.minDistance = limits.distance.min;
+      c.maxDistance = limits.distance.max;
     }
-    if (pose.angle?.polar) {
-      c.minPolarAngle = pose.angle.polar.min;
-      c.maxPolarAngle = pose.angle.polar.max;
+    if (limits.angle?.polar) {
+      c.minPolarAngle = limits.angle.polar.min;
+      c.maxPolarAngle = limits.angle.polar.max;
     }
-    if (pose.angle?.azimuth) {
-      c.minAzimuthAngle = pose.angle.azimuth.min;
-      c.maxAzimuthAngle = pose.angle.azimuth.max;
+    if (limits.angle?.azimuth) {
+      c.minAzimuthAngle = limits.angle.azimuth.min;
+      c.maxAzimuthAngle = limits.angle.azimuth.max;
     }
   }
 
@@ -70,9 +82,9 @@ export class CameraRig {
     return new Promise<void>((resolve) => {
       this.flying = {
         fromPos: this.controls.object.position.clone(),
-        toPos: pose.position.clone(),
+        toPos: toV3(pose.position),
         fromTarget: this.controls.target.clone(),
-        toTarget: pose.target.clone(),
+        toTarget: toV3(pose.target),
         pose,
         start: performance.now(),
         duration: Math.max(1, duration),
@@ -100,7 +112,7 @@ export class CameraRig {
     this.flying = null;
     this.controls.object.position.copy(f.toPos);
     this.controls.target.copy(f.toTarget);
-    this.applyLimits(f.pose);
+    this.applyLimits({ distance: f.pose.distance, angle: f.pose.angle });
     this.controls.enabled = true;
     f.resolve();
   }

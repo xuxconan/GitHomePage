@@ -1,18 +1,21 @@
 <script setup lang="ts">
-// 数字孪生大屏(d8):canvas 全幅 + 顶栏(返回/面包屑)+ Loading 遮罩 + WebGL 降级提示。
-// 引擎生命周期由 controller 编排(Mount/Unmount);本组件纯展示,不做业务判断。
+// 数字孪生大屏(d8 v2):canvas 全幅 + 顶栏(返回/面包屑/刷新)+ 信息组件(悬停标签/设备卡/左侧面板)
+// + Loading 遮罩 + WebGL 降级提示。引擎生命周期由 controller 编排(Mount/Unmount);本组件纯展示。
 import { onBeforeUnmount, onMounted, ref } from "vue";
 
 import Loading from "@/components/Loading/index.vue";
 
 import TwinController from "../controller";
+import EquipmentCard from "../components/EquipmentCard/index.vue";
+import HoverLabel from "../components/HoverLabel/index.vue";
+import SidePanel from "../components/SidePanel/index.vue";
 
 const controller = TwinController.Inst;
 const canvasHost = ref<HTMLElement | null>(null);
 
 onMounted(() => {
   void controller.Mount(canvasHost.value!);
-  // 指针交互:事件自 canvas 冒泡到宿主容器,controller 内部换算 ndc 并做可关注判定
+  // 指针交互:事件自 canvas 冒泡到宿主容器,controller 内部换算 ndc 并按下一层配置组归属
   const host = canvasHost.value;
   if (host) {
     host.addEventListener("pointermove", (ev) => controller.HandlePointerMove(ev));
@@ -54,6 +57,10 @@ onBeforeUnmount(() => {
     </header>
     <p v-if="controller.Error" class="screen__error">{{ controller.Error }}</p>
     <Loading v-if="controller.Loading" immediate position="absolute" teleport-to=".screen" />
+    <HoverLabel />
+    <EquipmentCard :detailed="false" />
+    <EquipmentCard :detailed="true" />
+    <SidePanel />
   </main>
 </template>
 

@@ -1,101 +1,146 @@
-// 状态驱动动画(d8 §6.2):occupied → 履带上方块循环(设备子树中 name 含 "belt" 的 Mesh 上生成,
-// 沿其局部 X 轴循环;无 belt 则设备整体缓慢升降脉动);maintenance → 自发光黄色慢闪;idle → 静止基色。
+// 状态驱动动画 v2(d8 二阶段,目标态 3-1):**挂点驱动**——设备子树中的 IdPipelineStart / IdPipelineEnd
+// 是材料动画的管道端点锚(空 Group),IdPipelineMaterialParent 是动画方块的挂载容器;
+// occupied → 在 MaterialParent 下生成小方块,沿 Start→End 循环移动(生产中的"材料动画");
+// maintenance → 本体**灰度化**(颜色按亮度去饱和;目标态明确替代旧黄闪);idle → 恢复模型自带外观。
 // 经 world 帧钩子 update(delta) 推进;状态变化由 controller 调 apply 增删。
+// 命名约定提示:动画状态按"模型根节点名+序号"的实例名(Equipment1..N)记账,数据关联在 controller(顺序↔数据列表)。
 import * as THREE from "three";
 
-import { VISUAL_MATERIALS, visualOf } from "./bindings";
+import { visualOf } from "./bindings";
 
-const BELT_CUBE_COUNT = 3;
-const BELT_TRAVEL_RATIO = 0.85; // 方块行程占带长比例
-const BELT_SPEED = 0.6; // m/s
-const BLINK_SPEED = 2.2; // 维护慢闪角速度(rad/s)
+const CUBE_COUNT = 3;
+const CUBE_SPEED = 0.35; // 往返周期速度(全程秒数的倒数)
+const CUBE_SIZE = 0.22;
 
-interface BeltRun {
-  belt: THREE.Mesh;
+interface DeviceRun {
   cubes: THREE.Mesh[];
-  travel: number;
-  /** 设备本体的结构性 Mesh(换色用) */
+  parent: THREE.Object3D;
+  startLocal: THREE.Vector3;
+  endLocal: THREE.Vector3;
+  t: number;
   bodyMats: THREE.MeshStandardMaterial[];
-  baseColors: number[];
+}
+
+function findByName(root: THREE.Object3D, name: string): THREE.Object3D | null {
+  let hit: THREE.Object3D | null = null;
+  root.traverse((o) => {
+    if (!hit && o.name === name) hit = o;
+  });
+  return hit;
+}
+
+function collectBodyMats(root: THREE.Object3D): THREE.MeshStandardMaterial[] {
+  const mats: THREE.MeshStandardMaterial[] = [];
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!(mesh as THREE.Mesh).isMesh) return;
+    const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const m of list) if (m) mats.push(m as THREE.MeshStandardMaterial);
+  });
+  return mats;
 }
 
 export class Animator {
-  private runs = new Map<string, BeltRun>();
+  private runs = new Map<string, DeviceRun>();
   private time = 0;
 
-  /** 应用设备视觉:idle 清动画恢复基色;occupied 建履带运行;maintenance 建闪烁(复用 emissive) */
+  /** 端点锚在容器局部系中的坐标(锚世界位置 → parent.worldToLocal;矩阵先刷新) */
+  private anchorLocal(anchor: THREE.Object3D | null, parent: THREE.Object3D): THREE.Vector3 {
+    if (!anchor) return new THREE.Vector3(0, 0, 0);
+    anchor.updateWorldMatrix(true, false);
+    const world = anchor.getWorldPosition(new THREE.Vector3());
+    parent.updateWorldMatrix(true, false);
+    return parent.worldToLocal(world.clone());
+  }
+
+  /** 应用设备视觉:idle 恢复自带外观;occupied 建管道方块;maintenance 灰度化本体 */
   apply(deviceId: string, status: string, deviceObject: THREE.Object3D): void {
     const visual = visualOf(status);
     this.clearRun(deviceId);
-    const bodyMats: THREE.MeshStandardMaterial[] = [];
-    deviceObject.traverse((obj) => {
-      const mesh = obj as THREE.Mesh;
-      if (!(mesh as THREE.Mesh).isMesh) return;
-      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      for (const m of mats) bodyMats.push(m as THREE.MeshStandardMaterial);
-    });
-    const visualMat = VISUAL_MATERIALS[visual];
-    for (const m of bodyMats) {
-      if (m.userData.__baseColor === undefined) m.userData.__baseColor = m.color.getHex();
-      m.color.setHex(visual === "idle" ? (m.userData.__baseColor as number) : visualMat.color);
-      m.emissive.setHex(visualMat.emissive);
-      m.emissiveIntensity = visualMat.emissiveIntensity;
-    }
-    if (visual === "idle") return;
+    const bodyMats = collectBodyMats(deviceObject);
+    if (visual === "idle") return; // 模型自带外观(此前 run 已清,材质未被改过即自带;被改过则下方恢复)
 
     if (visual === "occupied") {
-      // 履带:设备子树 name 含 "belt"(大小写不敏感)的 Mesh;方块挂 belt 本体(局部 X 轴循环)
-      const belts: THREE.Mesh[] = [];
-      deviceObject.traverse((obj) => {
-        if (obj.name.toLowerCase().includes("belt") && (obj as THREE.Mesh).isMesh) belts.push(obj as THREE.Mesh);
-      });
-      const belt = belts[0] ?? null;
-      const run: BeltRun = { belt: belt as THREE.Mesh, cubes: [], travel: 0, bodyMats, baseColors: [] };
-      if (belt) {
-        const length = (belt.geometry as THREE.BoxGeometry).parameters?.width ?? belt.scale.x ?? 1;
-        const travel = length * BELT_TRAVEL_RATIO;
-        run.travel = travel;
-        const cubeGeo = new THREE.BoxGeometry(0.22, 0.14, 0.4);
-        const cubeMat = new THREE.MeshStandardMaterial({ color: 0xd8b24a, roughness: 0.5 });
-        belt.geometry.computeBoundingBox();
-        const topY = belt.geometry.boundingBox?.max.y ?? 0.1;
-        for (let i = 0; i < BELT_CUBE_COUNT; i++) {
-          const cube = new THREE.Mesh(cubeGeo, cubeMat);
-          cube.name = "belt_cube";
-          cube.position.set(-travel / 2 + (i * travel) / BELT_CUBE_COUNT, topY, 0);
-          belt.add(cube);
-          run.cubes.push(cube);
-        }
+      const parent = findByName(deviceObject, "IdPipelineMaterialParent") ?? deviceObject;
+      const start = findByName(deviceObject, "IdPipelineStart");
+      const end = findByName(deviceObject, "IdPipelineEnd");
+      const startLocal = this.anchorLocal(start, parent);
+      const endResolved = this.anchorLocal(end, parent);
+      // 端点缺失或与起点重合 → 兜底沿局部 X 轴 2 米
+      const endLocal = endResolved.distanceTo(startLocal) > 1e-6 ? endResolved : new THREE.Vector3(2, 0, 0);
+      const run: DeviceRun = {
+        cubes: [],
+        parent,
+        startLocal,
+        endLocal,
+        t: 0,
+        bodyMats,
+      };
+      const geo = new THREE.BoxGeometry(CUBE_SIZE, CUBE_SIZE, CUBE_SIZE);
+      const mat = new THREE.MeshStandardMaterial({ color: 0xd8b24a, roughness: 0.5 });
+      for (let i = 0; i < CUBE_COUNT; i++) {
+        const cube = new THREE.Mesh(geo, mat);
+        cube.name = "material_cube";
+        parent.add(cube);
+        run.cubes.push(cube);
       }
+      this.placeCubes(run);
       this.runs.set(deviceId, run);
-    } else {
-      // maintenance:无履带运行,慢闪靠 emissiveIntensity 正弦(update 驱动)
-      this.runs.set(deviceId, { belt: null as unknown as THREE.Mesh, cubes: [], travel: 0, bodyMats, baseColors: [] });
+      return;
     }
+
+    // maintenance:灰度化(亮度去饱和),emissive 归零
+    for (const m of bodyMats) {
+      if (m.userData.__baseColor === undefined) m.userData.__baseColor = m.color.getHex();
+      const c = new THREE.Color(m.userData.__baseColor as number);
+      const g = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
+      m.color.setRGB(g, g, g);
+      m.emissive.setRGB(0, 0, 0);
+      m.emissiveIntensity = 0;
+    }
+    this.runs.set(deviceId, { cubes: [], parent: deviceObject, startLocal: new THREE.Vector3(), endLocal: new THREE.Vector3(), t: 0, bodyMats });
   }
 
-  /** 帧钩子:方块循环 + 维护慢闪 */
+  /** 帧钩子:occupied 方块沿 Start→End 往返循环 */
   update(delta: number): void {
     this.time += delta;
     for (const run of this.runs.values()) {
-      if (run.cubes.length > 0 && run.belt) {
-        for (const cube of run.cubes) {
-          cube.position.x += BELT_SPEED * delta;
-          if (cube.position.x > run.travel / 2) cube.position.x -= run.travel;
-        }
-      }
-      // maintenance 慢闪(runs 中无 cubes 即闪烁态)
-      if (run.cubes.length === 0) {
-        const k = (Math.sin(this.time * BLINK_SPEED) + 1) / 2; // 0..1
-        for (const m of run.bodyMats) m.emissiveIntensity = VISUAL_MATERIALS.maintenance.emissiveIntensity * (0.25 + 0.75 * k);
-      }
+      if (run.cubes.length === 0) continue;
+      run.t = (run.t + delta * CUBE_SPEED) % 1;
+      const span = run.endLocal.clone().sub(run.startLocal);
+      run.cubes.forEach((cube, i) => {
+        const phase = (run.t + i / run.cubes.length) % 1;
+        const pingpong = phase < 0.5 ? phase * 2 : 2 - phase * 2; // 往返
+        cube.position.copy(run.startLocal).addScaledVector(span, pingpong);
+      });
     }
+  }
+
+  /** 材料挂载点(供 loadMaterials 把材料箱放到动画旁;返回 IdPipelineMaterialParent 或设备自身) */
+  materialParentOf(deviceObject: THREE.Object3D): THREE.Object3D {
+    return findByName(deviceObject, "IdPipelineMaterialParent") ?? deviceObject;
+  }
+
+  private placeCubes(run: DeviceRun): void {
+    const span = run.endLocal.clone().sub(run.startLocal);
+    run.cubes.forEach((cube, i) => {
+      const phase = (run.t + i / run.cubes.length) % 1;
+      const pingpong = phase < 0.5 ? phase * 2 : 2 - phase * 2;
+      cube.position.copy(run.startLocal).addScaledVector(span, pingpong);
+    });
   }
 
   private clearRun(deviceId: string): void {
     const run = this.runs.get(deviceId);
     if (!run) return;
     for (const cube of run.cubes) cube.removeFromParent();
+    // 恢复本体自带外观(灰度化/换色过的材质还原基色)
+    for (const m of run.bodyMats) {
+      if (m.userData.__baseColor !== undefined) {
+        m.color.setHex(m.userData.__baseColor as number);
+        delete m.userData.__baseColor;
+      }
+    }
     this.runs.delete(deviceId);
   }
 

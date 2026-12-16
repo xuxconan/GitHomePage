@@ -58,6 +58,11 @@ export class TwinWorld {
     this.scene.add(this.instanceRoot);
 
     this.rig = new CameraRig(this.camera, this.renderer.domElement);
+    // 安全初始位姿:相机与注视点不重合(零距离 offset 会让 OrbitControls 解球坐标产生 NaN 永久污染相机);
+    // 此位姿同时作为"初始相机快照"(root orbit 未配置时,返回链的 position/target 兜底)
+    this.camera.position.set(60, 40, 60);
+    this.rig.controls.target.set(0, 3, 0);
+    this.camera.lookAt(this.rig.controls.target);
   }
 
   /** WebGL 不可用返回 null(降级路径);container 尺寸为 0 时也按可用处理(布局后 resize) */

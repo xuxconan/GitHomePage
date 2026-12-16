@@ -125,10 +125,10 @@
     {
       "node_name": "WorkShopGroup",
       "orbit": {
-        "camera_position": { "x": 10, "y": 10, "z": 10, "node": "WorkShopGroup" },
-        "target": { "node": "WorkShopGroup" },
-        "distance": { "min": 0, "max": 0 },
-        "angle": { "polar": [0, 0], "azimuth": [0, 0] }
+        "camera_position": { "x": 0, "y": 16, "z": 22, "node": "WorkShopGroup" },
+        "target": { "x": 0, "y": 2, "z": 0, "node": "WorkShopGroup" },
+        "distance": { "min": 6, "max": 40 },
+        "angle": { "polar": [0.25, 1.4], "azimuth": [-1.3, 1.3] }
       },
       "callbacks": {
         "enter": "showTree(\"IdWorkShopInside\")|translucent(\"Factory\", 0.5)&translucent(\"IdWorkShopInside\")",
@@ -141,10 +141,10 @@
         {
           "node_name": "Equipment*",
           "orbit": {
-            "camera_position": { "x": 10, "y": 10, "z": 10, "node": "NODE" },
+            "camera_position": { "x": -4, "y": 2.5, "z": 0, "node": "NODE" },
             "target": { "node": "NODE" },
-            "distance": { "min": 0, "max": 0 },
-            "angle": { "polar": [0, 0], "azimuth": [0, 0] }
+            "distance": { "min": 1.5, "max": 10 },
+            "angle": { "polar": [0.25, 1.4], "azimuth": [-1.3, 1.3] }
           },
           "callbacks": {
             "enter": "translucent(\"Factory\", 0.5)&translucent(NODE)",

@@ -1,32 +1,35 @@
-// 拾取(d8 §5.1):raycast 命中 mesh 后沿 parent 链找"可关注名单"注册项;
-// 只在名单对象上拾取(ghost/hidden 不响应),flyTo 缓动期间由调用方禁用。
+// 拾取 v2(d8 规则 7):raycast 的 intersectObjects 只包含**下一层配置组节点及其子树**(编排层 rebuild 传入);
+// 命中物沿父链归属到最近的配置组(matcher.matchHitToGroup,最深匹配),NODE = 命中的具体实例节点。
 import * as THREE from "three";
 
-import type { FocusEntry } from "./focus";
+import { matchHitToGroup, type GroupBinding } from "./matcher";
+
+export interface PickHit {
+  /** 命中的配置组标识(编排层给的组引用键) */
+  id: string;
+  /** 命中的具体实例节点(通配多实例时的 NODE) */
+  node: THREE.Object3D;
+}
 
 export class Picker {
   private raycaster = new THREE.Raycaster();
-  /** 可关注对象 → 名单项(每次可见性应用后由 controller rebuild) */
-  private registry = new Map<THREE.Object3D, FocusEntry>();
+  private bindings: GroupBinding<THREE.Object3D>[] = [];
 
-  rebuild(entries: FocusEntry[]): void {
-    this.registry.clear();
-    for (const entry of entries) this.registry.set(entry.object, entry);
+  /** 每次焦点层变化后由编排层重建:下层各配置组的节点集合 */
+  rebuild(bindings: GroupBinding<THREE.Object3D>[]): void {
+    this.bindings = bindings;
   }
 
-  /** ndc 坐标拾取:命中物沿 parent 链查注册表;ghost/hidden 不在 roots 中天然不响应 */
-  pick(camera: THREE.Camera, ndc: { x: number; y: number }): FocusEntry | null {
-    if (this.registry.size === 0) return null;
+  /** ndc 坐标拾取:只在下层配置组子树内检测(当前层节点不参与互动);命中即归属最深配置组 */
+  pick(camera: THREE.Camera, ndc: { x: number; y: number }): PickHit | null {
+    if (this.bindings.length === 0) return null;
     this.raycaster.setFromCamera(new THREE.Vector2(ndc.x, ndc.y), camera);
-    const roots = [...this.registry.keys()];
+    const roots = this.bindings.flatMap((b) => [...b.nodes]);
+    if (roots.length === 0) return null;
     const hits = this.raycaster.intersectObjects(roots, true);
     for (const hit of hits) {
-      let cur: THREE.Object3D | null = hit.object;
-      while (cur) {
-        const entry = this.registry.get(cur);
-        if (entry) return entry;
-        cur = cur.parent;
-      }
+      const matched = matchHitToGroup<THREE.Object3D>(hit.object, this.bindings);
+      if (matched) return { id: matched.id, node: matched.node };
     }
     return null;
   }
