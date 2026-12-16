@@ -2,35 +2,38 @@
  "metadata": {
   "version": 4.7,
   "type": "Object",
-  "generator": "Object3D.toJSON"
+  "generator": "extract-editor-scene.mjs"
  },
  "geometries": [
   {
-   "uuid": "b3cb1758-e0e8-4629-a878-7d4863d7a259",
-   "type": "BoxGeometry",
+   "uuid": "674f799d-b964-47b0-a726-7a5e1a0a7d15",
+   "type": "SphereGeometry",
    "name": "",
-   "width": 0.55,
-   "height": 0.55,
-   "depth": 0.55,
-   "widthSegments": 1,
-   "heightSegments": 1,
-   "depthSegments": 1
+   "radius": 1,
+   "widthSegments": 32,
+   "heightSegments": 16,
+   "phiStart": 0,
+   "phiLength": 6.283185307179586,
+   "thetaStart": 0,
+   "thetaLength": 3.141592653589793
   },
   {
-   "uuid": "4e401eeb-ba03-4cc9-8cf3-e754ff892a8b",
-   "type": "BoxGeometry",
+   "uuid": "4989e0a8-0a1c-484f-ae27-f1418752abe8",
+   "type": "CylinderGeometry",
    "name": "",
-   "width": 0.62,
-   "height": 0.12,
-   "depth": 0.62,
-   "widthSegments": 1,
+   "radiusTop": 1,
+   "radiusBottom": 1,
+   "height": 1,
+   "radialSegments": 32,
    "heightSegments": 1,
-   "depthSegments": 1
+   "openEnded": false,
+   "thetaStart": 0,
+   "thetaLength": 6.283185307179586
   }
  ],
  "materials": [
   {
-   "uuid": "86079434-d5ee-4cee-8473-6034246fe407",
+   "uuid": "2f35f87a-1a3d-4854-821a-5b71ab5f558a",
    "type": "MeshStandardMaterial",
    "blending": 1,
    "side": 0,
@@ -73,9 +76,9 @@
    "visible": true,
    "toneMapped": true,
    "name": "",
-   "color": 13215820,
-   "roughness": 0.6,
-   "metalness": 0.15,
+   "color": 7899619,
+   "roughness": 1,
+   "metalness": 0,
    "emissive": 0,
    "emissiveIntensity": 1,
    "envMapRotation": [
@@ -93,7 +96,7 @@
    "fog": true
   },
   {
-   "uuid": "a42bad43-7899-4b84-92a5-347e1dca62ea",
+   "uuid": "3c9c7d3e-e3ca-4c91-a477-79f2c9ffc0d3",
    "type": "MeshStandardMaterial",
    "blending": 1,
    "side": 0,
@@ -136,9 +139,9 @@
    "visible": true,
    "toneMapped": true,
    "name": "",
-   "color": 11044922,
-   "roughness": 0.6,
-   "metalness": 0.15,
+   "color": 7899619,
+   "roughness": 1,
+   "metalness": 0,
    "emissive": 0,
    "emissiveIntensity": 1,
    "envMapRotation": [
@@ -156,10 +159,12 @@
    "fog": true
   }
  ],
+ "textures": [],
+ "images": [],
  "object": {
-  "uuid": "af68fc2b-2422-4e88-9629-145091f8f67d",
+  "uuid": "a04d0188-f6e2-43d8-8092-bd7ebce8962a",
   "type": "Group",
-  "name": "Material",
+  "name": "Employee",
   "castShadow": false,
   "receiveShadow": false,
   "visible": true,
@@ -193,9 +198,9 @@
   ],
   "children": [
    {
-    "uuid": "9d4a1f25-e3b0-4f92-bb7b-642b85e5da3d",
+    "uuid": "2b5481cb-f4e6-4708-a4b6-9846365caab4",
     "type": "Mesh",
-    "name": "MAT_Box",
+    "name": "Head",
     "castShadow": false,
     "receiveShadow": false,
     "visible": true,
@@ -205,20 +210,20 @@
     "matrixAutoUpdate": true,
     "layers": 1,
     "matrix": [
-     1,
+     0.075,
      0,
      0,
      0,
      0,
-     1,
+     0.075,
      0,
      0,
      0,
      0,
-     1,
+     0.075,
      0,
      0,
-     0.28,
+     0.39478290387399545,
      0,
      1
     ],
@@ -227,13 +232,13 @@
      1,
      0
     ],
-    "geometry": "b3cb1758-e0e8-4629-a878-7d4863d7a259",
-    "material": "86079434-d5ee-4cee-8473-6034246fe407"
+    "geometry": "674f799d-b964-47b0-a726-7a5e1a0a7d15",
+    "material": "2f35f87a-1a3d-4854-821a-5b71ab5f558a"
    },
    {
-    "uuid": "eb3c4eea-68d4-40bc-a900-ae6c8fa420fe",
+    "uuid": "6a8aff73-56ea-45c2-a215-7a21fceab579",
     "type": "Mesh",
-    "name": "MAT_Lid",
+    "name": "Body",
     "castShadow": false,
     "receiveShadow": false,
     "visible": true,
@@ -243,20 +248,20 @@
     "matrixAutoUpdate": true,
     "layers": 1,
     "matrix": [
-     1,
+     0.1,
      0,
      0,
      0,
      0,
-     1,
+     0.3,
      0,
      0,
      0,
      0,
-     1,
+     0.1,
      0,
      0,
-     0.6,
+     0.14725521016757515,
      0,
      1
     ],
@@ -265,8 +270,8 @@
      1,
      0
     ],
-    "geometry": "4e401eeb-ba03-4cc9-8cf3-e754ff892a8b",
-    "material": "a42bad43-7899-4b84-92a5-347e1dca62ea"
+    "geometry": "4989e0a8-0a1c-484f-ae27-f1418752abe8",
+    "material": "3c9c7d3e-e3ca-4c91-a477-79f2c9ffc0d3"
    }
   ]
  }

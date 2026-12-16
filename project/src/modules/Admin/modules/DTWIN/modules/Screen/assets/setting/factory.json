@@ -1,73 +1,159 @@
 {
-  "focus": { "x": 0, "y": 3, "z": 0 },
-  "camera": {
-    "position": { "x": 55, "y": 40, "z": 55 },
-    "distance": { "min": 25, "max": 150 },
-    "angle": { "polar": [0.15, 1.45], "azimuth": [-3.14159, 3.14159] }
+  "// 配置说明：": {
+    "// 1、": "带//的是注释内容，不属于配置的一部分",
+    "// 2、": "本配置将给模型分层，每一层都有一个或多个配置组，每个组都有相似的配置项，下一层的组会写在上一层的children中",
+    "// 3、": "可配置方法名和调用参数，并且支持并行和序列，例：foo1(\"str1\",num2)|foo2()&(foo3()|foo4())|foo5()，代表foo1、foo2和foo5并行执行，foo2执行完毕后foo3和foo4并行执行；要等待配置的方法执行完成再进行下一步，因为这些方法可能是异步的，并且如果方法报错就不要往下执行了，比如click回调报错那就不要进入下一层",
+    "// 4、": "寻找节点名时可以模糊匹配，例：Material*，可匹配到MaterialA和MaterialB",
+    "// 5、": "层级间切换分为：从上层进入本层dive_from、从本层前往下一层dive_to、从下一层返回本层back_from、从本层返回上一层back_to、进入本层（无论来源）enter、离开本层（无论来源）leave。进入下一层靠点击节点触发，返回上一层靠右键或者点击返回按钮触发",
+    "// 6、": "从上一层进入时如果没配置的项，则保持配置不变；从下一层返回时如果没有配置的话，需要读取上一层的配置，上一层也没有就要再往上读，直到最上层也没有的话，则恢复默认值（这个规则是为了确保无论如何进入层配置都是一样的）",
+    "// 7、": "Racaster的interceptObjects只能包含下一层的配置组指定的触发节点及其以下的所有节点",
+
+    "// 一些保留字、通用方法定义": {
+      "NODE": "代表当前配置组的节点（node_name可能会有多个匹配节点树，这里传入当前触发的，比如有很多产品，hover到其中的一个）",
+      "MOUSE_POS": "代表当前鼠标位置信息",
+      "PREFAB_MAP": "代表配置顶层的prefab_map设置",
+
+      "loadPrefab(prefabName, parentName, PREFAB_MAP)": "加载prefab的通用方法。第一个参数是prefab的名称；第二个参数是挂载的父节点名称，如果为null则代表直接加载到场景中；第三个是prefab名和文件名的对应表",
+      "loadEquipments(parentName, containerName, PREFAB_MAP)": "根据设备数据动态生成设备模型的方法。第一个参数是挂载的父节点名称，如果为null则代表直接加载到场景中；第二个是容器节点名，用来计算可以放多少个设备模型；第三个是prefab名和文件名的对应表（设备上要生成素材动画就需要这个map）",
+      "loadMaterials(parentName, containerName, PREFAB_MAP)": "根据原材料库存数据动态生成原材料模型的方法。第一个参数是挂载的父节点名称，如果为null则代表直接加载到场景中；第二个是容器节点名，用来计算可以放多少个原材料模型；第三个是prefab名和文件名的对应表",
+      "loadProducts(parentName, containerName, PREFAB_MAP)": "根据产品库存数据动态生成产品模型的方法。第一个参数是挂载的父节点名称，如果为null则代表直接加载到场景中；第二个是容器节点名，用来计算可以放多少个产品模型；第三个是prefab名和文件名的对应表",
+      "loadEmployees(parentName, containerName, PREFAB_MAP)": "根据员工数据动态生成员工模型的方法。第一个参数是挂载的父节点名称，如果为null则代表直接加载到场景中；第二个是容器节点名，用来计算可以放多少个员工模型；第三个是prefab名和文件名的对应表",
+
+      "hideTree(rootName)": "隐藏子树，传入根节点名称，隐藏包括根节点在内的子树节点",
+      "showTree(rootName)": "显示子树，传入根节点名称，显示包括根节点在内的子树节点",
+      "translucent(rootName, alpha)": "改变子树下所有带mesh节点的半透明度，alpha默认为1，也就是不透明",
+      "highlight(NODE, color)": "高亮节点树（只高亮有mesh节点的边缘即可，可用shader实现）。第一个参数是高亮的节点树的根节点；第二个参数是高亮的颜色，不传则不显示高亮",
+
+      "showLabel(label, MOUSE_POS, NODE)": "在鼠标位置显示文字（显示的内容使用组件形式，写到模块的components里）。第一个参数是文字内容或者节点信息（如果传了第三个参数）；第二个参数是当前的鼠标坐标，为空或null则不显示；第三个参数是当前节点，用来获取动态信息",
+      "showEquipmentBasic(MOUSE_POS, NODE)": "在鼠标位置显示单个设备简单信息（显示的内容使用组件形式，写到模块的components里）。第一个参数是当前的鼠标坐标，为空或null则不显示；第二个参数是当前节点",
+      "showEquipmentInfo(MOUSE_POS, NODE)": "在鼠标位置显示单个设备信息（显示的内容使用组件形式，写到模块的components里）。第一个参数是当前的鼠标坐标，为空或null则不显示；第二个参数是当前节点",
+      "showMaterialInventoryInfo(show)": "在页面左侧显示整个材料仓库的信息（显示的内容使用组件形式，写到模块的components里）。参数用来控制是显示还是隐藏，为true时显示，为false时隐藏",
+      "showMaterialInfo(MOUSE_POS, NODE)": "在鼠标位置显示单个材料信息（显示的内容使用组件形式，写到模块的components里）。第一个参数是当前的鼠标坐标，为空或null则不显示；第二个参数是当前节点",
+      "showProductInventoryInfo(show)": "在页面左侧显示整个产品仓库的信息（显示的内容使用组件形式，写到模块的components里）。参数用来控制是显示还是隐藏，为true时显示，为false时隐藏",
+      "showProductInfo(MOUSE_POS, NODE)": "在鼠标位置显示单个产品信息（显示的内容使用组件形式，写到模块的components里）。第一个参数是当前的鼠标坐标，为空或null则不显示；第二个参数是当前节点",
+      "showEmployeeDormitoryInfo(show)": "在页面左侧显示整个宿舍的信息（显示的内容使用组件形式，写到模块的components里）。参数用来控制是显示还是隐藏，为true时显示，为false时隐藏",
+      "showEmployeeInfo(MOUSE_POS, NODE)": "在鼠标位置显示单个雇员信息（显示的内容使用组件形式，写到模块的components里）。第一个参数是当前的鼠标坐标，为空或null则不显示；第二个参数是当前节点"
+    },
+
+    "// 配置组": {
+      "init_func": "// 初始化方法，顶层专属，用于加载整个模型，读取完配置文件就立即执行",
+      "prefab_map": {
+        "//": "定义名称和模型文件的关系，顶层专属，用于传给方法让方法知道要怎么加载模型",
+        "factory": "Factory.json",
+        "...": "..."
+      },
+
+      "node_name": "触发当前层进入、点击、悬停的节点以及其子树（因为有些节点是没有mesh的，所以要把子树也包含进去），顶层不需要",
+      "orbit": {
+        "//": "进入本层时轨道控制器的配置",
+        "camera_position": {
+          "//": "相机的初始位置，需要缓动移动到这个位置。如果只用xyz则为世界坐标，如果只用node则为node同名节点的本地坐标(0,0,0)转的世界坐标，如果都用则为node同名节点的本地坐标(x,y,z)转的世界坐标",
+          "x": "x", "y": "y", "z": "z", "node": "节点名或者NODE"
+        },
+        "target": {
+          "//": "轨道注视点。如果只用xyz则为世界坐标，如果只用node则为node同名节点的本地坐标(0,0,0)转的世界坐标，如果都用则为node同名节点的本地坐标(x,y,z)转的世界坐标",
+          "x": "x", "y": "y", "z": "z", "node": "节点名或者NODE"
+        },
+        "distance": { 
+          "//": "轨道距离范围",
+          "min": "距离min", "max": "距离max" 
+        },
+        "angle": { 
+          "//": "轨道旋转角度范围",
+          "polar": ["垂直min", "垂直max"], "azimuth": ["水平min", "水平max"] 
+        }
+      },
+      "callbacks": {
+        "//": "触发的回调都放在这",
+        "enter": "进入（无论从哪里）本层就会触发（顶层在加载完模型后立即触发）",
+        "leave": "离开（无论去哪里）本层就会触发",
+        "dive_from": "从上一层进入本层就会触发（在enter前触发）",
+        "dive_to": "从本层前往下一层就会触发（在leave前触发）",
+        "back_from": "从下一层返回本层就会触发（在enter前触发）",
+        "back_to": "从本层返回上一层就会触发（在leave前触发）",
+        "click": "点击当前配置组的node_name节点以及其子树时触发（点击时焦点应该在上一层，点击后先触发click再进入当前层）",
+        "hover_in": "进入悬停当前配置组的node_name节点以及其子树时触发（悬停时焦点应该在上一层）",
+        "hover_out": "离开悬停当前配置组的node_name节点以及其子树时触发（悬停时焦点应该在上一层）"
+      },
+      "children": [
+        "// 下一层的配置组..."
+      ]
+    },
+
+    "// 目标态": {
+      "// 1、": "读取完配置文件后，加载整个工厂模型到场景",
+      "// 2、": "悬停到车间、材料仓库、产品仓库、员工宿舍时高亮建筑模型并显示文字",
+      "// 3-1、": "点击车间时，先根据MES加载设备模型到车间里（生产中的要有材料动画，维护中的要加灰度化shader），再聚焦到车间，同时将全部模型半透明化，再将车间内部和设备半透明度设为1（即除了车间内模型外都半透明化）",
+      "// 3-2、": "悬停设备上显示设备名称和当前状态（例如：空闲、维护中、生产中）",
+      "// 3-3、": "点击设备后，聚焦到设备，同时将全部模型半透明化，再将当前设备半透明度设为1（即除了当前设备模型外都半透明化），在鼠标位置显示详细的设备信息，比如设备的生产信息",
+      "// 3-4、": "点击右键或者返回后，聚焦到车间，同时将全部模型半透明化，再将车间内部和设备半透明度设为1（即恢复到3-1），隐藏详细的设备信息",
+      "// 3-5、": "点击右键或者返回后，聚焦到工厂，同时隐藏车间内部以及设备等模型，将外部模型半透明度恢复到1（即恢复到2）",
+      "// 4-1|5-1、": "点击材料/产品仓库时，先根据ERP加载材料/产品模型到仓库里，再聚焦到仓库，同时将全部模型半透明化，再将仓库内部和材料/产品半透明度设为1（即除了当前仓库内部模型外都半透明化），左侧显示当前仓库的状态（存了的材料/产品种类和数量以及仓库储量上限）",
+      "// 4-2|5-2、": "悬停材料/产品模型上时，显示材料/产品名字",
+      "// 4-3|5-3、": "点击材料/产品模型时，不用聚焦，但是要将全部模型半透明化，再将当前材料/产品半透明度设为1（即除了当前材料/产品模型外都半透明化），显示材料/产品的详细信息",
+      "// 4-4|5-4、": "点击右键或者返回后，聚焦到当前仓库，同时将全部模型半透明化，再将仓库内部和材料/产品半透明度设为1（即恢复到4-1|5-1），隐藏详细的材料/产品信息",
+      "// 4-5|5-5、": "点击右键或者返回后，聚焦到工厂，同时隐藏仓库内部以及材料/产品等模型，将外部模型半透明度恢复到1（即恢复到2）",
+      "// 6-1、": "点击宿舍时，先根据HRM加载雇员模型到宿舍里，再聚焦到宿舍，同时将全部模型半透明化，再将宿舍内部和雇员半透明度设为1（即除了宿舍内部模型外都半透明化），左侧显示宿舍的状态（雇员数量以及宿舍容纳上限）",
+      "// 6-2、": "悬停雇员模型上时，显示雇员名字",
+      "// 6-3、": "点击雇员模型时，不用聚焦，但是要将全部模型半透明化，再将当前雇员半透明度设为1（即除了当前雇员模型外都半透明化），显示雇员的详细信息",
+      "// 6-4、": "点击右键或者返回后，聚焦到宿舍，同时将全部模型半透明化，再将宿舍内部和雇员半透明度设为1（即恢复到6-1），隐藏详细的雇员信息",
+      "// 6-5、": "点击右键或者返回后，聚焦到工厂，同时隐藏宿舍内部以及雇员等模型，将外部模型半透明度恢复到1（即恢复到2）"
+    }
   },
-  "init_func": "loadFactory()",
+
+  "init_func": "loadPrefab(\"Factory\", null, PREFAB_MAP)",
+  "prefab_map": {
+    "Factory": "factory.json",
+    "A": "materialA.json",
+    "B": "materialB.json",
+    "AA": "productAA.json",
+    "AB": "productAB.json",
+    "BB": "productBB.json",
+    "Equipment": "equipment.json",
+    "Employee": "employee.json"
+  },
+  "orbit": {
+    "camera_position": { "x": 0, "y": 0, "z": 0 },
+    "target": { "x": 0, "y": 0, "z": 0 },
+    "distance": { "min": 0, "max": 0 },
+    "angle": { "polar": [0, 0], "azimuth": [0, 0] }
+  },
+  "callbacks": {
+    "enter": "translucent(\"Factory\")"
+  },
   "children": [
     {
-      "name": "Building_A",
-      "focus": { "x": 0, "y": 4, "z": 0 },
-      "camera": {
-        "position": { "x": 0, "y": 22, "z": 24 },
-        "distance": { "min": 8, "max": 70 },
-        "angle": { "polar": [0.15, 1.45], "azimuth": [-3.14159, 3.14159] }
+      "node_name": "WorkShopGroup",
+      "orbit": {
+        "camera_position": { "x": 10, "y": 10, "z": 10, "node": "WorkShopGroup" },
+        "target": { "node": "WorkShopGroup" },
+        "distance": { "min": 0, "max": 0 },
+        "angle": { "polar": [0, 0], "azimuth": [0, 0] }
       },
-      "hover_callback": "consoleLog(\"hover Building_A\", \"一号厂房\")",
-      "click_callback": "consoleLog(\"enter Building_A\", \"一号厂房\")",
-      "children": [
-        { "name": "Building_A_F1", "children": [
-          { "name": "Building_A_WS_1", "init_func": "loadEquipments()", "hover_callback": "consoleLog(\"hover Building_A_WS_1\", \"一号厂房一楼车间一\")", "children": [] },
-          { "name": "Building_A_WS_2", "init_func": "loadEquipments()", "children": [] }
-        ] },
-        { "name": "Building_A_F2", "children": [
-          { "name": "Building_A_WS_3", "init_func": "loadEquipments()", "children": [] },
-          { "name": "Building_A_WS_4", "init_func": "loadEquipments()", "children": [] }
-        ] }
-      ]
-    },
-    {
-      "name": "Building_B",
-      "focus": { "x": 0, "y": 4, "z": 0 },
-      "camera": {
-        "position": { "x": 0, "y": 22, "z": 24 },
-        "distance": { "min": 8, "max": 70 },
-        "angle": { "polar": [0.15, 1.45], "azimuth": [-3.14159, 3.14159] }
+      "callbacks": {
+        "enter": "showTree(\"IdWorkShopInside\")|translucent(\"Factory\", 0.5)&translucent(\"IdWorkShopInside\")",
+        "dive_from": "loadEquipments(\"IdEquipmentList\", \"IdWorkShopIndoor\", PREFAB_MAP)",
+        "back_to": "hideTree(\"IdWorkShopInside\")",
+        "hover_in": "highlight(NODE, \"rgb(0,100,100)\")|showLabel(\"车间\", MOUSE_POS)",
+        "hover_out": "highlight(NODE)"
       },
-      "hover_callback": "consoleLog(\"hover Building_B\", \"二号厂房\")",
-      "click_callback": "consoleLog(\"enter Building_B\", \"二号厂房\")",
       "children": [
-        { "name": "Building_B_F1", "children": [
-          { "name": "Building_B_WS_1", "init_func": "loadEquipments()", "children": [] },
-          { "name": "Building_B_WS_2", "init_func": "loadEquipments()", "children": [] }
-        ] },
-        { "name": "Building_B_F2", "children": [
-          { "name": "Building_B_WS_3", "init_func": "loadEquipments()", "children": [] },
-          { "name": "Building_B_WS_4", "init_func": "loadEquipments()", "children": [] }
-        ] }
-      ]
-    },
-    {
-      "name": "Building_C",
-      "focus": { "x": 0, "y": 4, "z": 0 },
-      "camera": {
-        "position": { "x": 0, "y": 22, "z": 24 },
-        "distance": { "min": 8, "max": 70 },
-        "angle": { "polar": [0.15, 1.45], "azimuth": [-3.14159, 3.14159] }
-      },
-      "hover_callback": "consoleLog(\"hover Building_C\", \"三号厂房\")",
-      "click_callback": "consoleLog(\"enter Building_C\", \"三号厂房\")",
-      "children": [
-        { "name": "Building_C_F1", "children": [
-          { "name": "Building_C_WS_1", "init_func": "loadEquipments()", "children": [] },
-          { "name": "Building_C_WS_2", "init_func": "loadEquipments()", "children": [] }
-        ] },
-        { "name": "Building_C_F2", "children": [
-          { "name": "Building_C_WS_3", "init_func": "loadEquipments()", "children": [] },
-          { "name": "Building_C_WS_4", "init_func": "loadEquipments()", "children": [] }
-        ] }
+        {
+          "node_name": "Equipment*",
+          "orbit": {
+            "camera_position": { "x": 10, "y": 10, "z": 10, "node": "NODE" },
+            "target": { "node": "NODE" },
+            "distance": { "min": 0, "max": 0 },
+            "angle": { "polar": [0, 0], "azimuth": [0, 0] }
+          },
+          "callbacks": {
+            "enter": "translucent(\"Factory\", 0.5)&translucent(NODE)",
+            "leave": "showEquipmentInfo()",
+            "click": "showEquipmentInfo(MOUSE_POS, NODE)",
+            "hover_in": "highlight(NODE, \"rgb(0,100,100)\")|showEquipmentBasic(MOUSE_POS, NODE)",
+            "hover_out": "highlight(NODE)|showEquipmentBasic()"
+          }
+        }
       ]
     }
   ]
