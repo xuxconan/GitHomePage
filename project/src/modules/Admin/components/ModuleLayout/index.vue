@@ -3,6 +3,8 @@
 // 按系统前缀过滤的业务域/页面分组）+ 右侧 RouterView 业务页。
 // 主题换肤不在本组件（v1.2-r10 上移 body 整页级联），本组件只做布局与菜单展示。
 // 纯展示组件：菜单数据来自客户端 MVC（LoginController），本组件不做业务判断。
+// 单页系统（d8，2026-12-16）：该系统可见页面仅一个时侧边栏无意义——DTWIN/GIS 等展示型系统
+// 不渲染侧边栏且内容区去内边距全幅展示（通用规则按页面数判定，非按系统名硬编码）。
 import { computed } from "vue";
 import { useRoute } from "vue-router";
 
@@ -32,12 +34,15 @@ const groups = computed<SidebarGroup[]>(() => {
   return out;
 });
 
+/** 该系统可见页面总数：≤1 时为单页系统（无侧边栏、内容全幅） */
+const totalPages = computed(() => groups.value.reduce((sum, g) => sum + g.children.length, 0));
+
 const isActive = (path: string): boolean => route.path === path;
 </script>
 
 <template>
-  <div class="module-layout">
-    <aside class="module-layout__sidebar">
+  <div class="module-layout" :class="{ 'is-single': totalPages <= 1 }">
+    <aside v-if="totalPages > 1" class="module-layout__sidebar">
       <p class="module-layout__sys">{{ sysLabel }}</p>
       <section v-for="group in groups" :key="group.name" class="module-layout__group">
         <p class="module-layout__group-name">{{ group.name }}</p>

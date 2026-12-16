@@ -1,8 +1,13 @@
 // ModuleLayout 默认样式：左侧固定侧边栏（260px）+ 右侧内容区；深色主题跟随全局变量。
 // 高度由壳页 .admin__content（flex:1 撑满 .admin 剩余空间）提供，本组件不自带 min-height
 // （防与壳页双计 100vh 溢出滚动条）。
+// 单页系统（.is-single，d8）：无侧边栏，内容区去内边距全幅（3D 大屏/地图贴边展示）。
 .module-layout {
   display: flex;
+
+  &.is-single .module-layout__content {
+    padding: 0;
+  }
 
   &__sidebar {
     width: 260px;

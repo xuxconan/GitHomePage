@@ -39,6 +39,13 @@ const MENUS = [
           { name: "工单列表", permission: "wo:list", route: { path: "mes/workorder/list", name: "mes-workorder-list", component: "MES/modules/Workorder/views/List.vue" } },
         ],
       },
+      {
+        name: "设备管理",
+        permission: "menu:mes-equipment",
+        children: [
+          { name: "设备状态", permission: "eq:list", route: { path: "mes/equipment/list", name: "mes-equipment-list", component: "MES/modules/Equipment/views/List.vue" } },
+        ],
+      },
     ],
   },
 ];
@@ -95,6 +102,46 @@ describe("ModuleLayout 模块布局（侧边栏）", () => {
   it("MES 前缀：sidebar 切换为 MES 的菜单（工单管理）", async () => {
     const { wrapper } = await mountLayout("mes");
     expect(wrapper.find(".module-layout__sidebar").text()).toContain("工单管理");
+    wrapper.unmount();
+  });
+
+  it("单页系统（d8：DTWIN/GIS 仅一个展示页）：不渲染侧边栏，内容区全幅（is-single）", async () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        {
+          path: "/admin/dtwin",
+          component: ModuleLayout,
+          meta: { sysPath: "dtwin" },
+          children: [{ path: "screen", name: "dtwin-screen", component: { template: "<div>大屏页</div>" } }],
+        },
+      ],
+    });
+    LoginController.Inst.Menus = [
+      {
+        name: "DTWIN · 数字孪生",
+        permission: "menu:dtwin",
+        children: [
+          {
+            name: "数字孪生",
+            permission: "menu:dtwin-screen",
+            children: [
+              { name: "数字孪生大屏", permission: "dtwin:view", route: { path: "dtwin/screen", name: "dtwin-screen", component: "DTWIN/modules/Screen/views/Screen.vue" } },
+            ],
+          },
+        ],
+      },
+    ];
+    await router.push("/admin/dtwin/screen");
+    await router.isReady();
+    const wrapper = mount(ModuleLayout, {
+      props: { sysPath: "dtwin" },
+      global: { plugins: [router] },
+    });
+    await flushPromises();
+    expect(wrapper.find(".module-layout__sidebar").exists()).toBe(false);
+    expect(wrapper.classes()).toContain("is-single");
+    expect(wrapper.text()).toContain("大屏页"); // RouterView 正常渲染
     wrapper.unmount();
   });
 });

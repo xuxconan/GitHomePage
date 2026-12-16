@@ -8,6 +8,30 @@ import Admin from "@/modules/Admin/views/index.vue";
 import ModuleLayout from "@/modules/Admin/components/ModuleLayout/index.vue";
 import LoginController from "@/modules/Admin/modules/Login/controller";
 
+// 侧边栏数据（d8 单页判定依赖它）：ERP 两页保证 totalPages > 1（侧边栏正常渲染）
+const MENUS = [
+  {
+    name: "ERP · 企业资源计划",
+    permission: "menu:erp",
+    children: [
+      {
+        name: "采购管理",
+        permission: "menu:erp-purchase",
+        children: [
+          { name: "采购单列表", permission: "po:list", route: { path: "erp/purchase/list", name: "erp-purchase-list", component: "ERP/modules/Purchase/views/List.vue" } },
+        ],
+      },
+      {
+        name: "库存管理",
+        permission: "menu:erp-inventory",
+        children: [
+          { name: "库存查询", permission: "inventory:list", route: { path: "erp/inventory/list", name: "erp-inventory-list", component: "ERP/modules/Inventory/views/List.vue" } },
+        ],
+      },
+    ],
+  },
+];
+
 async function mountShell(perms: readonly string[] = ["*"]) {
   const router = createRouter({
     history: createMemoryHistory(),
@@ -21,6 +45,7 @@ async function mountShell(perms: readonly string[] = ["*"]) {
             path: "erp",
             name: "layout-erp",
             component: ModuleLayout,
+            meta: { sysPath: "erp" }, // 真实 registry 注册时写入（r9）；单页判定依赖它
             children: [
               {
                 path: "purchase/list",
@@ -36,6 +61,7 @@ async function mountShell(perms: readonly string[] = ["*"]) {
   router.push("/admin");
   await router.isReady();
   LoginController.Inst.Permissions = [...perms]; // 入口按会话权限过滤（r25/D40 配套）
+  LoginController.Inst.Menus = MENUS; // 侧边栏数据（d8 单页判定依赖它：totalPages 由 Menus 过滤而来）
   const wrapper = mount(Admin, { global: { plugins: [router] } });
   await flushPromises();
   return { wrapper, router };
