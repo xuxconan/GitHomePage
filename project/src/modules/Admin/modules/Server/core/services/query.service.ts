@@ -28,18 +28,21 @@ const QUERY_RESOURCES = [
   "accounts",
   "roles",
   "permissions",
+  "employees",
 ] as const;
 
 type QueryResource = (typeof QUERY_RESOURCES)[number];
 /** 直接对应 db 集合的资源 */
-type DbResource = Exclude<QueryResource, "users" | "accounts" | "roles" | "permissions">;
+type DbResource = Exclude<QueryResource, "users" | "accounts" | "roles" | "permissions" | "employees">;
 
 /** 要求页面访问点的资源（未标注的仅需登录态）。permissions 的权限点 permission:list 对管理层开放——
- *  角色权限的显示与选择都要查目录；权限查询页只对超管可见，靠的是页面所在的菜单组超管专属（D35） */
+ *  角色权限的显示与选择都要查目录；权限查询页只对超管可见，靠的是页面所在的菜单组超管专属（D35）。
+ *  employees 的权限点 employee:list 独立于 user:list（d8 数字孪生宿舍展示的数据接口，2026-12-16） */
 const RESOURCE_PERMISSION: Partial<Record<QueryResource, Permission>> = {
   accounts: "user:list",
   roles: "role:list",
   permissions: "permission:list",
+  employees: "employee:list",
 };
 
 /** 排序字段白名单（D24）：仅业务时间维度；order ∈ asc/desc 在调用处校验 */
@@ -68,6 +71,11 @@ export function createQueryService() {
     // 是软删除过滤（D25）的成文例外：包含已删除账户，历史单据的责任人仍能显示姓名
     if (name === "users") {
       return ok(db.users.map((u) => ({ id: u.id, displayName: u.displayName })));
+    }
+    // 员工列表（d8 宿舍展示的数据接口，2026-12-16）：暂投影未删除账户的 { id, displayName }（雇员 = 在职账户），
+    // 真正的雇员实体将来落地，接口与权限随迁（架构 r30 / d8 文档 §6.1）；不做管理范围过滤——宿舍展示的是公司全员
+    if (name === "employees") {
+      return ok(db.users.filter((u) => u.deleted !== true).map((u) => ({ id: u.id, displayName: u.displayName })));
     }
     const source = name === "accounts" ? db.users : name === "roles" ? db.roles : db[name as DbResource];
     let rows = source as unknown as ReadonlyArray<Record<string, unknown>>;

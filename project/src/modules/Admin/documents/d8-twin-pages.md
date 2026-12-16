@@ -206,6 +206,10 @@ literal := "string" | number | true | false | null
 
 ### 6.1 binding 与动态名单注册
 
+### 6.1 binding 与动态名单注册
+
+> **loadEmployees 数据源（2026-12-16 用户裁决）**：暂用账户数据——新增查询资源 `employees`（权限点 `employee:list`，独立于 `user:list`，架构 r30），目前只返回**未删除账户**的 `{ id, displayName }`（雇员 = 在职账户，不做管理范围过滤——宿舍展示公司全员）；**将来会有真正的雇员实体，接口与权限随迁**。注意：该权限点当前无人持有（超管通配除外）——普通角色点宿舍时 loadEmployees 无权限报错 → click 守卫"报错停止不进层"，正好演示越权防护。
+
 - 配置节点可选 `"binding": { "resource": "equipments", "id": "EQ-001" }`;**缺省规则**:节点 name 直接作为 equipments 的数据 id 匹配(名字即数据 id,如设备节点 name = "EQ-001")。
 - **动态名单注册**(v1.1 实施定稿):设备/材料不入静态配置——装载方法(LoadEquipments/LoadMaterials)读服务端快照实例化后,把动态生成的节点配置(含 binding 与下级 init_func)**运行期注册到父配置节点**(`dynamicChildren: Map<配置节点, 子配置[]>`);resolveEntries 消费"静态 children + 动态名单",BFS/位姿推导对动态节点一视同仁——**动态节点零配置即可关注**(视角全缺省推导)。
 - 演示映射(后续换真映射只动 controller 的 EQUIPMENT_SLOTS):EQ-001→A_WS_1、EQ-002→A_WS_2、EQ-003→B_WS_1;每台设备旁挂一箱原料(材料配置由 loadMaterials 注册到设备配置)。

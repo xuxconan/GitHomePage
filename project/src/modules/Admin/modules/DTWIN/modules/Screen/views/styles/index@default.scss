@@ -41,14 +41,9 @@
   border-radius: 6px;
   cursor: pointer;
 
-  &:hover:not(:disabled) {
+  &:hover {
     border-color: var(--color-accent);
     color: var(--color-accent);
-  }
-
-  &:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
   }
 }
 

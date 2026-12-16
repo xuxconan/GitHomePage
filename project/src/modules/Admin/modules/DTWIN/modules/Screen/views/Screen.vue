@@ -32,10 +32,11 @@ onBeforeUnmount(() => {
   <main class="screen">
     <div ref="canvasHost" class="screen__canvas" />
     <header class="screen__topbar">
+      <!-- 顶部焦点层级(root)无上级可返,不渲染返回按钮(d8,2026-12-16) -->
       <button
+        v-if="controller.Path.length > 0"
         class="screen__back"
         type="button"
-        :disabled="controller.Path.length === 0"
         @click="controller.Back()"
       >
         ← 返回上级

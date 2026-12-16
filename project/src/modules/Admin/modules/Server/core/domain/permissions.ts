@@ -107,6 +107,9 @@ const CATALOG_ROWS = [
   { code: "menu:gis", name: "GIS 物流系统", parent: null, kind: "menu", dependsOn: ["gis:view"] },
   { code: "menu:gis-map", name: "物流展示", parent: "menu:gis", kind: "menu", dependsOn: ["gis:view"] },
   { code: "gis:view", name: "物流地图", parent: "menu:gis-map", kind: "page" },
+  // ── 员工列表（d8 数字孪生宿舍展示的数据接口，2026-12-16）：权限点独立于 user:list——
+  //    暂投影未删除账户的 { id, displayName }（loadEmployees 数据源演示态），将来会有真正的雇员实体，权限与接口随迁（d8 文档 §6.1）
+  { code: "employee:list", name: "员工列表", parent: "menu:hrm", kind: "api" },
 ] as const;
 
 export type Permission = (typeof CATALOG_ROWS)[number]["code"];
