@@ -13,10 +13,11 @@ export class Outliner {
   /** 装配(world 建立后调用):创建 OutlinePass 并返回,由 controller 挂入 world.composer */
   bind(scene: THREE.Scene, camera: THREE.Camera, size: THREE.Vector2): OutlinePass {
     this.outlinePass = new OutlinePass(size, scene, camera);
-    // 目视调参项:描边强度/边缘发光/粗细;不脉冲(大屏 hover 不闪烁)
-    this.outlinePass.edgeStrength = 4;
-    this.outlinePass.edgeGlow = 0.4;
-    this.outlinePass.edgeThickness = 2;
+    // 参数经官方 demo 对照 + 用户目视调参定值:strength = 描边宽度(3);glow = 边缘发光(1);
+    // thickness = 稀释度(越大越透明,并非宽度——实测语义与命名相反,官方 1)
+    this.outlinePass.edgeStrength = 3;
+    this.outlinePass.edgeGlow = 1;
+    this.outlinePass.edgeThickness = 1;
     this.outlinePass.pulsePeriod = 0;
     // 无选中时整条 pass 跳过(省每帧遮罩渲染+边缘检测的开销)
     this.outlinePass.enabled = false;

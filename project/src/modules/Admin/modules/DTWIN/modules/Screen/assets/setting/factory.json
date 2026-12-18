@@ -136,7 +136,7 @@
         "enter": "showTree(\"IdWorkShopInside\")|hideTree(\"IdWorkShopModel\")|translucent(\"Factory\", 0.5)&translucent(\"IdWorkShopInside\")",
         "dive_from": "loadEquipments(\"IdEquipmentList\", \"IdWorkShopIndoor\", PREFAB_MAP)",
         "back_to": "hideTree(\"IdWorkShopInside\")|showTree(\"IdWorkShopModel\")",
-        "hover_in": "highlight(NODE, \"rgb(0,100,100)\")|showLabel(\"车间\", MOUSE_POS)",
+        "hover_in": "highlight(NODE, \"rgb(0,229,192)\")|showLabel(\"车间\", MOUSE_POS)",
         "hover_out": "highlight(NODE)"
       },
       "children": [
@@ -153,7 +153,7 @@
             "enter": "translucent(\"Factory\", 0.5)&translucent(NODE)",
             "leave": "showEquipmentInfo()",
             "click": "showEquipmentInfo(MOUSE_POS, NODE)",
-            "hover_in": "highlight(NODE, \"rgb(0,100,100)\")|showEquipmentBasic(MOUSE_POS, NODE)",
+            "hover_in": "highlight(NODE, \"rgb(0,229,192)\")|showEquipmentBasic(MOUSE_POS, NODE)",
             "hover_out": "highlight(NODE)|showEquipmentBasic()"
           }
         }
@@ -172,7 +172,7 @@
         "enter": "showTree(\"IdRawMaterialWareHouseInside\")|hideTree(\"IdRawMaterialWareHouseModel\")|translucent(\"Factory\", 0.5)&translucent(\"IdRawMaterialWareHouseInside\")|showMaterialInventoryInfo(true)",
         "dive_from": "loadMaterials(\"IdRawMaterialList\", \"IdRawMaterialWareHouseIndoor\", PREFAB_MAP)",
         "back_to": "hideTree(\"IdRawMaterialWareHouseInside\")|showTree(\"IdRawMaterialWareHouseModel\")|showMaterialInventoryInfo(false)",
-        "hover_in": "highlight(NODE, \"rgb(0,100,100)\")|showLabel(\"材料仓库\", MOUSE_POS)",
+        "hover_in": "highlight(NODE, \"rgb(0,229,192)\")|showLabel(\"材料仓库\", MOUSE_POS)",
         "hover_out": "highlight(NODE)"
       },
       "children": [
@@ -182,7 +182,7 @@
           "callbacks": {
             "click": "translucent(\"Factory\", 0.5)&translucent(NODE)&showMaterialInfo(MOUSE_POS, NODE)",
             "leave": "showMaterialInfo()",
-            "hover_in": "highlight(NODE, \"rgb(0,100,100)\")|showLabel(\"原材料\", MOUSE_POS, NODE)",
+            "hover_in": "highlight(NODE, \"rgb(0,229,192)\")|showLabel(\"原材料\", MOUSE_POS, NODE)",
             "hover_out": "highlight(NODE)|showLabel(null)"
           }
         }
@@ -201,7 +201,7 @@
         "enter": "showTree(\"IdProductWareHouseInside\")|hideTree(\"IdProductWareHouseModel\")|translucent(\"Factory\", 0.5)&translucent(\"IdProductWareHouseInside\")|showProductInventoryInfo(true)",
         "dive_from": "loadProducts(\"IdProductList\", \"IdProductWareHouseIndoor\", PREFAB_MAP)",
         "back_to": "hideTree(\"IdProductWareHouseInside\")|showTree(\"IdProductWareHouseModel\")|showProductInventoryInfo(false)",
-        "hover_in": "highlight(NODE, \"rgb(0,100,100)\")|showLabel(\"产品仓库\", MOUSE_POS)",
+        "hover_in": "highlight(NODE, \"rgb(0,229,192)\")|showLabel(\"产品仓库\", MOUSE_POS)",
         "hover_out": "highlight(NODE)"
       },
       "children": [
@@ -211,7 +211,7 @@
           "callbacks": {
             "click": "translucent(\"Factory\", 0.5)&translucent(NODE)&showProductInfo(MOUSE_POS, NODE)",
             "leave": "showProductInfo()",
-            "hover_in": "highlight(NODE, \"rgb(0,100,100)\")|showLabel(\"成品\", MOUSE_POS, NODE)",
+            "hover_in": "highlight(NODE, \"rgb(0,229,192)\")|showLabel(\"成品\", MOUSE_POS, NODE)",
             "hover_out": "highlight(NODE)|showLabel(null)"
           }
         }
@@ -230,7 +230,7 @@
         "enter": "showTree(\"IdDormitoryInside\")|hideTree(\"IdDormitoryModel\")|translucent(\"Factory\", 0.5)&translucent(\"IdDormitoryInside\")|showEmployeeDormitoryInfo(true)",
         "dive_from": "loadEmployees(\"IdEmployeeList\", \"IdDormitoryIndoor\", PREFAB_MAP)",
         "back_to": "hideTree(\"IdDormitoryInside\")|showTree(\"IdDormitoryModel\")|showEmployeeDormitoryInfo(false)",
-        "hover_in": "highlight(NODE, \"rgb(0,100,100)\")|showLabel(\"员工宿舍\", MOUSE_POS)",
+        "hover_in": "highlight(NODE, \"rgb(0,229,192)\")|showLabel(\"员工宿舍\", MOUSE_POS)",
         "hover_out": "highlight(NODE)"
       },
       "children": [
@@ -240,7 +240,7 @@
           "callbacks": {
             "click": "showEmployeeInfo(MOUSE_POS, NODE)",
             "leave": "showEmployeeInfo()",
-            "hover_in": "highlight(NODE, \"rgb(0,100,100)\")|showLabel(\"雇员\", MOUSE_POS, NODE)",
+            "hover_in": "highlight(NODE, \"rgb(0,229,192)\")|showLabel(\"雇员\", MOUSE_POS, NODE)",
             "hover_out": "highlight(NODE)|showLabel(null)"
           }
         }
