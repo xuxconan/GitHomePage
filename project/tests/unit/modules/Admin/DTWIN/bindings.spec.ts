@@ -45,20 +45,8 @@ describe("visualOf(状态 → 视觉决策)", () => {
   });
 });
 
-describe("Animator v2(挂点驱动)", () => {
-  it("occupied:方块挂 IdPipelineMaterialParent,update 沿 Start→End 推进", () => {
-    const device = buildDevice();
-    const animator = new Animator();
-    animator.apply("Equipment1", "occupied", device);
-    const matParent = device.children.find((c) => c.name === "IdPipelineMaterialParent")!;
-    expect(matParent.children.length).toBe(3); // 三个材料方块
-    const cube = matParent.children[0];
-    const x0 = cube!.position.x;
-    animator.update(0.5);
-    expect(cube!.position.x).not.toBe(x0); // 位置被推进
-  });
-
-  it("maintenance:本体灰度化(通道相等)、无方块、emissive 归零", () => {
+describe("Animator v3(流水线单向;occupied 发射时序在 animator.spec)——此处覆盖灰度/idle", () => {
+  it("maintenance:本体灰度化(通道相等)、无材料、emissive 归零", () => {
     const device = buildDevice();
     const animator = new Animator();
     animator.apply("Equipment1", "maintenance", device);
@@ -68,7 +56,7 @@ describe("Animator v2(挂点驱动)", () => {
     expect(mat.color.g).toBeCloseTo(mat.color.b, 5); // 灰 = 三通道相等
     expect(mat.emissive.getHex()).toBe(0x000000);
     const matParent = device.children.find((c) => c.name === "IdPipelineMaterialParent")!;
-    expect(matParent.children.length).toBe(0); // 无方块
+    expect(matParent.children.length).toBe(0); // 无材料
     animator.update(0.3); // 灰度态无动画也不抛
   });
 

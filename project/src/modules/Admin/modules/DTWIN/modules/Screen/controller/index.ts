@@ -248,7 +248,7 @@ class Controller {
           parent.add(inst);
           instances.push(inst);
           this.equipmentSlots.push({ name: inst.name, object: inst, data: list[i]! });
-          this.animator.apply(inst.name, list[i]!.status, inst); // 装载即同步状态(3-1 动画/灰度)
+          this.animator.apply(inst.name, list[i]!.status, inst, this.RecipeOf(list[i]!)); // 装载即同步状态(3-1 动画/灰度;工单未拉取时配方为空,RefreshStatus 补齐)
         }
         await this.PlaceGrid(instances, parent, container);
         this.equipmentsLoaded = true;
@@ -338,7 +338,7 @@ class Controller {
     }
   }
 
-  /** 清空一类动态实例(脏重载前置):移除对象 + 清槽与标记 */
+  /** 清空一类动态实例(脏重载前置):移除对象 + 清槽与标记;设备类需清动画态(实例名复用,防旧 run 引用作废对象) */
   private ClearDynamic(kind: "equipments" | "materials" | "products" | "employees"): void {
     const slots =
       kind === "equipments" ? this.equipmentSlots :
@@ -346,8 +346,10 @@ class Controller {
       kind === "products" ? this.productSlots : this.employeeSlots;
     for (const slot of slots) slot.object.removeFromParent();
     slots.length = 0;
-    if (kind === "equipments") this.equipmentsLoaded = false;
-    else if (kind === "materials") this.materialsLoaded = false;
+    if (kind === "equipments") {
+      this.equipmentsLoaded = false;
+      this.animator.reset();
+    } else if (kind === "materials") this.materialsLoaded = false;
     else if (kind === "products") this.productsLoaded = false;
     else this.employeesLoaded = false;
   }
@@ -481,8 +483,9 @@ class Controller {
 
   // ── 状态联动(决议:轮询 + 手动刷新;动画/灰度随设备状态变化) ──
 
-  /** 状态刷新(refreshStatus 回调 + 轮询体):拉设备快照 → 逐台应用视觉 */
+  /** 状态刷新(refreshStatus 回调 + 轮询体):拉设备快照 → 逐台应用视觉(occupied 附配方序列) */
   async RefreshStatus(): Promise<void> {
+    await this.EnsureWorkOrders();
     const r = await QueryEquipments();
     if (r.code !== 0) return;
     const equipments = r.data as Equipment[];
@@ -491,8 +494,29 @@ class Controller {
     for (let i = 0; i < this.equipmentSlots.length; i++) {
       const slot = this.equipmentSlots[i]!;
       const eq = equipments[i];
-      if (eq) this.animator.apply(slot.name, eq.status, slot.object);
+      if (eq) this.animator.apply(slot.name, eq.status, slot.object, this.RecipeOf(eq));
     }
+  }
+
+  /**
+   * 设备材料配方(流水线动画的发射序列):occupied 设备 → 工单 pickedQty(物料编码→数量)按码排序展开,
+   * 映射为 prefab 文件名序列(如 {A:2,B:1} → [materialA.json ×2, materialB.json ×1] ≈ AAB 一轮);
+   * 非 occupied/无工单/无领料 → 空序列(无材料动画);无 prefab 映射的品类跳过。
+   */
+  private RecipeOf(eq: Equipment): string[] {
+    if (eq.status !== "occupied" || !eq.workOrderId) return [];
+    const wo = this.workOrders.find((w) => w.id === eq.workOrderId);
+    if (!wo?.pickedQty) return [];
+    return Object.entries(wo.pickedQty)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .flatMap(([code, qty]) => {
+        try {
+          const file = this.prefabFileOf(code);
+          return Array.from({ length: Math.max(0, Math.floor(qty)) }, () => file);
+        } catch {
+          return []; // prefab_map 无该物料映射:跳过该品类
+        }
+      });
   }
 
   /** 刷新状态按钮(契约外便捷入口):重拉快照 + 置脏(下次进层重新装载,数据更新可见) */
