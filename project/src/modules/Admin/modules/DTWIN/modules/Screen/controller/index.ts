@@ -15,7 +15,7 @@ import factorySetting from "../assets/setting/factory.json";
 import { runExpression } from "../engine/callback-expr";
 import { Outliner } from "../engine/highlight";
 import { instantiatePrefab } from "../engine/loader";
-import { planGridLayout, type Aabb } from "../engine/layout";
+import { planGridLayout, planGridCapacity, planQuantitiesByCapacity, type Aabb } from "../engine/layout";
 import { resolveGroupNodes, type GroupBinding } from "../engine/matcher";
 import { resolveOrbitOnBack, resolveOrbitOnEnter, type ChainFrameOrbit, type OrbitResolveContext, type ResolvedOrbit } from "../engine/orbit";
 import { parseSetting, type ConfigGroup as ParsedGroup } from "../engine/schema";
@@ -264,19 +264,53 @@ class Controller {
         if (invR.code !== 0) throw new Error(`库存数据获取失败: code=${invR.code}`);
         const materials = matR.data as Material[];
         const inventory = invR.data as InventoryItem[];
-        const wanted = materials.filter((m) => {
-          if (kind === "materials" && m.type !== "raw") return false;
-          if (kind === "products" && m.type !== "finished") return false;
-          return (inventory.find((row) => row.materialCode === m.code)?.qty ?? 0) > 0; // 有库存才上货架
-        });
+        // 按实际数量装载(用户裁决):有库存品类 × 库存数;超容量时按需求比例摊配(四舍五入)
+        const wanted = materials
+          .filter((m) => (kind === "materials" ? m.type === "raw" : m.type === "finished"))
+          .map((m) => ({ m, qty: inventory.find((row) => row.materialCode === m.code)?.qty ?? 0 }))
+          .filter((row) => row.qty > 0);
         const slots = kind === "materials" ? this.materialSlots : this.productSlots;
-        const instances: THREE.Object3D[] = [];
-        for (const m of wanted) {
-          const inst = await instantiatePrefab(this.prefabFileOf(m.code));
-          inst.name = `${kind === "materials" ? "Material" : "Product"}_${m.code}`;
+        const prefix = kind === "materials" ? "Material" : "Product";
+        // 先实例化每类 1 个样品(兼作首实例测尺寸基准),再按容量摊配决定各类实际装载个数
+        const samples: THREE.Object3D[] = [];
+        for (const row of wanted) {
+          const inst = await instantiatePrefab(this.prefabFileOf(row.m.code));
+          inst.name = `${prefix}_${row.m.code}_1`;
           parent.add(inst);
-          instances.push(inst);
-          slots.push({ name: inst.name, object: inst, data: m });
+          samples.push(inst);
+        }
+        const gap = 0.4;
+        const first = samples[0]!;
+        first.updateWorldMatrix(true, true);
+        const modelSize = new THREE.Box3().setFromObject(first).getSize(new THREE.Vector3());
+        const box = this.MeasureContainerBox(container, parent, samples);
+        const capacity = planGridCapacity({
+          modelSize: { x: modelSize.x, y: modelSize.y, z: modelSize.z },
+          anchor: { x: 0, y: 0, z: 0 },
+          box,
+          gap,
+        }).capacity;
+        const counts = planQuantitiesByCapacity(
+          wanted.map((row) => row.qty),
+          capacity,
+        );
+        const instances: THREE.Object3D[] = [];
+        for (let i = 0; i < wanted.length; i++) {
+          const row = wanted[i]!;
+          const n = counts[i]!;
+          if (n <= 0) {
+            samples[i]!.removeFromParent(); // 摊配为 0(占比过小):样品下架
+            continue;
+          }
+          instances.push(samples[i]!);
+          slots.push({ name: samples[i]!.name, object: samples[i]!, data: row.m });
+          for (let k = 2; k <= n; k++) {
+            const inst = await instantiatePrefab(this.prefabFileOf(row.m.code));
+            inst.name = `${prefix}_${row.m.code}_${k}`;
+            parent.add(inst);
+            instances.push(inst);
+            slots.push({ name: inst.name, object: inst, data: row.m });
+          }
         }
         await this.PlaceGrid(instances, parent, container);
         if (kind === "materials") this.materialsLoaded = true;
@@ -319,29 +353,35 @@ class Controller {
   }
 
   /**
+   * 容器盒测量(父局部系;剥离 exclude 实例防测量被其撑大):
+   * 世界盒经父节点逆转矩阵转换(内部 8 角变换取 AABB);无容器返回 null。
+   */
+  private MeasureContainerBox(container: THREE.Object3D | null, parent: THREE.Object3D, exclude: THREE.Object3D[]): Aabb | null {
+    if (!container) return null;
+    for (const inst of exclude) inst.removeFromParent();
+    parent.updateWorldMatrix(true, false);
+    container.updateWorldMatrix(true, true);
+    const localBox = new THREE.Box3()
+      .setFromObject(container)
+      .applyMatrix4(parent.matrixWorld.clone().invert());
+    for (const inst of exclude) parent.add(inst);
+    return {
+      min: { x: localBox.min.x, y: localBox.min.y, z: localBox.min.z },
+      max: { x: localBox.max.x, y: localBox.max.y, z: localBox.max.z },
+    };
+  }
+
+  /**
    * 盒内网格排布(模型原点 = 外接盒底部中心;挂点位于容器盒一角,提供排布起点):
-   * 先剥离本轮实例再测容器盒(防测量被实例撑大),世界盒经父节点逆转矩阵转局部系,
-   * 交 layout.planGridLayout 规划(朝盒内自适应方向/排满换行/向上堆叠/半宽补偿/容量溢出标记)后落位;
+   * 容器盒测量(MeasureContainerBox,防实例污染)后交 layout.planGridLayout 规划
+   * (朝盒内自适应方向/排满换行/向上堆叠/半宽补偿/容量溢出标记)后落位;
    * 容器缺失(第二参 null)时从挂点原点沿 +X 线性兜底。
    */
   private async PlaceGrid(instances: THREE.Object3D[], parent: THREE.Object3D, container: THREE.Object3D | null): Promise<void> {
     if (instances.length === 0) return;
     const gap = 0.4;
     const first = instances[0]!;
-    let box: Aabb | null = null;
-    if (container) {
-      for (const inst of instances) inst.removeFromParent(); // 剥离本轮实例,测量不被实例撑大
-      parent.updateWorldMatrix(true, false);
-      container.updateWorldMatrix(true, true);
-      const localBox = new THREE.Box3()
-        .setFromObject(container)
-        .applyMatrix4(parent.matrixWorld.clone().invert()); // 世界盒 → 父局部系(内部 8 角变换取 AABB)
-      box = {
-        min: { x: localBox.min.x, y: localBox.min.y, z: localBox.min.z },
-        max: { x: localBox.max.x, y: localBox.max.y, z: localBox.max.z },
-      };
-      for (const inst of instances) parent.add(inst);
-    }
+    const box = this.MeasureContainerBox(container, parent, instances);
     first.updateWorldMatrix(true, true);
     const modelSize = new THREE.Box3().setFromObject(first).getSize(new THREE.Vector3());
     const plan = planGridLayout({

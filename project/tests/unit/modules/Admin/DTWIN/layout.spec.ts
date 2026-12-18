@@ -1,8 +1,12 @@
 // 盒内网格排布规划(d8 动态实例装盒):朝盒内方向自适应、排满换行/向上堆叠、
-// 首格半宽补偿不出盒、容量溢出标记、容器缺失线性兜底。
+// 首格半宽补偿不出盒、容量溢出标记、容器缺失线性兜底;超容量按需求比例摊配(四舍五入)。
 import { describe, expect, it } from "vitest";
 
-import { planGridLayout } from "../../../../../src/modules/Admin/modules/DTWIN/modules/Screen/engine/layout";
+import {
+  planGridCapacity,
+  planGridLayout,
+  planQuantitiesByCapacity,
+} from "../../../../../src/modules/Admin/modules/DTWIN/modules/Screen/engine/layout";
 import type { Aabb } from "../../../../../src/modules/Admin/modules/DTWIN/modules/Screen/engine/layout";
 
 /** 车间实测近似场景:挂点在盒 (max,max) 角,盒向 -X/-Z 展开 */
@@ -74,5 +78,42 @@ describe("planGridLayout(朝盒内自适应)", () => {
     expect(r.positions[1]!.x).toBeCloseTo(MODEL.x + GAP, 5);
     expect(r.positions[2]!.x).toBeCloseTo(2 * (MODEL.x + GAP), 5);
     expect(r.positions.every((p) => p.y === 0 && p.z === 0)).toBe(true);
+  });
+});
+
+describe("planGridCapacity(容量规划)", () => {
+  it("车间场景:cols×rows×layers = 5×2×3 = 30", () => {
+    const c = planGridCapacity({ modelSize: MODEL, anchor: ANCHOR, box: CORNER_BOX, gap: GAP });
+    expect(c.cols).toBe(5);
+    expect(c.rows).toBe(2);
+    expect(c.layers).toBe(3);
+    expect(c.capacity).toBe(30);
+  });
+
+  it("无容器 → capacity = Infinity(不设限)", () => {
+    const c = planGridCapacity({ modelSize: MODEL, anchor: ANCHOR, box: null, gap: GAP });
+    expect(c.capacity).toBe(Number.POSITIVE_INFINITY);
+  });
+});
+
+describe("planQuantitiesByCapacity(超容量按比例摊配)", () => {
+  it("用户示例:容量 100,A 需 200、B 需 300 → 40 + 60", () => {
+    expect(planQuantitiesByCapacity([200, 300], 100)).toEqual([40, 60]);
+  });
+
+  it("不超容量 → 原样返回(按实际数量装载)", () => {
+    expect(planQuantitiesByCapacity([96, 98], 500)).toEqual([96, 98]);
+  });
+
+  it("无界(Infinity) → 原样返回", () => {
+    expect(planQuantitiesByCapacity([96, 98], Number.POSITIVE_INFINITY)).toEqual([96, 98]);
+  });
+
+  it("四舍五入不求精确:容量 3,[2,2] → [2,2](两个 1.5 均入上,总和可超容量)", () => {
+    expect(planQuantitiesByCapacity([2, 2], 3)).toEqual([2, 2]);
+  });
+
+  it("占比过小摊配为 0 → 0(不强制最小值)", () => {
+    expect(planQuantitiesByCapacity([1, 999], 10)).toEqual([0, 10]);
   });
 });
