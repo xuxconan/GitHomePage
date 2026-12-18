@@ -6,6 +6,7 @@ import { onBeforeUnmount, onMounted, ref } from "vue";
 import Loading from "@/components/Loading/index.vue";
 
 import TwinController from "../controller";
+import { ModelState } from "../controller/model";
 import EquipmentCard from "../components/EquipmentCard/index.vue";
 import HoverLabel from "../components/HoverLabel/index.vue";
 import SidePanel from "../components/SidePanel/index.vue";
@@ -37,7 +38,7 @@ onBeforeUnmount(() => {
     <header class="screen__topbar">
       <!-- 顶部焦点层级(root)无上级可返,不渲染返回按钮(d8,2026-12-16) -->
       <button
-        v-if="controller.Path.length > 0"
+        v-if="ModelState.path.length > 0"
         class="screen__back"
         type="button"
         @click="controller.Back()"
@@ -46,17 +47,17 @@ onBeforeUnmount(() => {
       </button>
       <nav class="screen__crumbs">
         <span>厂区</span>
-        <template v-for="name in controller.Path" :key="name">
+        <template v-for="name in ModelState.path" :key="name">
           <span class="screen__crumb-sep">/</span>
           <span class="screen__crumb">{{ name }}</span>
         </template>
       </nav>
-      <button class="screen__refresh" type="button" @click="controller.RefreshStatus()">
+      <button class="screen__refresh" type="button" @click="controller.RefreshButton()">
         ↻ 刷新状态
       </button>
     </header>
-    <p v-if="controller.Error" class="screen__error">{{ controller.Error }}</p>
-    <Loading v-if="controller.Loading" immediate position="absolute" teleport-to=".screen" />
+    <p v-if="ModelState.error" class="screen__error">{{ ModelState.error }}</p>
+    <Loading v-if="ModelState.loading" immediate position="absolute" teleport-to=".screen" />
     <HoverLabel />
     <EquipmentCard :detailed="false" />
     <EquipmentCard :detailed="true" />

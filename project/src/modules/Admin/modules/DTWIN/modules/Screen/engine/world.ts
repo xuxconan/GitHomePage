@@ -4,6 +4,10 @@
 // WebGL 不可用(jsdom/无显卡)时 create 返回 null,页面降级提示不白屏(§7)。
 import * as THREE from "three";
 
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+
 import { CameraRig } from "./camera-rig";
 
 /** 每帧钩子:后续模块(animator/picker)经此接入渲染循环,world 不感知业务 */
@@ -13,6 +17,8 @@ export class TwinWorld {
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
   readonly renderer: THREE.WebGLRenderer;
+  /** 后处理链(hover 描边 OutlinePass 由 controller 经 outliner.bind 后装配于此) */
+  readonly composer: EffectComposer;
   readonly rig: CameraRig;
   /** prefab 实例容器(loadFactory/loadEquipments 等装载结果挂这里) */
   readonly instanceRoot: THREE.Group;
@@ -57,6 +63,18 @@ export class TwinWorld {
     this.instanceRoot.name = "__instances__";
     this.scene.add(this.instanceRoot);
 
+    // 后处理链:RenderPass 原样渲染 + OutputPass 兜 sRGB/色调映射(缺它画面发灰);
+    // 自定义 RT 开 4 倍多采样——走 composer 后 canvas 自带 MSAA 失效,由 samples 接管不糊边
+    const ratio = this.renderer.getPixelRatio();
+    const target = new THREE.WebGLRenderTarget(
+      Math.max(1, Math.floor(container.clientWidth * ratio)),
+      Math.max(1, Math.floor(container.clientHeight * ratio)),
+      { samples: 4, type: THREE.HalfFloatType },
+    );
+    this.composer = new EffectComposer(this.renderer, target);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.composer.addPass(new OutputPass());
+
     this.rig = new CameraRig(this.camera, this.renderer.domElement);
     // 安全初始位姿:相机与注视点不重合(零距离 offset 会让 OrbitControls 解球坐标产生 NaN 永久污染相机);
     // 此位姿同时作为"初始相机快照"(root orbit 未配置时,返回链的 position/target 兜底)
@@ -90,7 +108,7 @@ export class TwinWorld {
       this.lastTime = now;
       for (const hook of this.frameHooks) hook(delta);
       this.rig.update();
-      this.renderer.render(this.scene, this.camera);
+      this.composer.render();
     };
     this.rafId = requestAnimationFrame(loop);
   }
@@ -103,12 +121,16 @@ export class TwinWorld {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    // RT 分辨率跟随 canvas(自定义 RT 的 composer pixelRatio 固定 1,须自行乘回)
+    this.composer.setPixelRatio(this.renderer.getPixelRatio());
+    this.composer.setSize(w, h);
   }
 
   dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.rafId);
     this.rig.dispose();
+    this.composer.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
     this.frameHooks = [];

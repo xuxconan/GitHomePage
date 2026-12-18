@@ -3,7 +3,7 @@
 // 跟随鼠标的卡片;detailed = 详情卡(工单/进度),否则简单卡(名称+状态);直连 ScreenUi 响应式状态。
 import { computed } from "vue";
 
-import { ScreenUi } from "../../controller/model";
+import { ModelState } from "../../controller/model";
 
 const STATUS_TEXT: Record<string, string> = {
   idle: "空闲",
@@ -12,7 +12,7 @@ const STATUS_TEXT: Record<string, string> = {
 };
 
 const statusText = computed(() =>
-  ScreenUi.equipmentBasic ? STATUS_TEXT[ScreenUi.equipmentBasic.status] ?? ScreenUi.equipmentBasic.status : "",
+  ModelState.equipmentBasic ? STATUS_TEXT[ModelState.equipmentBasic.status] ?? ModelState.equipmentBasic.status : "",
 );
 </script>
 
@@ -20,33 +20,33 @@ const statusText = computed(() =>
   <Teleport to="body">
     <!-- 简单卡:hover 显示;详情卡:click 后持续显示(由各自状态字段独立控制) -->
     <div
-      v-if="ScreenUi.equipmentBasic"
+      v-if="ModelState.equipmentBasic"
       class="equip-card"
-      :style="{ left: `${ScreenUi.mousePos.x + 16}px`, top: `${ScreenUi.mousePos.y + 16}px` }"
+      :style="{ left: `${ModelState.mousePos.x + 16}px`, top: `${ModelState.mousePos.y + 16}px` }"
     >
       <p class="equip-card__name">
-        {{ ScreenUi.equipmentBasic.displayName }}
-        <span class="equip-card__code">{{ ScreenUi.equipmentBasic.name }}</span>
+        {{ ModelState.equipmentBasic.displayName }}
+        <span class="equip-card__code">{{ ModelState.equipmentBasic.name }}</span>
       </p>
       <p class="equip-card__status">
         状态:<span class="equip-card__status-value">{{ statusText }}</span>
       </p>
     </div>
     <div
-      v-if="ScreenUi.equipmentInfo"
+      v-if="ModelState.equipmentInfo"
       class="equip-card is-detailed"
-      :style="{ left: `${ScreenUi.equipmentInfo.x + 16}px`, top: `${ScreenUi.equipmentInfo.y + 16}px` }"
+      :style="{ left: `${ModelState.equipmentInfo.x + 16}px`, top: `${ModelState.equipmentInfo.y + 16}px` }"
     >
       <p class="equip-card__name">
-        {{ ScreenUi.equipmentInfo.displayName }}
-        <span class="equip-card__code">{{ ScreenUi.equipmentInfo.name }}</span>
+        {{ ModelState.equipmentInfo.displayName }}
+        <span class="equip-card__code">{{ ModelState.equipmentInfo.name }}</span>
       </p>
       <p class="equip-card__status">
-        状态:<span class="equip-card__status-value">{{ STATUS_TEXT[ScreenUi.equipmentInfo.status] ?? ScreenUi.equipmentInfo.status }}</span>
+        状态:<span class="equip-card__status-value">{{ STATUS_TEXT[ModelState.equipmentInfo.status] ?? ModelState.equipmentInfo.status }}</span>
       </p>
-      <p class="equip-card__row">当前工单:{{ ScreenUi.equipmentInfo.workOrderText ?? "—" }}</p>
-      <p class="equip-card__row">产品:{{ ScreenUi.equipmentInfo.productText ?? "—" }}</p>
-      <p class="equip-card__row">进度:{{ ScreenUi.equipmentInfo.progressText ?? "—" }}</p>
+      <p class="equip-card__row">当前工单:{{ ModelState.equipmentInfo.workOrderText ?? "—" }}</p>
+      <p class="equip-card__row">产品:{{ ModelState.equipmentInfo.productText ?? "—" }}</p>
+      <p class="equip-card__row">进度:{{ ModelState.equipmentInfo.progressText ?? "—" }}</p>
       <p class="equip-card__hint">右键或返回上级退出</p>
     </div>
   </Teleport>

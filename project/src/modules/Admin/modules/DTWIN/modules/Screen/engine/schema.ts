@@ -42,8 +42,9 @@ export type CallbackKey =
 
 export type CallbacksConfig = Partial<Record<CallbackKey, string>>;
 
-/** 一个配置组:root 无 node_name;node_name 支持 * 通配匹配多个实例 */
+/** 一个配置组:root 无 node_name;node_name 支持 * 通配匹配多个实例;layer_name = 层级显示名(面包屑/面板标题) */
 export interface ConfigGroup {
+  layer_name?: string;
   node_name?: string;
   orbit?: OrbitConfig;
   callbacks?: CallbacksConfig;
@@ -167,6 +168,14 @@ function normalizeGroup(raw: unknown, path: string, errors: string[]): ConfigGro
   const r = raw as Record<string, unknown>;
   const group: ConfigGroup = {};
   let ok = true;
+  if (r.layer_name !== undefined) {
+    if (typeof r.layer_name !== "string") {
+      errors.push(`${path}.layer_name: 必须是字符串`);
+      ok = false;
+    } else {
+      group.layer_name = r.layer_name;
+    }
+  }
   if (r.node_name !== undefined) {
     if (typeof r.node_name !== "string" || r.node_name.trim() === "") {
       errors.push(`${path}.node_name: 必须是非空字符串`);

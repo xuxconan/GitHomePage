@@ -1,79 +1,44 @@
-// 悬停高亮 v2(d8 契约 highlight(NODE, color?)):外轮廓发光——背面壳膨胀描边
-// (克隆几何 + BackSide + ShaderMaterial 沿法线膨胀,无需后处理管线);颜色可配(不传 = 隐藏高亮);
-// 轮廓壳挂独立组(__ 前缀,三态/拾取均不作用),每帧同步源对象 matrixWorld。
-// 观感不满意时的备选升级:OutlinePass + Bloom(接口不变,只换实现)。
+// 悬停高亮 v2.2(d8 契约 highlight(NODE, color?)):**OutlinePass 后处理描边**(three 官方
+// examples 方案:选中遮罩 + 高斯膨胀 + 深度边缘检测合成)——任意几何形状描边稳定,不像旧
+// 背面壳膨胀(模型空间外拓:近粗远细/硬边盒状棱处断裂)与旧 Fresnel 边缘光(硬边几何呈
+// 面覆盖而非轮廓);被遮挡轮廓以暗色隐现。Pass 由 bind 创建、controller 装配入 world 后
+// 处理链;接口不变(bind/show/hide),实现可再换。
 import * as THREE from "three";
 
-const VERTEX = `
-  uniform float uOffset;
-  void main() {
-    vec3 pos = position + normal * uOffset;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
-  }
-`;
-const FRAGMENT = `
-  uniform vec3 uColor;
-  void main() { gl_FragColor = vec4(uColor, 0.95); }
-`;
-
-interface OutlineMesh {
-  source: THREE.Mesh;
-  shell: THREE.Mesh;
-}
+import { OutlinePass } from "three/examples/jsm/postprocessing/OutlinePass.js";
 
 export class Outliner {
-  /** 轮廓壳容器:挂场景根,__ 前缀规避树操作与拾取 */
-  readonly group = new THREE.Group();
-  private items: OutlineMesh[] = [];
-  private material: THREE.ShaderMaterial;
+  private outlinePass: OutlinePass | null = null;
 
-  constructor() {
-    this.group.name = "__outline__";
-    this.material = new THREE.ShaderMaterial({
-      vertexShader: VERTEX,
-      fragmentShader: FRAGMENT,
-      uniforms: { uColor: { value: new THREE.Color(0x4be1c3) }, uOffset: { value: 0.1 } },
-      side: THREE.BackSide,
-      transparent: true,
-      depthWrite: false,
-    });
+  /** 装配(world 建立后调用):创建 OutlinePass 并返回,由 controller 挂入 world.composer */
+  bind(scene: THREE.Scene, camera: THREE.Camera, size: THREE.Vector2): OutlinePass {
+    this.outlinePass = new OutlinePass(size, scene, camera);
+    // 目视调参项:描边强度/边缘发光/粗细;不脉冲(大屏 hover 不闪烁)
+    this.outlinePass.edgeStrength = 4;
+    this.outlinePass.edgeGlow = 0.4;
+    this.outlinePass.edgeThickness = 2;
+    this.outlinePass.pulsePeriod = 0;
+    // 无选中时整条 pass 跳过(省每帧遮罩渲染+边缘检测的开销)
+    this.outlinePass.enabled = false;
+    return this.outlinePass;
   }
 
-  /** highlight(NODE, color?):对节点子树的可见 Mesh 生成膨胀壳;color 缺省 = 隐藏高亮 */
+  /** highlight(NODE, color?):选中节点子树描边(OutlinePass 自行遍历子树);color 缺省 = 隐藏高亮 */
   show(node: THREE.Object3D, color?: string): void {
-    if (!color) {
+    if (!color || !this.outlinePass) {
       this.hide();
       return;
     }
-    this.hide();
-    this.material.uniforms.uColor.value = new THREE.Color(color);
-    const box = new THREE.Box3().setFromObject(node);
-    const radius = Math.max(0.001, box.getSize(new THREE.Vector3()).length() / 2);
-    // 膨胀量:按包围盒半径比例并设下限——小建筑在总览镜头下的边缘露出也要可辨(目视调参项)
-    this.material.uniforms.uOffset.value = Math.max(radius * 0.12, 0.7);
-    node.traverse((obj) => {
-      const mesh = obj as THREE.Mesh;
-      if (!(mesh as THREE.Mesh).isMesh || !obj.visible) return;
-      const shell = new THREE.Mesh(mesh.geometry, this.material);
-      shell.matrixAutoUpdate = false;
-      shell.frustumCulled = false;
-      shell.renderOrder = 999;
-      this.group.add(shell);
-      this.items.push({ source: mesh, shell });
-    });
-    this.sync();
+    const colorObj = new THREE.Color(color);
+    this.outlinePass.visibleEdgeColor.copy(colorObj);
+    this.outlinePass.hiddenEdgeColor.copy(colorObj).multiplyScalar(0.25); // 被遮挡轮廓:暗色隐现
+    this.outlinePass.selectedObjects = [node];
+    this.outlinePass.enabled = true;
   }
 
   hide(): void {
-    for (const item of this.items) this.group.remove(item.shell);
-    this.items = [];
-  }
-
-  /** 帧钩子:同步轮廓壳世界矩阵(源对象可能随动画/装载变化) */
-  sync(): void {
-    for (const item of this.items) {
-      item.source.updateWorldMatrix(true, false);
-      item.shell.matrix.copy(item.source.matrixWorld);
-    }
+    if (!this.outlinePass) return;
+    this.outlinePass.selectedObjects = [];
+    this.outlinePass.enabled = false;
   }
 }

@@ -1,4 +1,7 @@
-// 数字孪生域 Model(MVC v2,对齐既有域结构):reactive 状态 + defineProperty 按大写键暴露。
+// 数字孪生域 Model(MVC v2.1):**reactive 单例直暴露**——controller 直接读写、组件直接 import 消费。
+// v2.0 的 defineProperty 代理链(Model 实例 exposeKey 转发)存在未定断裂:
+// 运行期对部分字段(Path/MousePos/Label/Error)的更新不触发 Screen 重渲染(Loading/Ready 正常,规律不明),
+// 信息组件已先行直连 ScreenUi 验证可靠——本版统一全部状态走同一 reactive 单例,代理链废弃。
 import { reactive } from "vue";
 
 import type { Equipment } from "../../../../Server/core";
@@ -9,12 +12,12 @@ export interface MousePos {
   y: number;
 }
 
-/** 悬停标签(showLabel) */
+/** 悬停标签(showLabel;文本支持 \n 多行) */
 export interface LabelState {
   text: string;
 }
 
-/** 设备信息卡(showEquipmentBasic / showEquipmentInfo) */
+/** 设备信息卡(showEquipmentBasic 简卡 / showEquipmentInfo 详情卡) */
 export interface EquipmentCardState {
   x: number;
   y: number;
@@ -36,88 +39,26 @@ export interface LeftPanelState {
   capacity: number;
 }
 
-type IModelProps = {
-  /** prefab 装载/引擎初始化中(Loading 遮罩) */
-  loading: boolean;
-  /** 引擎不可用(WebGL 降级提示) */
-  error: string;
+/** 页面主状态单例(reactive 直暴露) */
+export const ModelState = reactive({
+  /** prefab 装载/引擎初始化中(Loading 遮罩,菊花) */
+  loading: false,
+  /** 引擎不可用(WebGL 降级提示)或装载失败 */
+  error: "",
   /** 引擎就绪(场景已可交互) */
-  ready: boolean;
-  /** 关注链(配置组 node_name,root 不入)——顶部面包屑展示 */
-  path: string[];
+  ready: false,
+  /** 关注链(配置组 layer_name,root 不入)——顶部面包屑展示 */
+  path: [] as string[],
   /** 设备快照(状态联动;轮询/手动刷新更新) */
-  equipments: Equipment[];
+  equipments: [] as Equipment[],
   /** 实时鼠标位置(信息组件跟随) */
-  mousePos: MousePos;
-  /** 悬停标签(showLabel;null = 不显示) */
-  label: LabelState | null;
-  /** 设备简单信息卡(hover;null = 不显示) */
-  equipmentBasic: EquipmentCardState | null;
-  /** 设备详情卡(click;null = 不显示) */
-  equipmentInfo: EquipmentCardState | null;
-  /** 左侧信息面板(仓库/宿舍;null = 不显示) */
-  leftPanel: LeftPanelState | null;
-}
-
-/**
- * 信息组件的直连响应式状态(绕过 controller 代理链):
- * 引擎回调(showLabel/showXxxInfo)高频更新且组件强耦合本模块——直接消费 reactive 单例,
- * 不经 props 传递(工程务实:defineProperty 代理链上的响应式传播存在未定断裂,直连保证生效)。
- */
-export const ScreenUi = reactive({
   mousePos: { x: 0, y: 0 } as MousePos,
+  /** 悬停标签(showLabel;null = 不显示) */
   label: null as LabelState | null,
+  /** 设备简单信息卡(hover;null = 不显示) */
   equipmentBasic: null as EquipmentCardState | null,
+  /** 设备详情卡(click;null = 不显示) */
   equipmentInfo: null as EquipmentCardState | null,
+  /** 左侧信息面板(仓库/宿舍;null = 不显示) */
   leftPanel: null as LeftPanelState | null,
 });
-
-type IModelExpose = {
-  [K in keyof IModelProps as K extends string ? Capitalize<K> : K]: IModelProps[K]
-}
-
-class Model {
-  static Inst: IModelExpose;
-  static inst: IModelExpose;
-
-  private reactive: IModelProps;
-
-  constructor() {
-    const _reactive: any = reactive({
-      loading: false,
-      error: "",
-      ready: false,
-      path: [],
-      equipments: [],
-      mousePos: { x: 0, y: 0 },
-      label: null,
-      equipmentBasic: null,
-      equipmentInfo: null,
-      leftPanel: null,
-    });
-    this.reactive = _reactive;
-
-    const self: any = this;
-    Object.getOwnPropertyNames(_reactive).forEach((key) => {
-      if (!key) return;
-      const exposeKey = key[0].toLocaleUpperCase() + key.slice(1);
-      if (exposeKey === key) return;
-      const descriptor: PropertyDescriptor = {};
-      descriptor.get = () => { return _reactive[key]; };
-      descriptor.set = (val) => { _reactive[key] = val; }
-      Object.defineProperty(self, exposeKey, descriptor)
-    });
-  }
-}
-
-Object.defineProperties(Model, {
-  Inst: {
-    get() {
-      if (Model.inst) return Model.inst;
-      Model.inst = new Model() as any;
-      return Model.inst;
-    }
-  }
-});
-
-export default Model;

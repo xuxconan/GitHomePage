@@ -24,7 +24,7 @@ import { TwinWorld } from "../engine/world";
 import { Animator } from "../engine/animator";
 
 import { QueryEmployees, QueryEquipments, QueryInventoryItems, QueryMaterials, QueryWorkOrders } from "../apis";
-import Model, { ScreenUi } from "./model";
+import { ModelState } from "./model";
 import type { EquipmentCardState, LeftPanelState } from "./model";
 
 const POLL_INTERVAL_MS = 10000;
@@ -36,15 +36,6 @@ const DEMO_CAPACITY = 500;
 class Controller {
   static Inst: Controller;
   static inst: Controller;
-
-  Loading = Model.Inst.Loading;
-  Error = Model.Inst.Error;
-  Ready = Model.Inst.Ready;
-  Path = Model.Inst.Path;
-  Equipments = Model.Inst.Equipments;
-
-  /** 需代理到 Model 的键(显式列表——本控制器另有引擎私有字段,不能用属性名遍历代理) */
-  private static MODEL_KEYS = ["Loading", "Error", "Ready", "Path", "Equipments"] as const;
 
   private world: TwinWorld | null = null;
   private container: HTMLElement | null = null;
@@ -69,23 +60,13 @@ class Controller {
   private employeesLoaded = false;
   private initialSnapshot: { position: THREE.Vector3; target: THREE.Vector3 } | null = null;
   private pollTimer = 0;
+  /** 刷新状态按钮置位:下次 dive_from 装载先清旧实例重新装载(数据更新可见) */
+  private dynamicDirty = false;
   private workOrders: WorkOrder[] = [];
 
   private readonly onWindowResize = () => {
     if (this.world && this.container) this.world.resize(this.container);
   };
-
-  constructor() {
-    const self: any = this;
-    const model: any = Model.Inst;
-    for (const key of Controller.MODEL_KEYS) {
-      const lower = key[0].toLowerCase() + key.slice(1);
-      Object.defineProperty(self, key, {
-        get: () => model[lower],
-        set: (val: unknown) => { model[lower] = val; },
-      });
-    }
-  }
 
   // ── 基础上下文 ──
 
@@ -99,7 +80,7 @@ class Controller {
   }
 
   private hitVars(node: THREE.Object3D): ExprVars {
-    return { ...this.baseVars(), NODE: node, MOUSE_POS: { ...ScreenUi.mousePos } };
+    return { ...this.baseVars(), NODE: node, MOUSE_POS: { ...ModelState.mousePos } };
   }
 
   /** 时机回调执行:无回调 = 直接通过;失败 = console + false(规则 3:报错不往下执行) */
@@ -153,7 +134,7 @@ class Controller {
 
     showLabel: (text: unknown, mousePos: unknown, node?: unknown) => {
       if (text === null || text === undefined || mousePos === null || mousePos === undefined) {
-        ScreenUi.label = null;
+        ModelState.label = null;
         return;
       }
       let label = typeof text === "string" ? text : JSON.stringify(text);
@@ -162,50 +143,50 @@ class Controller {
         const dataName = this.DataNameOf(node as THREE.Object3D);
         if (dataName) label = `${label} · ${dataName}`;
       }
-      ScreenUi.label = { text: label };
+      ModelState.label = { text: label };
     },
 
     showMaterialInfo: (mousePos: unknown, node?: unknown) => {
       if (mousePos === null || mousePos === undefined || node === undefined) {
-        ScreenUi.label = null;
+        ModelState.label = null;
         return;
       }
       const slot = [...this.materialSlots, ...this.productSlots].find((s) => s.name === (node as THREE.Object3D).name);
       const data = slot?.data;
       const kind = slot ? (slot.data.type === "raw" ? "原材料" : "成品") : "物料";
-      ScreenUi.label = { text: data ? `${kind} ${data.name}\n${kind === "原材料" ? "采购基准价" : "固定售价"}:${data.price}` : (node as THREE.Object3D).name };
+      ModelState.label = { text: data ? `${kind} ${data.name}\n${kind === "原材料" ? "采购基准价" : "固定售价"}:${data.price}` : (node as THREE.Object3D).name };
     },
     showProductInfo: (mousePos: unknown, node?: unknown) => {
       if (mousePos === null || mousePos === undefined || node === undefined) {
-        ScreenUi.label = null;
+        ModelState.label = null;
         return;
       }
       const slot = this.productSlots.find((s) => s.name === (node as THREE.Object3D).name);
-      ScreenUi.label = { text: slot ? `成品 ${slot.data.name}\n固定售价:${slot.data.price}` : (node as THREE.Object3D).name };
+      ModelState.label = { text: slot ? `成品 ${slot.data.name}\n固定售价:${slot.data.price}` : (node as THREE.Object3D).name };
     },
     showEmployeeInfo: (mousePos: unknown, node?: unknown) => {
       if (mousePos === null || mousePos === undefined || node === undefined) {
-        ScreenUi.label = null;
+        ModelState.label = null;
         return;
       }
       const slot = this.employeeSlots.find((s) => s.name === (node as THREE.Object3D).name);
-      ScreenUi.label = { text: slot ? `雇员 ${slot.data.displayName}` : (node as THREE.Object3D).name };
+      ModelState.label = { text: slot ? `雇员 ${slot.data.displayName}` : (node as THREE.Object3D).name };
     },
 
     showEquipmentBasic: (mousePos: unknown, node?: unknown) => {
       if (mousePos === null || mousePos === undefined || node === undefined) {
-        ScreenUi.equipmentBasic = null;
+        ModelState.equipmentBasic = null;
         return;
       }
-      ScreenUi.equipmentBasic = this.EquipmentCardOf(node as THREE.Object3D, false, mousePos as { x: number; y: number });
+      ModelState.equipmentBasic = this.EquipmentCardOf(node as THREE.Object3D, false, mousePos as { x: number; y: number });
     },
     showEquipmentInfo: async (mousePos: unknown, node?: unknown) => {
       if (mousePos === null || mousePos === undefined || node === undefined) {
-        ScreenUi.equipmentInfo = null;
+        ModelState.equipmentInfo = null;
         return;
       }
       await this.EnsureWorkOrders(); // 详情卡的生产信息(工单/进度);拉取失败时工单字段保持空
-      ScreenUi.equipmentInfo = this.EquipmentCardOf(node as THREE.Object3D, true, mousePos as { x: number; y: number });
+      ModelState.equipmentInfo = this.EquipmentCardOf(node as THREE.Object3D, true, mousePos as { x: number; y: number });
     },
 
     showMaterialInventoryInfo: (show: unknown) => { void this.ToggleInventoryPanel("material", show); },
@@ -234,8 +215,9 @@ class Controller {
   }
 
   /**
-   * 动态装载总入口(设备/材料/产品/员工):读服务端数据 → prefab 按序实例化 → 容器容纳量排布。
+   * 动态装载总入口(设备/材料/产品/员工):读服务端数据 → prefab 按序实例化 → **盒内网格排布**。
    * 命名 = 模型根节点名 + 序号(Equipment1..N,决议 B2);**实例顺序 ↔ 数据列表顺序一一对应**(数据 id 只在数据中)。
+   * 幂等:装载过即跳过;**刷新状态按钮置 dynamicDirty 后重新装载**(先清旧实例,数据更新可见,用户裁决)。
    * 失败(权限/网络)throw → 回调链中止 → click 守卫不进层(越权防护)。
    */
   private async LoadDynamic(kind: "equipments" | "materials" | "products" | "employees", parentName: string | null, containerName: string | null): Promise<void> {
@@ -244,7 +226,8 @@ class Controller {
       kind === "equipments" ? this.equipmentsLoaded :
       kind === "materials" ? this.materialsLoaded :
       kind === "products" ? this.productsLoaded : this.employeesLoaded;
-    if (loaded) return;
+    if (loaded && !this.dynamicDirty) return;
+    if (loaded) this.ClearDynamic(kind); // 脏重载:先移除旧实例(旧数据从场景消失)
 
     const parent = parentName ? locateNode(this.scene!, parentName) : this.world.instanceRoot;
     if (!parent) throw new Error(`挂载父节点不存在: ${parentName}`);
@@ -255,19 +238,18 @@ class Controller {
         const r = await QueryEquipments();
         if (r.code !== 0) throw new Error(`设备数据获取失败: code=${r.code}`);
         const list = r.data as Equipment[];
-        this.Equipments = list;
+        ModelState.equipments = list;
         const prefabKey = EQUIPMENT_PREFAB_KEY;
-        let previous: THREE.Object3D | null = null;
+        const instances: THREE.Object3D[] = [];
         for (let i = 0; i < list.length; i++) {
           const inst = await instantiatePrefab(this.prefabFileOf(prefabKey));
           inst.name = `${prefabKey}${i + 1}`; // 模型根节点名+序号(决议 B2)
           parent.add(inst);
-          if (i > 0 && previous) this.PlaceBeside(inst, previous); // 顺序排布:第 i 台挨着第 i-1 台
-          previous = inst;
+          instances.push(inst);
           this.equipmentSlots.push({ name: inst.name, object: inst, data: list[i]! });
           this.animator.apply(inst.name, list[i]!.status, inst); // 装载即同步状态(3-1 动画/灰度)
         }
-        void container; // 容器容纳量:设备沿自身尺寸线性排布(容器为空节点时 Box3 无界,故用"挨着上一台"策略)
+        await this.PlaceGrid(instances, parent, container);
         this.equipmentsLoaded = true;
         await this.RefreshStatus();
         this.ApplyPickSet();
@@ -286,15 +268,16 @@ class Controller {
           if (kind === "products" && m.type !== "finished") return false;
           return (inventory.find((row) => row.materialCode === m.code)?.qty ?? 0) > 0; // 有库存才上货架
         });
-        let previous: THREE.Object3D | null = null;
+        const slots = kind === "materials" ? this.materialSlots : this.productSlots;
+        const instances: THREE.Object3D[] = [];
         for (const m of wanted) {
           const inst = await instantiatePrefab(this.prefabFileOf(m.code));
           inst.name = `${kind === "materials" ? "Material" : "Product"}_${m.code}`;
           parent.add(inst);
-          if (previous) this.PlaceBeside(inst, previous);
-          previous = inst;
-          (kind === "materials" ? this.materialSlots : this.productSlots).push({ name: inst.name, object: inst, data: m });
+          instances.push(inst);
+          slots.push({ name: inst.name, object: inst, data: m });
         }
+        await this.PlaceGrid(instances, parent, container);
         if (kind === "materials") this.materialsLoaded = true;
         else this.productsLoaded = true;
         this.ApplyPickSet();
@@ -304,20 +287,60 @@ class Controller {
         const r = await QueryEmployees();
         if (r.code !== 0) throw new Error(`员工数据获取失败: code=${r.code}`);
         const list = r.data as { id: string; displayName: string }[];
-        let previous: THREE.Object3D | null = null;
+        const instances: THREE.Object3D[] = [];
         for (let i = 0; i < list.length; i++) {
           const inst = await instantiatePrefab(this.prefabFileOf(EMPLOYEE_PREFAB_KEY));
           inst.name = `${EMPLOYEE_PREFAB_KEY}${i + 1}`;
           parent.add(inst);
-          if (previous) this.PlaceBeside(inst, previous);
-          previous = inst;
+          instances.push(inst);
           this.employeeSlots.push({ name: inst.name, object: inst, data: list[i]! });
         }
+        await this.PlaceGrid(instances, parent, container);
         this.employeesLoaded = true;
         this.ApplyPickSet();
         return;
       }
     }
+  }
+
+  /** 清空一类动态实例(脏重载前置):移除对象 + 清槽与标记 */
+  private ClearDynamic(kind: "equipments" | "materials" | "products" | "employees"): void {
+    const slots =
+      kind === "equipments" ? this.equipmentSlots :
+      kind === "materials" ? this.materialSlots :
+      kind === "products" ? this.productSlots : this.employeeSlots;
+    for (const slot of slots) slot.object.removeFromParent();
+    slots.length = 0;
+    if (kind === "equipments") this.equipmentsLoaded = false;
+    else if (kind === "materials") this.materialsLoaded = false;
+    else if (kind === "products") this.productsLoaded = false;
+    else this.employeesLoaded = false;
+  }
+
+  /**
+   * 盒内网格排布(规则:模型原点 = 外接盒底部中心;parent 原点 = 第一个模型的位置):
+   * 首实例实测尺寸 → 沿容器盒宽(X)排满换行(Z 堆叠);容器缺失或无界时线性排布不限制。
+   */
+  private async PlaceGrid(instances: THREE.Object3D[], parent: THREE.Object3D, container: THREE.Object3D | null): Promise<void> {
+    if (instances.length === 0) return;
+    const gap = 0.4;
+    parent.updateWorldMatrix(true, true);
+    const first = instances[0]!;
+    first.updateWorldMatrix(true, true);
+    const modelBox = new THREE.Box3().setFromObject(first);
+    const modelSize = modelBox.getSize(new THREE.Vector3());
+    const stepX = modelSize.x + gap;
+    const stepZ = modelSize.z + gap;
+    let cols = Number.POSITIVE_INFINITY;
+    if (container) {
+      container.updateWorldMatrix(true, true);
+      const size = new THREE.Box3().setFromObject(container).getSize(new THREE.Vector3());
+      if (size.x > 0) cols = Math.max(1, Math.floor((size.x + gap) / stepX));
+    }
+    instances.forEach((inst, i) => {
+      inst.position.set((i % cols) * stepX, 0, Math.floor(i / cols) * stepZ);
+      inst.updateMatrix();
+    });
   }
 
   private prefabFileOf(key: string): string {
@@ -326,28 +349,20 @@ class Controller {
     return file;
   }
 
-  /** 容器容纳量排布(决议:按容器容纳量摆下尽量多的模型):沿容器局部 X 轴按模型宽度+间距排布 */
-  private PlaceBeside(inst: THREE.Object3D, previous: THREE.Object3D): void {
-    const box = new THREE.Box3().setFromObject(previous);
-    const width = Math.max(0.1, box.getSize(new THREE.Vector3()).x);
-    inst.position.copy(previous.position);
-    inst.position.x += width + 0.4;
-  }
-
   // ── 装载与状态刷新 ──
 
   async Mount(container: HTMLElement): Promise<void> {
     if (this.world) return;
     this.world = TwinWorld.create(container);
     if (!this.world) {
-      this.Error = "当前环境不支持 WebGL,无法渲染 3D 场景";
+      ModelState.error = "当前环境不支持 WebGL,无法渲染 3D 场景";
       return;
     }
     this.container = container;
     const parsed = parseSetting(factorySetting);
     if (!parsed.ok) {
       for (const e of parsed.errors) console.error(`[DTWIN] 配置校验失败: ${e}`);
-      this.Error = "关注梯度配置校验失败(详见控制台)";
+      ModelState.error = "关注梯度配置校验失败(详见控制台)";
       return;
     }
     this.setting = parsed.setting;
@@ -357,18 +372,19 @@ class Controller {
       position: this.world.camera.position.clone(),
       target: this.world.rig.controls.target.clone(),
     };
-    this.world.scene.add(this.outliner.group);
+    this.world.composer.addPass(
+      this.outliner.bind(this.world.scene, this.world.camera, new THREE.Vector2(container.clientWidth, container.clientHeight)),
+    );
     this.world.addFrameHook((delta) => this.animator.update(delta));
-    this.world.addFrameHook(() => this.outliner.sync());
     this.world.start();
 
-    this.Loading = true;
+    ModelState.loading = true;
     try {
       // root init_func(顶层专属,读取配置后立即执行):加载整个模型
       if (this.setting.init_func) {
         const ok = await this.RunExpr(this.setting.init_func, this.baseVars(), "init_func");
         if (!ok || !this.factoryLoaded) {
-          this.Error = "场景加载失败(详见控制台)";
+          ModelState.error = "场景加载失败(详见控制台)";
           return;
         }
       }
@@ -376,11 +392,11 @@ class Controller {
       this.stack = [{ group: this.setting, node: null }];
       if (this.setting.callbacks?.enter) await this.RunExpr(this.setting.callbacks.enter, this.baseVars(), "root.enter");
       this.ApplyPickSet();
-      this.Path = [];
-      this.Ready = true;
+      ModelState.path = [];
+      ModelState.ready = true;
       this.StartPolling();
     } finally {
-      this.Loading = false;
+      ModelState.loading = false;
     }
   }
 
@@ -414,13 +430,19 @@ class Controller {
     const r = await QueryEquipments();
     if (r.code !== 0) return;
     const equipments = r.data as Equipment[];
-    this.Equipments = equipments;
+    ModelState.equipments = equipments;
     // 顺序对应:快照列表顺序 ↔ 设备实例槽顺序(决议 B2)
     for (let i = 0; i < this.equipmentSlots.length; i++) {
       const slot = this.equipmentSlots[i]!;
       const eq = equipments[i];
       if (eq) this.animator.apply(slot.name, eq.status, slot.object);
     }
+  }
+
+  /** 刷新状态按钮(契约外便捷入口):重拉快照 + 置脏(下次进层重新装载,数据更新可见) */
+  RefreshButton(): void {
+    this.dynamicDirty = true;
+    void this.RefreshStatus();
   }
 
   private StartPolling(): void {
@@ -449,7 +471,7 @@ class Controller {
     this.picker.rebuild(bindings);
     this.outliner.hide();
     this.lastHover = null;
-    ScreenUi.label = null; // 关注变化后悬停标签随之消失
+    ModelState.label = null; // 关注变化后悬停标签随之消失
   }
 
   /** orbit 前进应用:position/target 存在 → 缓动聚焦;仅 distance/angle → 只更新限制;空 → 保持(相机不动) */
@@ -492,11 +514,17 @@ class Controller {
     const top = this.stack[this.stack.length - 1]!;
     if (!(await this.RunExpr(top.group.callbacks?.dive_to, vars, `${top.group.node_name}.dive_to`))) return;
     if (!(await this.RunExpr(top.group.callbacks?.leave, vars, `${top.group.node_name}.leave`))) return;
-    if (!(await this.RunExpr(childGroup.callbacks?.dive_from, vars, `${childGroup.node_name}.dive_from`))) return;
+    // 装载期全屏菊花(Loading 组件默认插槽 spinner;模型/数据装载可能耗时)
+    ModelState.loading = true;
+    try {
+      if (!(await this.RunExpr(childGroup.callbacks?.dive_from, vars, `${childGroup.node_name}.dive_from`))) return;
+    } finally {
+      ModelState.loading = false;
+    }
     this.stack.push({ group: childGroup, node });
     await this.RunExpr(childGroup.callbacks?.enter, vars, `${childGroup.node_name}.enter`);
     this.ApplyOrbitEnter(childGroup, node);
-    this.Path = [...this.Path, childGroup.node_name ?? ""];
+    ModelState.path = [...ModelState.path, childGroup.layer_name ?? childGroup.node_name ?? ""];
     this.ApplyPickSet();
   }
 
@@ -520,7 +548,7 @@ class Controller {
     });
     const pose: CameraPose = { position: full.position, target: full.target, distance: full.distance, angle: full.angle };
     void this.world.rig.flyTo(pose);
-    this.Path = this.Path.slice(0, -1);
+    ModelState.path = ModelState.path.slice(0, -1);
     this.ApplyPickSet();
   }
 
@@ -539,7 +567,7 @@ class Controller {
   /** 悬停编排:命中下层配置组 → hover_out(旧)/hover_in(新,NODE/MOUSE_POS);MOUSE_POS 实时更新供信息组件跟随 */
   HandlePointerMove(ev: { clientX: number; clientY: number }): void {
     if (!this.world || this.world.rig.IsFlying) return;
-    ScreenUi.mousePos = { x: ev.clientX, y: ev.clientY };
+    ModelState.mousePos = { x: ev.clientX, y: ev.clientY };
     const ndc = this.NdcOf(ev);
     if (!ndc) return;
     const hit = this.picker.pick(this.world.camera, ndc);
@@ -550,7 +578,7 @@ class Controller {
     if (previous) {
       const group = this.FindGroupById(previous.id);
       void this.RunExpr(group?.callbacks?.hover_out, this.hitVars(previous.node), `${previous.id}.hover_out`);
-      ScreenUi.label = null; // hover_out 后标签自动隐藏(交互常识;配置也可显式 showLabel(null))
+      ModelState.label = null; // hover_out 后标签自动隐藏(交互常识;配置也可显式 showLabel(null))
     }
     if (hit) {
       const group = this.FindGroupById(hit.id);
@@ -564,7 +592,7 @@ class Controller {
   /** click:下层配置组命中 → click 守卫(报错不进层)→ 进层编排 */
   HandleClick(ev: { clientX: number; clientY: number }): void {
     if (!this.world || this.world.rig.IsFlying) return;
-    ScreenUi.mousePos = { x: ev.clientX, y: ev.clientY }; // 信息卡跟随坐标(click 直点时 move 未必先到)
+    ModelState.mousePos = { x: ev.clientX, y: ev.clientY }; // 信息卡跟随坐标(click 直点时 move 未必先到)
     const ndc = this.NdcOf(ev);
     if (!ndc) return;
     const hit = this.picker.pick(this.world.camera, ndc);
@@ -593,7 +621,7 @@ class Controller {
     if (slot) return (slot.data as { name?: string; displayName?: string }).name ?? (slot.data as { displayName?: string }).displayName ?? name;
     const eq = /^[A-Za-z]+(\d+)$/.exec(name);
     if (eq) {
-      const eqData = this.Equipments[Number(eq[1]) - 1];
+      const eqData = ModelState.equipments[Number(eq[1]) - 1];
       if (eqData) return eqData.name;
     }
     return null;
@@ -603,7 +631,7 @@ class Controller {
   private EquipmentCardOf(node: THREE.Object3D, detailed: boolean, pos: { x: number; y: number }): EquipmentCardState {
     const match = /^[A-Za-z]+(\d+)$/.exec(node.name);
     const index = match ? Number(match[1]) - 1 : -1;
-    const eq = this.Equipments[index] ?? null;
+    const eq = ModelState.equipments[index] ?? null;
     let workOrderText: string | null = null;
     let productText: string | null = null;
     let progressText: string | null = null;
@@ -634,7 +662,7 @@ class Controller {
 
   private async ToggleInventoryPanel(kind: "material" | "product", show: unknown): Promise<void> {
     if (show !== true) {
-      ScreenUi.leftPanel = null;
+      ModelState.leftPanel = null;
       return;
     }
     const matR = await QueryMaterials();
@@ -647,34 +675,34 @@ class Controller {
       .map((m) => ({ name: m.name, qty: inventory.find((row) => row.materialCode === m.code)?.qty ?? 0 }));
     const panel: LeftPanelState = {
       kind,
-      title: kind === "material" ? "材料仓库" : "产品仓库",
+      title: this.stack[this.stack.length - 1]?.group.layer_name ?? (kind === "material" ? "材料仓库" : "产品仓库"),
       rows,
       capacity: DEMO_CAPACITY,
     };
-    ScreenUi.leftPanel = panel;
+    ModelState.leftPanel = panel;
   }
 
   private async ToggleDormitoryPanel(show: unknown): Promise<void> {
     if (show !== true) {
-      ScreenUi.leftPanel = null;
+      ModelState.leftPanel = null;
       return;
     }
     const r = await QueryEmployees();
     if (r.code !== 0) throw new Error("员工数据获取失败");
-    ScreenUi.leftPanel = {
+    ModelState.leftPanel = {
       kind: "dormitory",
-      title: "员工宿舍",
+      title: this.stack[this.stack.length - 1]?.group.layer_name ?? "员工宿舍",
       rows: (r.data as { id: string; displayName: string }[]).map((e) => ({ name: e.displayName, qty: 1 })),
       capacity: DEMO_CAPACITY,
     };
   }
 
   private ClearInfoStates(): void {
-    ScreenUi.label = null;
-    ScreenUi.equipmentBasic = null;
-    ScreenUi.equipmentInfo = null;
-    ScreenUi.leftPanel = null;
-    ScreenUi.mousePos = { x: 0, y: 0 };
+    ModelState.label = null;
+    ModelState.equipmentBasic = null;
+    ModelState.equipmentInfo = null;
+    ModelState.leftPanel = null;
+    ModelState.mousePos = { x: 0, y: 0 };
     this.workOrders = [];
   }
 
@@ -683,12 +711,12 @@ class Controller {
   /** 会话清理(r26 清理链):引擎销毁 + Model 数据态归零——登出/会话失效/切换账号时由 ResetAll() 调用 */
   Reset(): void {
     this.Unmount();
-    this.Loading = false;
-    this.Error = "";
-    this.Ready = false;
-    this.Path = [];
-    this.Equipments = [];
-    ScreenUi.mousePos = { x: 0, y: 0 };
+    ModelState.loading = false;
+    ModelState.error = "";
+    ModelState.ready = false;
+    ModelState.path = [];
+    ModelState.equipments = [];
+    ModelState.mousePos = { x: 0, y: 0 };
     this.setting = null;
     this.initialSnapshot = null;
   }
