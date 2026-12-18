@@ -1,5 +1,6 @@
-// 引擎装配(d8 §2):renderer/scene/灯光/背景地面/渲染循环 + 各模块接线——引擎唯一有状态单例。
-// 背景地面/灯光由引擎提供(不属于配置树,三态规则永不作用于它们,§5.2);
+// 引擎装配(d8 §2):renderer/scene/灯光/渲染循环 + 各模块接线——引擎唯一有状态单例。
+// 灯光由引擎提供(不属于配置树,三态规则永不作用于它们,§5.2——模型不含光照,环境光+平行光必配);
+// 地面/网格由模型自带,引擎不生成任何背景节点(模型装载前场景仅灯光+背景色);
 // prefab 实例挂 instanceRoot,配置树 BFS 作用于 scene 全树。
 // WebGL 不可用(jsdom/无显卡)时 create 返回 null,页面降级提示不白屏(§7)。
 import * as THREE from "three";
@@ -46,18 +47,7 @@ export class TwinWorld {
     sun.position.set(60, 90, 40);
     this.scene.add(sun);
 
-    // 引擎背景:地板 + 网格(永不透明化,不参与拾取名单)
-    const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(400, 400),
-      new THREE.MeshStandardMaterial({ color: 0x141e28, roughness: 0.95 }),
-    );
-    ground.name = "__ground__";
-    ground.rotation.x = -Math.PI / 2;
-    this.scene.add(ground);
-    const grid = new THREE.GridHelper(200, 40, 0x2a3a4a, 0x1c2830);
-    grid.name = "__grid__";
-    grid.position.y = 0.01;
-    this.scene.add(grid);
+    // 引擎不生成任何背景节点(地面/网格由模型自带,避免重叠);模型装载前场景仅灯光+背景色
 
     this.instanceRoot = new THREE.Group();
     this.instanceRoot.name = "__instances__";
