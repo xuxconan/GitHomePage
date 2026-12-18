@@ -24,7 +24,9 @@ export function setSubtreeVisible(scene: THREE.Scene, root: SubtreeRoot, visible
   return true;
 }
 
-/** translucent:子树全部 Mesh 的不透明度设为 alpha(0~1);transparent 随 alpha<1 */
+/** translucent:子树全部 Mesh 的不透明度按 alpha 生效(0~1)。
+ *  模型自带透明性的材质(编辑器预开 transparent)首次遇到时记录原始形态到 userData;
+ *  alpha < 1 → 字面半透明;alpha ≥ 1 → **恢复模型原始透明度**(保留编辑器预设,如 0.3 玻璃),而非字面 1。 */
 export function setSubtreeOpacity(scene: THREE.Scene, root: SubtreeRoot, alpha: number): boolean {
   const rootObj = resolveSubtreeRoot(scene, root);
   if (!rootObj) return false;
@@ -34,8 +36,18 @@ export function setSubtreeOpacity(scene: THREE.Scene, root: SubtreeRoot, alpha: 
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     for (const m of mats) {
       if (!m) continue;
-      (m as THREE.MeshStandardMaterial).transparent = alpha < 1;
-      (m as THREE.MeshStandardMaterial).opacity = alpha;
+      const mat = m as THREE.MeshStandardMaterial & { __modelTransparent?: boolean; __modelOpacity?: number };
+      if (mat.__modelTransparent === undefined) {
+        mat.__modelTransparent = mat.transparent;
+        mat.__modelOpacity = mat.opacity;
+      }
+      if (alpha < 1) {
+        mat.transparent = true;
+        mat.opacity = alpha;
+      } else {
+        mat.transparent = mat.__modelTransparent === true;
+        mat.opacity = mat.__modelOpacity ?? 1;
+      }
     }
   });
   return true;
