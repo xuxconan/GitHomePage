@@ -15,6 +15,7 @@ import factorySetting from "../assets/setting/factory.json";
 import { runExpression } from "../engine/callback-expr";
 import { Outliner } from "../engine/highlight";
 import { instantiatePrefab } from "../engine/loader";
+import { planGridLayout, type Aabb } from "../engine/layout";
 import { resolveGroupNodes, type GroupBinding } from "../engine/matcher";
 import { resolveOrbitOnBack, resolveOrbitOnEnter, type ChainFrameOrbit, type OrbitResolveContext, type ResolvedOrbit } from "../engine/orbit";
 import { parseSetting, type ConfigGroup as ParsedGroup } from "../engine/schema";
@@ -318,27 +319,42 @@ class Controller {
   }
 
   /**
-   * 盒内网格排布(规则:模型原点 = 外接盒底部中心;parent 原点 = 第一个模型的位置):
-   * 首实例实测尺寸 → 沿容器盒宽(X)排满换行(Z 堆叠);容器缺失或无界时线性排布不限制。
+   * 盒内网格排布(模型原点 = 外接盒底部中心;挂点位于容器盒一角,提供排布起点):
+   * 先剥离本轮实例再测容器盒(防测量被实例撑大),世界盒经父节点逆转矩阵转局部系,
+   * 交 layout.planGridLayout 规划(朝盒内自适应方向/排满换行/向上堆叠/半宽补偿/容量溢出标记)后落位;
+   * 容器缺失(第二参 null)时从挂点原点沿 +X 线性兜底。
    */
   private async PlaceGrid(instances: THREE.Object3D[], parent: THREE.Object3D, container: THREE.Object3D | null): Promise<void> {
     if (instances.length === 0) return;
     const gap = 0.4;
-    parent.updateWorldMatrix(true, true);
     const first = instances[0]!;
-    first.updateWorldMatrix(true, true);
-    const modelBox = new THREE.Box3().setFromObject(first);
-    const modelSize = modelBox.getSize(new THREE.Vector3());
-    const stepX = modelSize.x + gap;
-    const stepZ = modelSize.z + gap;
-    let cols = Number.POSITIVE_INFINITY;
+    let box: Aabb | null = null;
     if (container) {
+      for (const inst of instances) inst.removeFromParent(); // 剥离本轮实例,测量不被实例撑大
+      parent.updateWorldMatrix(true, false);
       container.updateWorldMatrix(true, true);
-      const size = new THREE.Box3().setFromObject(container).getSize(new THREE.Vector3());
-      if (size.x > 0) cols = Math.max(1, Math.floor((size.x + gap) / stepX));
+      const localBox = new THREE.Box3()
+        .setFromObject(container)
+        .applyMatrix4(parent.matrixWorld.clone().invert()); // 世界盒 → 父局部系(内部 8 角变换取 AABB)
+      box = {
+        min: { x: localBox.min.x, y: localBox.min.y, z: localBox.min.z },
+        max: { x: localBox.max.x, y: localBox.max.y, z: localBox.max.z },
+      };
+      for (const inst of instances) parent.add(inst);
     }
+    first.updateWorldMatrix(true, true);
+    const modelSize = new THREE.Box3().setFromObject(first).getSize(new THREE.Vector3());
+    const plan = planGridLayout({
+      count: instances.length,
+      modelSize: { x: modelSize.x, y: modelSize.y, z: modelSize.z },
+      anchor: { x: 0, y: 0, z: 0 }, // 挂点原点 = 排布起点(父局部系原点)
+      box,
+      gap,
+    });
+    if (plan.overflow) console.warn(`[DTWIN] 容器容量不足: ${instances.length} 个实例装不下,超出部分已顺延出盒`);
     instances.forEach((inst, i) => {
-      inst.position.set((i % cols) * stepX, 0, Math.floor(i / cols) * stepZ);
+      const p = plan.positions[i]!;
+      inst.position.set(p.x, p.y, p.z);
       inst.updateMatrix();
     });
   }
