@@ -40,6 +40,9 @@ export class TwinWorld {
     this.scene.fog = new THREE.Fog(0x0d141c, 140, 320);
 
     this.camera = new THREE.PerspectiveCamera(55, container.clientWidth / container.clientHeight, 0.1, 1000);
+    // 调试辅助:场景/相机引用挂 window(类型声明见 env.d.ts)——控制台可直查节点数据与摆位(__twinScene/__twinCamera)
+    window.__twinScene = this.scene;
+    window.__twinCamera = this.camera;
 
     // 灯光:半球环境光 + 平行主光(演示场景不追光影,先不开阴影)
     this.scene.add(new THREE.HemisphereLight(0xbfd8ff, 0x1a2430, 1.1));
@@ -124,5 +127,7 @@ export class TwinWorld {
     this.renderer.dispose();
     this.renderer.domElement.remove();
     this.frameHooks = [];
+    delete window.__twinScene; // 调试引用随场景销毁清除
+    delete window.__twinCamera;
   }
 }

@@ -3,6 +3,8 @@
 
 import "vue-router";
 
+import type { PerspectiveCamera, Scene } from "three";
+
 // 自定义环境变量类型声明
 interface ImportMetaEnv {
   /** 部署子路径，如 /GitHomePage/ */
@@ -22,6 +24,15 @@ declare module "vue-router" {
     isPage?: boolean;
     /** 子系统标识（erp/mes/plm/hrm）：registry 注册布局路由时写入，App.vue 据此挂载 body 主题 class */
     sysPath?: string;
+  }
+}
+
+declare global {
+  interface Window {
+    /** DTWIN 调试：数字孪生场景引用（TwinWorld 创建时挂载，Unmount 时清除）——控制台直查节点数据 */
+    __twinScene?: Scene;
+    /** DTWIN 调试：数字孪生相机引用（与 __twinScene 同步挂载/清除） */
+    __twinCamera?: PerspectiveCamera;
   }
 }
 

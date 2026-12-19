@@ -25,6 +25,17 @@ function loadTemplate(file: string): Promise<THREE.Object3D> {
     ? new GLTFLoader().loadAsync(url).then((gltf) => gltf.scene)
     : new ObjectLoader().loadAsync(url);
   templates.set(file, task);
+  // 装载时强制开启所有材质的 transparent(用户裁决):编辑器导出的材质默认未勾选透明,
+  // 运行时从 false 切 true 的半透明切换存在渲染不生效的问题——创建即透明则切换可靠;
+  // opacity 保持原值(1),不影响常态不透明观感
+  task.then((template) => {
+    template.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!(mesh as THREE.Mesh).isMesh) return;
+      const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const m of list) (m as THREE.Material).transparent = true;
+    });
+  });
   return task;
 }
 

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<title>透明混合最小复现</title>
+<style>
+  body { margin: 0; background: #0d141c; color: #cfd8dc; font: 13px/1.6 system-ui; }
+  #panel { position: fixed; top: 12px; left: 12px; width: 360px; padding: 12px 16px; background: #16202b; border: 1px solid #2a3a4a; border-radius: 8px; }
+  button { padding: 6px 14px; margin: 4px 6px 4px 0; cursor: pointer; }
+  code { color: #7fd7c4; }
+</style>
+</head>
+<body>
+<div id="panel">
+  <p>红盒当前材质状态随按钮切换。若"切到 0.5"后红盒变半透明（能透出网格背景）→ 渲染正常，问题在大屏环境；若仍不透明 → three 材质/版本问题。</p>
+  <button id="btnOpaque">设为 opaque（opacity 1, transparent false）</button>
+  <button id="btnHalf">设为 0.5（opacity 0.5, transparent true）</button>
+  <p id="state">状态：opaque</p>
+</div>
+<script type="module">
+import * as THREE from "/node_modules/three/build/three.module.js";
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0d141c);
+
+const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 100);
+camera.position.set(3, 2.4, 4);
+camera.lookAt(0, 0.5, 0);
+
+const grid = new THREE.GridHelper(20, 20, 0x445566, 0x223344);
+scene.add(grid);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x223344, 1.2));
+const sun = new THREE.DirectionalLight(0xffffff, 1.5);
+sun.position.set(5, 8, 3);
+scene.add(sun);
+
+const box = new THREE.Mesh(
+  new THREE.BoxGeometry(1, 1, 1),
+  new THREE.MeshStandardMaterial({ color: 0xe14747, roughness: 0.5 })
+);
+box.position.y = 0.5;
+scene.add(box);
+
+const stateEl = document.getElementById("state");
+function setHalf() {
+  box.material.transparent = true;
+  box.material.opacity = 0.5;
+  stateEl.textContent = "状态：transparent true / opacity 0.5";
+}
+function setOpaque() {
+  box.material.transparent = false;
+  box.material.opacity = 1;
+  stateEl.textContent = "状态：transparent false / opacity 1";
+}
+document.getElementById("btnHalf").onclick = setHalf;
+document.getElementById("btnOpaque").onclick = setOpaque;
+
+addEventListener("resize", () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+renderer.setAnimationLoop(() => {
+  box.rotation.y += 0.005;
+  renderer.render(scene, camera);
+});
+// 初始即为半透明态,便于与 opaque 按钮对照
+setHalf();
+</script>
+</body>
+</html>

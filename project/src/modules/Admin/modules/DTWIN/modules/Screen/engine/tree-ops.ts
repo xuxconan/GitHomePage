@@ -48,6 +48,7 @@ export function setSubtreeOpacity(scene: THREE.Scene, root: SubtreeRoot, alpha: 
         mat.transparent = mat.__modelTransparent === true;
         mat.opacity = mat.__modelOpacity ?? 1;
       }
+      mat.needsUpdate = true; // 强制刷新(用户裁决):运行时切 transparent/opacity 存在渲染不生效的情况
     }
   });
   return true;
