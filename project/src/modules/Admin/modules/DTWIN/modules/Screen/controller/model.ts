@@ -17,6 +17,14 @@ export interface LabelState {
   text: string;
 }
 
+/** 详情标签(showMaterialInfo/showProductInfo/showEmployeeInfo;固定在点击位置,
+ *  独立于悬停标签通道——配置的 showLabel(null) 与详情并行时互不覆盖) */
+export interface DetailState {
+  text: string;
+  x: number;
+  y: number;
+}
+
 /** 设备信息卡(showEquipmentBasic 简卡 / showEquipmentInfo 详情卡) */
 export interface EquipmentCardState {
   x: number;
@@ -55,6 +63,8 @@ export const ModelState = reactive({
   mousePos: { x: 0, y: 0 } as MousePos,
   /** 悬停标签(showLabel;null = 不显示) */
   label: null as LabelState | null,
+  /** 详情标签(材料/成品/雇员点击详情;null = 不显示) */
+  detail: null as DetailState | null,
   /** 设备简单信息卡(hover;null = 不显示) */
   equipmentBasic: null as EquipmentCardState | null,
   /** 设备详情卡(click;null = 不显示) */

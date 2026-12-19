@@ -9,6 +9,7 @@ import TwinController from "../controller";
 import { ModelState } from "../controller/model";
 import EquipmentCard from "../components/EquipmentCard/index.vue";
 import HoverLabel from "../components/HoverLabel/index.vue";
+import DetailLabel from "../components/DetailLabel/index.vue";
 import SidePanel from "../components/SidePanel/index.vue";
 
 const controller = TwinController.Inst;
@@ -59,6 +60,7 @@ onBeforeUnmount(() => {
     <p v-if="ModelState.error" class="screen__error">{{ ModelState.error }}</p>
     <Loading v-if="ModelState.loading" immediate position="absolute" teleport-to=".screen" />
     <HoverLabel />
+    <DetailLabel />
     <EquipmentCard :detailed="false" />
     <EquipmentCard :detailed="true" />
     <SidePanel />
