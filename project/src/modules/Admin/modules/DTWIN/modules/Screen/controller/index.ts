@@ -29,6 +29,8 @@ import { ModelState } from "./model";
 import type { EquipmentCardState, LeftPanelState } from "./model";
 
 const POLL_INTERVAL_MS = 10000;
+/** 进层相机自动取景的距离系数(盒对角半径 × 系数;目视校准——0.55 略空,0.7 贴近满屏) */
+const FILL_RATIO = 0.7;
 const EQUIPMENT_PREFAB_KEY = "Equipment";
 const EMPLOYEE_PREFAB_KEY = "Employee";
 /** 仓库/宿舍容纳上限(领域无此概念,演示常量;将来领域扩展后由接口提供) */
@@ -425,11 +427,6 @@ class Controller {
     }
     this.setting = parsed.setting;
     window.addEventListener("resize", this.onWindowResize);
-    // 初始相机快照(world 构造已落安全位姿):root orbit 未配置时,返回链的 position/target 兜底(3-5)
-    this.initialSnapshot = {
-      position: this.world.camera.position.clone(),
-      target: this.world.rig.controls.target.clone(),
-    };
     this.world.composer.addPass(
       this.outliner.bind(this.world.scene, this.world.camera, new THREE.Vector2(container.clientWidth, container.clientHeight)),
     );
@@ -449,6 +446,12 @@ class Controller {
       // root 帧 + root.enter(顶层在加载完模型后立即触发)
       this.stack = [{ group: this.setting, node: null }];
       if (this.setting.callbacks?.enter) await this.RunExpr(this.setting.callbacks.enter, this.baseVars(), "root.enter");
+      // root orbit(v3 补应用):自动取景落位(填满屏幕)后取初始快照——返回链 position/target 兜底(3-5)
+      await this.ApplyOrbitEnter(this.setting, null);
+      this.initialSnapshot = {
+        position: this.world.camera.position.clone(),
+        target: this.world.rig.controls.target.clone(),
+      };
       this.ApplyPickSet();
       ModelState.path = [];
       ModelState.ready = true;
@@ -555,21 +558,87 @@ class Controller {
   }
 
   /** orbit 前进应用:position/target 存在 → 缓动聚焦;仅 distance/angle → 只更新限制;空 → 保持(相机不动) */
-  private ApplyOrbitEnter(group: ParsedGroup, node: THREE.Object3D | null): void {
+  /**
+   * 进层 orbit 应用(v3 自动取景):配置机位(camera_position/target)只表达**方向**,
+   * 距离按该层可见模型包围球适配视口(填满高度或宽度的 FILL_RATIO;node 缺省 = root 对准整个场景);
+   * 只配 distance/angle 时相机不动仅限滑轨。返回飞行 Promise(root 初始化处 await 落位后取快照)。
+   */
+  private async ApplyOrbitEnter(group: ParsedGroup, node: THREE.Object3D | null): Promise<void> {
     if (!this.world) return;
     const resolved: ResolvedOrbit = resolveOrbitOnEnter(group.orbit, this.orbitCtx(node));
     const hasFocus = resolved.position && resolved.target;
     if (hasFocus) {
+      const configuredTarget = new THREE.Vector3(resolved.target!.x, resolved.target!.y, resolved.target!.z);
+      const dir = new THREE.Vector3(
+        resolved.position!.x - configuredTarget.x,
+        resolved.position!.y - configuredTarget.y,
+        resolved.position!.z - configuredTarget.z,
+      );
+      if (dir.lengthSq() < 1e-6) dir.set(1, 0.7, 1); // 机位与注视点重合兜底:默认斜俯视
+      dir.normalize();
+      // 自动取景(v3,用户裁决"该层展示的模型填满屏幕"):配置机位/注视点只表达**方向**,
+      // 实际注视点 = fit 参照盒中心(装饰/隐藏外壳不计入),距离按盒适配视口
+      const box = this.FitBoxOf(group, node);
+      const target = box.isEmpty() ? configuredTarget : box.getCenter(new THREE.Vector3());
+      const margin = box.getSize(new THREE.Vector3()).length() * 0.4;
+      // 距离下限(取最大):
+      // ① 视线出盒距离 + 余量——相机不许落进模型内部(盒内广角透视会四壁围合)
+      // ② 盒水平对角 × 2——仅实体层(有 node_name,Inside 内壁盒需要足够俯视纵深,墙投影占比才小);
+      //    root 顶层(无 node_name)看的是整群外观,不适用(否则整群取景被推远)
+      const horizontalDiagonal = Math.hypot(box.max.x - box.min.x, box.max.z - box.min.z);
+      const distance = Math.max(
+        this.world.rig.fitDistanceToBox(box, FILL_RATIO),
+        this.world.rig.rayBoxExit(target, dir, box) + margin,
+        group.node_name ? horizontalDiagonal * 2 : 0,
+      );
+      const position = target.clone().addScaledVector(dir, distance);
       const pose: CameraPose = {
-        position: resolved.position!,
-        target: resolved.target!,
+        position,
+        target,
         ...(resolved.distance ? { distance: resolved.distance } : {}),
         ...(resolved.angle ? { angle: resolved.angle } : {}),
       };
-      void this.world.rig.flyTo(pose);
-    } else if (resolved.distance || resolved.angle) {
-      this.world.rig.applyLimits({ ...(resolved.distance ? { distance: resolved.distance } : {}), ...(resolved.angle ? { angle: resolved.angle } : {}) });
+      await this.world.rig.flyTo(pose);
+    } else {
+      if (resolved.distance || resolved.angle) {
+        this.world.rig.applyLimits({ ...(resolved.distance ? { distance: resolved.distance } : {}), ...(resolved.angle ? { angle: resolved.angle } : {}) });
+      }
     }
+  }
+
+  /**
+   * fit 参照盒(自动取景):只统计**配置声明覆盖的子树**——本层 node_name 解析节点 ∪ children 各组
+   * 解析节点(装饰等未声明背景不计入;外壳 IdXxxModel 已被 enter 隐藏也不计入)。
+   * 从 node(缺省 scene 意为全场景)沿可见链遍历,进入覆盖节点后整棵子树计入。
+   */
+  private FitBoxOf(group: ParsedGroup, node: THREE.Object3D | null): THREE.Box3 {
+    const world = this.world;
+    if (!world) return new THREE.Box3();
+    const covered = new Set<THREE.Object3D>();
+    const collect = (name: string | undefined): void => {
+      if (!name) return;
+      for (const n of resolveGroupNodes<THREE.Object3D>(world.scene, name)) covered.add(n);
+    };
+    collect(group.node_name);
+    for (const child of group.children ?? []) collect(child.node_name);
+    const box = new THREE.Box3();
+    const v = new THREE.Vector3();
+    const walk = (o: THREE.Object3D, inCover: boolean): void => {
+      if (!o.visible) return;
+      const isCovered = inCover || covered.has(o);
+      const mesh = o as THREE.Mesh;
+      if (isCovered && (mesh as THREE.Mesh).isMesh && mesh.geometry) {
+        mesh.updateWorldMatrix(true, false);
+        if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+        const bb = mesh.geometry.boundingBox!;
+        for (const x of [bb.min.x, bb.max.x])
+          for (const y of [bb.min.y, bb.max.y])
+            for (const z of [bb.min.z, bb.max.z]) box.expandByPoint(v.set(x, y, z).applyMatrix4(mesh.matrixWorld));
+      }
+      for (const child of o.children) walk(child, isCovered);
+    };
+    walk(node ?? world.scene, false);
+    return box;
   }
 
   /** 点击(焦点在当前层,点击下层配置组节点):先 click 守卫(报错不进层,规则 3/越权防护),通过才进入 */
@@ -603,7 +672,7 @@ class Controller {
     }
     this.stack.push({ group: childGroup, node });
     await this.RunExpr(childGroup.callbacks?.enter, vars, `${childGroup.node_name}.enter`);
-    this.ApplyOrbitEnter(childGroup, node);
+    void this.ApplyOrbitEnter(childGroup, node); // 进层飞行不阻塞编排(Loading 已关;缓动期间交互由 IsFlying 守卫)
     ModelState.path = [...ModelState.path, childGroup.layer_name ?? childGroup.node_name ?? ""];
     this.ApplyPickSet();
   }

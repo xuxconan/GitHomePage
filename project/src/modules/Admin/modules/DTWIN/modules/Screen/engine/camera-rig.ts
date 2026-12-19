@@ -2,6 +2,9 @@
 // 飞行完成应用远近/角度限制并恢复控制。限制语义:distance.min/max(滚轮缩放边界)、
 // angle.polar/azimuth(极角/方位角弧度区间,映射 OrbitControls 的 minPolarAngle 等)。
 // 位姿字段用 plain Vec3(与 engine/orbit 的解析结果同形;内部转 THREE.Vector3)。
+// 自动取景(v3,用户裁决"进层模型填满高度或宽度"):visibleBox 统计**可见链**上的 Mesh
+// (进层后外壳已 hidden 不计入),fitDistanceToBox 把盒 8 角投影到目标视角解析相机后退距离
+// (视锥填充:|x|≤tan(hHalf)×距离、|y|≤tan(vHalf)×距离 的最大约束;比包围球法对扁平场景贴合)。
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
@@ -70,6 +73,62 @@ export class CameraRig {
       c.minAzimuthAngle = limits.angle.azimuth.min;
       c.maxAzimuthAngle = limits.angle.azimuth.max;
     }
+  }
+
+  /**
+   * 可见子树包围盒:沿 visible 链统计 Mesh 几何包围盒的 8 角世界变换
+   * (Box3.setFromObject 不跳过隐藏对象,进层后外壳已 hidden 须自行遍历);空树返回空盒。
+   */
+  visibleBox(node: THREE.Object3D): THREE.Box3 {
+    const box = new THREE.Box3();
+    const v = new THREE.Vector3();
+    const walk = (o: THREE.Object3D): void => {
+      if (!o.visible) return;
+      const mesh = o as THREE.Mesh;
+      if ((mesh as THREE.Mesh).isMesh && mesh.geometry) {
+        mesh.updateWorldMatrix(true, false);
+        if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+        const bb = mesh.geometry.boundingBox!;
+        for (const x of [bb.min.x, bb.max.x])
+          for (const y of [bb.min.y, bb.max.y])
+            for (const z of [bb.min.z, bb.max.z]) box.expandByPoint(v.set(x, y, z).applyMatrix4(mesh.matrixWorld));
+      }
+      for (const child of o.children) walk(child);
+    };
+    walk(node);
+    return box;
+  }
+
+  /**
+   * 视口填充距离(自动取景):fit 参照盒(已排除装饰/隐藏外壳)对角半径 → 相机后撤距离。
+   * 简单可预测:r / tan(垂直/水平半角的较小者) × fill;fill 是目视校准常数(≈0.55 时盒贴满视口)。
+   */
+  fitDistanceToBox(box: THREE.Box3, fill = 0.55): number {
+    if (box.isEmpty()) return 10;
+    const camera = this.controls.object as THREE.PerspectiveCamera;
+    const vHalf = (camera.fov * Math.PI) / 360;
+    const hHalf = Math.atan(Math.tan(vHalf) * camera.aspect);
+    const half = Math.min(vHalf, hHalf);
+    const radius = box.getSize(new THREE.Vector3()).length() / 2;
+    return (radius / Math.tan(half)) * fill;
+  }
+
+  /**
+   * 射线(target 沿 dir)离开盒的距离(slab 法):相机沿该方向放置时必须落在模型外部——
+   * 否则会撞进 IdXxxInside 内壁/模型体内(看到的将是内壁背面特写)。
+   * 射线不与盒相交(目标在盒外且视线背离)时返回 0。
+   */
+  rayBoxExit(origin: THREE.Vector3, dir: THREE.Vector3, box: THREE.Box3): number {
+    let tEnter = -Infinity;
+    let tExit = Infinity;
+    for (const axis of ["x", "y", "z"] as const) {
+      const d = dir[axis];
+      const lo = (box.min[axis] - origin[axis]) / d;
+      const hi = (box.max[axis] - origin[axis]) / d;
+      tEnter = Math.max(tEnter, Math.min(lo, hi));
+      tExit = Math.min(tExit, Math.max(lo, hi));
+    }
+    return tExit > 0 && tExit >= tEnter ? tExit : 0;
   }
 
   /** 关注切换:缓动飞往位姿,完成时应用限制;重复调用以最后一次为准(前一飞行立即落位) */

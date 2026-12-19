@@ -116,8 +116,8 @@
   "orbit": {
     "camera_position": { "x": 60, "y": 40, "z": 60 },
     "target": { "x": 0, "y": 3, "z": 0 },
-    "distance": { "min": 30, "max": 150 },
-    "angle": { "polar": [0.15, 1.45], "azimuth": [-3.14159, 3.14159] }
+    "distance": { "min": 12, "max": 150 },
+    "angle": { "polar": [0.05, 1.52] }
   },
   "callbacks": {
     "enter": "translucent(\"Factory\")"
@@ -130,14 +130,15 @@
         "camera_position": { "x": 0, "y": 16, "z": 22, "node": "WorkShopGroup" },
         "target": { "x": 0, "y": 2, "z": 0, "node": "WorkShopGroup" },
         "distance": { "min": 6, "max": 40 },
-        "angle": { "polar": [0.25, 1.4], "azimuth": [-1.3, 1.3] }
+        "angle": { "polar": [0.05, 1.52] }
       },
       "callbacks": {
-        "enter": "showTree(\"IdWorkShopInside\")|hideTree(\"IdWorkShopModel\")|translucent(\"Factory\", 0.5)&translucent(\"IdWorkShopInside\")",
+        "enter": "showTree(\"IdWorkShopInside\")|hideTree(\"IdWorkShopModel\")|translucent(\"Factory\", 0.5)&translucent(\"IdWorkShopInside\")|showLabel(null)",
+        "leave": "showLabel(null)",
         "dive_from": "loadEquipments(\"IdEquipmentList\", \"IdWorkShopIndoor\", PREFAB_MAP)",
         "back_to": "hideTree(\"IdWorkShopInside\")|showTree(\"IdWorkShopModel\")",
         "hover_in": "highlight(NODE, \"rgb(0,229,192)\")|showLabel(\"车间\", MOUSE_POS)",
-        "hover_out": "highlight(NODE)"
+        "hover_out": "highlight(NODE)|showLabel(null)"
       },
       "children": [
         {
@@ -147,11 +148,11 @@
             "camera_position": { "x": -4, "y": 2.5, "z": 0, "node": "NODE" },
             "target": { "node": "NODE" },
             "distance": { "min": 1.5, "max": 10 },
-            "angle": { "polar": [0.25, 1.4], "azimuth": [-1.3, 1.3] }
+            "angle": { "polar": [0.05, 1.52] }
           },
           "callbacks": {
-            "enter": "translucent(\"Factory\", 0.5)&translucent(NODE)",
-            "leave": "showEquipmentInfo()",
+            "enter": "translucent(\"Factory\", 0.5)&translucent(\"IdWorkShopIndoor\")&translucent(NODE)|showEquipmentBasic()",
+            "leave": "showEquipmentInfo()|showEquipmentBasic()",
             "click": "showEquipmentInfo(MOUSE_POS, NODE)",
             "hover_in": "highlight(NODE, \"rgb(0,229,192)\")|showEquipmentBasic(MOUSE_POS, NODE)",
             "hover_out": "highlight(NODE)|showEquipmentBasic()"
@@ -165,23 +166,27 @@
       "orbit": {
         "camera_position": { "x": 0, "y": 12, "z": 18, "node": "RawMaterialWareHouseGroup" },
         "target": { "x": 0, "y": 2, "z": 0, "node": "RawMaterialWareHouseGroup" },
-        "distance": { "min": 8, "max": 45 },
-        "angle": { "polar": [0.25, 1.4], "azimuth": [-1.3, 1.3] }
+        "distance": { "min": 4, "max": 45 },
+        "angle": { "polar": [0.05, 1.52] }
       },
       "callbacks": {
-        "enter": "showTree(\"IdRawMaterialWareHouseInside\")|hideTree(\"IdRawMaterialWareHouseModel\")|translucent(\"Factory\", 0.5)&translucent(\"IdRawMaterialWareHouseInside\")|showMaterialInventoryInfo(true)",
+        "enter": "showTree(\"IdRawMaterialWareHouseInside\")|hideTree(\"IdRawMaterialWareHouseModel\")|translucent(\"Factory\", 0.5)&translucent(\"IdRawMaterialWareHouseInside\")|showMaterialInventoryInfo(true)|showLabel(null)",
+        "leave": "showLabel(null)",
         "dive_from": "loadMaterials(\"IdRawMaterialList\", \"IdRawMaterialWareHouseIndoor\", PREFAB_MAP)",
         "back_to": "hideTree(\"IdRawMaterialWareHouseInside\")|showTree(\"IdRawMaterialWareHouseModel\")|showMaterialInventoryInfo(false)",
         "hover_in": "highlight(NODE, \"rgb(0,229,192)\")|showLabel(\"材料仓库\", MOUSE_POS)",
-        "hover_out": "highlight(NODE)"
+        "hover_out": "highlight(NODE)|showLabel(null)"
       },
       "children": [
         {
           "node_name": "Material_*",
           "layer_name": "材料",
+          "orbit": {
+            "target": { "x": 0, "y": 2, "z": 0, "node": "NODE" }
+          },
           "callbacks": {
-            "click": "translucent(\"Factory\", 0.5)&translucent(NODE)&showMaterialInfo(MOUSE_POS, NODE)",
-            "leave": "showMaterialInfo()",
+            "click": "translucent(\"Factory\", 0.5)&translucent(\"IdRawMaterialWareHouseIndoor\")&translucent(NODE)&showMaterialInfo(MOUSE_POS, NODE)|showLabel(null)",
+            "leave": "showMaterialInfo()|showLabel(null)",
             "hover_in": "highlight(NODE, \"rgb(0,229,192)\")|showLabel(\"原材料\", MOUSE_POS, NODE)",
             "hover_out": "highlight(NODE)|showLabel(null)"
           }
@@ -194,23 +199,27 @@
       "orbit": {
         "camera_position": { "x": 0, "y": 12, "z": 18, "node": "ProductWareHouseGroup" },
         "target": { "x": 0, "y": 2, "z": 0, "node": "ProductWareHouseGroup" },
-        "distance": { "min": 8, "max": 45 },
-        "angle": { "polar": [0.25, 1.4], "azimuth": [-1.3, 1.3] }
+        "distance": { "min": 4, "max": 45 },
+        "angle": { "polar": [0.05, 1.52] }
       },
       "callbacks": {
-        "enter": "showTree(\"IdProductWareHouseInside\")|hideTree(\"IdProductWareHouseModel\")|translucent(\"Factory\", 0.5)&translucent(\"IdProductWareHouseInside\")|showProductInventoryInfo(true)",
+        "enter": "showTree(\"IdProductWareHouseInside\")|hideTree(\"IdProductWareHouseModel\")|translucent(\"Factory\", 0.5)&translucent(\"IdProductWareHouseInside\")|showProductInventoryInfo(true)|showLabel(null)",
+        "leave": "showLabel(null)",
         "dive_from": "loadProducts(\"IdProductList\", \"IdProductWareHouseIndoor\", PREFAB_MAP)",
         "back_to": "hideTree(\"IdProductWareHouseInside\")|showTree(\"IdProductWareHouseModel\")|showProductInventoryInfo(false)",
         "hover_in": "highlight(NODE, \"rgb(0,229,192)\")|showLabel(\"产品仓库\", MOUSE_POS)",
-        "hover_out": "highlight(NODE)"
+        "hover_out": "highlight(NODE)|showLabel(null)"
       },
       "children": [
         {
           "node_name": "Product_*",
           "layer_name": "成品",
+          "orbit": {
+            "target": { "x": 0, "y": 2, "z": 0, "node": "NODE" }
+          },
           "callbacks": {
-            "click": "translucent(\"Factory\", 0.5)&translucent(NODE)&showProductInfo(MOUSE_POS, NODE)",
-            "leave": "showProductInfo()",
+            "click": "translucent(\"Factory\", 0.5)&translucent(\"IdProductWareHouseIndoor\")&translucent(NODE)&showProductInfo(MOUSE_POS, NODE)|showLabel(null)",
+            "leave": "showProductInfo()|showLabel(null)",
             "hover_in": "highlight(NODE, \"rgb(0,229,192)\")|showLabel(\"成品\", MOUSE_POS, NODE)",
             "hover_out": "highlight(NODE)|showLabel(null)"
           }
@@ -223,23 +232,27 @@
       "orbit": {
         "camera_position": { "x": 0, "y": 12, "z": 18, "node": "DormitoryGroup" },
         "target": { "x": 0, "y": 2, "z": 0, "node": "DormitoryGroup" },
-        "distance": { "min": 8, "max": 45 },
-        "angle": { "polar": [0.25, 1.4], "azimuth": [-1.3, 1.3] }
+        "distance": { "min": 4, "max": 45 },
+        "angle": { "polar": [0.05, 1.52] }
       },
       "callbacks": {
-        "enter": "showTree(\"IdDormitoryInside\")|hideTree(\"IdDormitoryModel\")|translucent(\"Factory\", 0.5)&translucent(\"IdDormitoryInside\")|showEmployeeDormitoryInfo(true)",
+        "enter": "showTree(\"IdDormitoryInside\")|hideTree(\"IdDormitoryModel\")|translucent(\"Factory\", 0.5)&translucent(\"IdDormitoryInside\")|showEmployeeDormitoryInfo(true)|showLabel(null)",
+        "leave": "showLabel(null)",
         "dive_from": "loadEmployees(\"IdEmployeeList\", \"IdDormitoryIndoor\", PREFAB_MAP)",
         "back_to": "hideTree(\"IdDormitoryInside\")|showTree(\"IdDormitoryModel\")|showEmployeeDormitoryInfo(false)",
         "hover_in": "highlight(NODE, \"rgb(0,229,192)\")|showLabel(\"员工宿舍\", MOUSE_POS)",
-        "hover_out": "highlight(NODE)"
+        "hover_out": "highlight(NODE)|showLabel(null)"
       },
       "children": [
         {
           "node_name": "Employee*",
           "layer_name": "雇员",
+          "orbit": {
+            "target": { "x": 0, "y": 2, "z": 0, "node": "NODE" }
+          },
           "callbacks": {
-            "click": "showEmployeeInfo(MOUSE_POS, NODE)",
-            "leave": "showEmployeeInfo()",
+            "click": "translucent(\"Factory\", 0.5)&translucent(\"IdDormitoryIndoor\")&translucent(NODE)&showEmployeeInfo(MOUSE_POS, NODE)|showLabel(null)",
+            "leave": "showEmployeeInfo()|showLabel(null)",
             "hover_in": "highlight(NODE, \"rgb(0,229,192)\")|showLabel(\"雇员\", MOUSE_POS, NODE)",
             "hover_out": "highlight(NODE)|showLabel(null)"
           }
