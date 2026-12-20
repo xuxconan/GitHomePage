@@ -26,13 +26,13 @@
 
       "showLabel(label, MOUSE_POS, NODE)": "在鼠标位置显示文字（显示的内容使用组件形式，写到模块的components里）。第一个参数是文字内容或者节点信息（如果传了第三个参数）；第二个参数是当前的鼠标坐标，为空或null则不显示；第三个参数是当前节点，用来获取动态信息",
       "showEquipmentBasic(MOUSE_POS, NODE)": "在鼠标位置显示单个设备简单信息（显示的内容使用组件形式，写到模块的components里）。第一个参数是当前的鼠标坐标，为空或null则不显示；第二个参数是当前节点",
-      "showEquipmentInfo(MOUSE_POS, NODE)": "在鼠标位置显示单个设备信息（显示的内容使用组件形式，写到模块的components里）。第一个参数是当前的鼠标坐标，为空或null则不显示；第二个参数是当前节点",
+      "showEquipmentInfo(show, NODE)": "在页面左侧显示单个设备信息（显示的内容使用组件形式，写到模块的components里）。第一个参数用来控制是显示还是隐藏，为true时显示，为false时隐藏；第二个参数是当前节点",
       "showMaterialInventoryInfo(show)": "在页面左侧显示整个材料仓库的信息（显示的内容使用组件形式，写到模块的components里）。参数用来控制是显示还是隐藏，为true时显示，为false时隐藏",
-      "showMaterialInfo(MOUSE_POS, NODE)": "在鼠标位置显示单个材料信息（显示的内容使用组件形式，写到模块的components里）。第一个参数是当前的鼠标坐标，为空或null则不显示；第二个参数是当前节点",
+      "showMaterialInfo(show, NODE)": "在页面左侧显示单个材料信息（显示的内容使用组件形式，写到模块的components里）。第一个参数用来控制是显示还是隐藏，为true时显示，为false时隐藏；第二个参数是当前节点",
       "showProductInventoryInfo(show)": "在页面左侧显示整个产品仓库的信息（显示的内容使用组件形式，写到模块的components里）。参数用来控制是显示还是隐藏，为true时显示，为false时隐藏",
-      "showProductInfo(MOUSE_POS, NODE)": "在鼠标位置显示单个产品信息（显示的内容使用组件形式，写到模块的components里）。第一个参数是当前的鼠标坐标，为空或null则不显示；第二个参数是当前节点",
+      "showProductInfo(show, NODE)": "在页面左侧显示单个产品信息（显示的内容使用组件形式，写到模块的components里）。第一个参数用来控制是显示还是隐藏，为true时显示，为false时隐藏；第二个参数是当前节点",
       "showEmployeeDormitoryInfo(show)": "在页面左侧显示整个宿舍的信息（显示的内容使用组件形式，写到模块的components里）。参数用来控制是显示还是隐藏，为true时显示，为false时隐藏",
-      "showEmployeeInfo(MOUSE_POS, NODE)": "在鼠标位置显示单个雇员信息（显示的内容使用组件形式，写到模块的components里）。第一个参数是当前的鼠标坐标，为空或null则不显示；第二个参数是当前节点"
+      "showEmployeeInfo(show, NODE)": "在页面左侧显示单个雇员信息（显示的内容使用组件形式，写到模块的components里）。第一个参数用来控制是显示还是隐藏，为true时显示，为false时隐藏；第二个参数是当前节点"
     },
 
     "// 配置组": {
@@ -152,8 +152,8 @@
           },
           "callbacks": {
             "enter": "translucent(\"Factory\", 0.5)&translucent(\"IdWorkShopIndoor\")&translucent(NODE)|showEquipmentBasic()",
-            "leave": "showEquipmentInfo()|showEquipmentBasic()",
-            "click": "showEquipmentInfo(MOUSE_POS, NODE)",
+            "leave": "showEquipmentInfo(false)|showEquipmentBasic()",
+            "click": "showEquipmentInfo(true, NODE)",
             "hover_in": "highlight(NODE, \"rgb(0,229,192)\")|showEquipmentBasic(MOUSE_POS, NODE)",
             "hover_out": "highlight(NODE)|showEquipmentBasic()"
           }
@@ -185,8 +185,8 @@
             "target": { "x": 0, "y": 2, "z": 0, "node": "NODE" }
           },
           "callbacks": {
-            "click": "translucent(\"Factory\", 0.5)&translucent(\"IdRawMaterialWareHouseIndoor\")&translucent(NODE)&showMaterialInfo(MOUSE_POS, NODE)|showLabel(null)",
-            "leave": "showMaterialInfo()|showLabel(null)",
+            "leave": "showMaterialInfo(false)|showLabel(null)",
+            "click": "translucent(\"Factory\", 0.5)&translucent(\"IdRawMaterialWareHouseIndoor\")&translucent(NODE)&showMaterialInfo(true, NODE)|showLabel(null)",
             "hover_in": "highlight(NODE, \"rgb(0,229,192)\")|showLabel(\"原材料\", MOUSE_POS, NODE)",
             "hover_out": "highlight(NODE)|showLabel(null)"
           }
@@ -218,8 +218,8 @@
             "target": { "x": 0, "y": 2, "z": 0, "node": "NODE" }
           },
           "callbacks": {
-            "click": "translucent(\"Factory\", 0.5)&translucent(\"IdProductWareHouseIndoor\")&translucent(NODE)&showProductInfo(MOUSE_POS, NODE)|showLabel(null)",
-            "leave": "showProductInfo()|showLabel(null)",
+            "leave": "showProductInfo(false)|showLabel(null)",
+            "click": "translucent(\"Factory\", 0.5)&translucent(\"IdProductWareHouseIndoor\")&translucent(NODE)&showProductInfo(true, NODE)|showLabel(null)",
             "hover_in": "highlight(NODE, \"rgb(0,229,192)\")|showLabel(\"成品\", MOUSE_POS, NODE)",
             "hover_out": "highlight(NODE)|showLabel(null)"
           }
@@ -251,8 +251,8 @@
             "target": { "x": 0, "y": 2, "z": 0, "node": "NODE" }
           },
           "callbacks": {
-            "click": "translucent(\"Factory\", 0.5)&translucent(\"IdDormitoryIndoor\")&translucent(NODE)&showEmployeeInfo(MOUSE_POS, NODE)|showLabel(null)",
-            "leave": "showEmployeeInfo()|showLabel(null)",
+            "leave": "showEmployeeInfo(false)|showLabel(null)",
+            "click": "translucent(\"Factory\", 0.5)&translucent(\"IdDormitoryIndoor\")&translucent(NODE)&showEmployeeInfo(true, NODE)|showLabel(null)",
             "hover_in": "highlight(NODE, \"rgb(0,229,192)\")|showLabel(\"雇员\", MOUSE_POS, NODE)",
             "hover_out": "highlight(NODE)|showLabel(null)"
           }

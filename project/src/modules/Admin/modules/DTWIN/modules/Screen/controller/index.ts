@@ -149,46 +149,35 @@ class Controller {
       ModelState.label = { text: label };
     },
 
-    showMaterialInfo: (mousePos: unknown, node?: unknown) => {
-      if (mousePos === null || mousePos === undefined || node === undefined) {
-        ModelState.detail = null;
+    showMaterialInfo: (show: unknown, node?: unknown) => {
+      if (show !== true) {
+        ModelState.materialDetail = null;
         return;
       }
-      const slot = [...this.materialSlots, ...this.productSlots].find((s) => s.name === (node as THREE.Object3D).name);
-      const data = slot?.data;
-      const kind = slot ? (slot.data.type === "raw" ? "原材料" : "成品") : "物料";
-      const pos = mousePos as { x: number; y: number };
-      ModelState.detail = {
-        text: data ? `${kind} ${data.name}\n${kind === "原材料" ? "采购基准价" : "固定售价"}:${data.price}` : (node as THREE.Object3D).name,
-        x: pos.x + 14,
-        y: pos.y + 14,
+      const slot = this.materialSlots.find((s) => s.name === (node as THREE.Object3D).name);
+      ModelState.materialDetail = {
+        name: slot?.data.name ?? (node as THREE.Object3D).name,
+        price: slot?.data.price ?? null,
       };
     },
-    showProductInfo: (mousePos: unknown, node?: unknown) => {
-      if (mousePos === null || mousePos === undefined || node === undefined) {
-        ModelState.detail = null;
+    showProductInfo: (show: unknown, node?: unknown) => {
+      if (show !== true) {
+        ModelState.productDetail = null;
         return;
       }
       const slot = this.productSlots.find((s) => s.name === (node as THREE.Object3D).name);
-      const pos = mousePos as { x: number; y: number };
-      ModelState.detail = {
-        text: slot ? `成品 ${slot.data.name}\n固定售价:${slot.data.price}` : (node as THREE.Object3D).name,
-        x: pos.x + 14,
-        y: pos.y + 14,
+      ModelState.productDetail = {
+        name: slot?.data.name ?? (node as THREE.Object3D).name,
+        price: slot?.data.price ?? null,
       };
     },
-    showEmployeeInfo: (mousePos: unknown, node?: unknown) => {
-      if (mousePos === null || mousePos === undefined || node === undefined) {
-        ModelState.detail = null;
+    showEmployeeInfo: (show: unknown, node?: unknown) => {
+      if (show !== true) {
+        ModelState.employeeDetail = null;
         return;
       }
       const slot = this.employeeSlots.find((s) => s.name === (node as THREE.Object3D).name);
-      const pos = mousePos as { x: number; y: number };
-      ModelState.detail = {
-        text: slot ? `雇员 ${slot.data.displayName}` : (node as THREE.Object3D).name,
-        x: pos.x + 14,
-        y: pos.y + 14,
-      };
+      ModelState.employeeDetail = { name: slot?.data.displayName ?? (node as THREE.Object3D).name };
     },
 
     showEquipmentBasic: (mousePos: unknown, node?: unknown) => {
@@ -196,15 +185,15 @@ class Controller {
         ModelState.equipmentBasic = null;
         return;
       }
-      ModelState.equipmentBasic = this.EquipmentCardOf(node as THREE.Object3D, false, mousePos as { x: number; y: number });
+      ModelState.equipmentBasic = this.EquipmentCardOf(node as THREE.Object3D, false);
     },
-    showEquipmentInfo: async (mousePos: unknown, node?: unknown) => {
-      if (mousePos === null || mousePos === undefined || node === undefined) {
+    showEquipmentInfo: async (show: unknown, node?: unknown) => {
+      if (show !== true) {
         ModelState.equipmentInfo = null;
         return;
       }
       await this.EnsureWorkOrders(); // 详情卡的生产信息(工单/进度);拉取失败时工单字段保持空
-      ModelState.equipmentInfo = this.EquipmentCardOf(node as THREE.Object3D, true, mousePos as { x: number; y: number });
+      ModelState.equipmentInfo = this.EquipmentCardOf(node as THREE.Object3D, true);
     },
 
     showMaterialInventoryInfo: (show: unknown) => { void this.ToggleInventoryPanel("material", show); },
@@ -802,7 +791,7 @@ class Controller {
   }
 
 
-  private EquipmentCardOf(node: THREE.Object3D, detailed: boolean, pos: { x: number; y: number }): EquipmentCardState {
+  private EquipmentCardOf(node: THREE.Object3D, detailed: boolean): EquipmentCardState {
     const match = /^[A-Za-z]+(\d+)$/.exec(node.name);
     const index = match ? Number(match[1]) - 1 : -1;
     const eq = ModelState.equipments[index] ?? null;
@@ -816,8 +805,6 @@ class Controller {
       progressText = wo ? `${wo.completedQty}/${wo.qty}` : null;
     }
     return {
-      x: pos.x,
-      y: pos.y,
       name: node.name,
       displayName: eq?.name ?? node.name,
       status: eq?.status ?? "idle",
@@ -873,7 +860,9 @@ class Controller {
 
   private ClearInfoStates(): void {
     ModelState.label = null;
-    ModelState.detail = null;
+    ModelState.materialDetail = null;
+    ModelState.productDetail = null;
+    ModelState.employeeDetail = null;
     ModelState.equipmentBasic = null;
     ModelState.equipmentInfo = null;
     ModelState.leftPanel = null;

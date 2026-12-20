@@ -1,15 +1,19 @@
 <script setup lang="ts">
-// 数字孪生大屏(d8 v2):canvas 全幅 + 顶栏(返回/面包屑/刷新)+ 信息组件(悬停标签/设备卡/左侧面板)
-// + Loading 遮罩 + WebGL 降级提示。引擎生命周期由 controller 编排(Mount/Unmount);本组件纯展示。
+// 数字孪生大屏(d8 v2):canvas 全幅 + 顶栏(返回/面包屑/刷新)+ 信息组件(悬停标签/设备简卡/
+// 四张左侧详情卡/左侧面板)+ Loading 遮罩 + WebGL 降级提示。引擎生命周期由 controller 编排
+// (Mount/Unmount);本组件纯展示。
 import { onBeforeUnmount, onMounted, ref } from "vue";
 
 import Loading from "@/components/Loading/index.vue";
 
 import TwinController from "../controller";
 import { ModelState } from "../controller/model";
+import EmployeeCard from "../components/EmployeeCard/index.vue";
 import EquipmentCard from "../components/EquipmentCard/index.vue";
+import EquipmentDetail from "../components/EquipmentDetail/index.vue";
 import HoverLabel from "../components/HoverLabel/index.vue";
-import DetailLabel from "../components/DetailLabel/index.vue";
+import MaterialCard from "../components/MaterialCard/index.vue";
+import ProductCard from "../components/ProductCard/index.vue";
 import SidePanel from "../components/SidePanel/index.vue";
 
 const controller = TwinController.Inst;
@@ -60,9 +64,11 @@ onBeforeUnmount(() => {
     <p v-if="ModelState.error" class="screen__error">{{ ModelState.error }}</p>
     <Loading v-if="ModelState.loading" immediate position="absolute" teleport-to=".screen" />
     <HoverLabel />
-    <DetailLabel />
-    <EquipmentCard :detailed="false" />
-    <EquipmentCard :detailed="true" />
+    <EquipmentCard />
+    <EquipmentDetail />
+    <MaterialCard />
+    <ProductCard />
+    <EmployeeCard />
     <SidePanel />
   </main>
 </template>

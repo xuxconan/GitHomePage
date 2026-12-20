@@ -1,0 +1,31 @@
+// 左侧详情卡样式:页面左侧固定,情况窗口(SidePanel)右侧——left = SidePanel(36+220)+间距 16 = 272;
+// top 与 SidePanel 同沿(132,避让顶栏);观感对齐 SidePanel 深色卡。
+.detail-panel {
+  position: fixed;
+  top: 132px;
+  left: 272px;
+  z-index: 1100;
+  width: 220px;
+  padding: 12px 14px;
+  color: var(--color-text);
+  background: var(--color-bg-soft);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+
+  &__title {
+    margin: 0 0 8px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  &__row {
+    margin: 0;
+    padding: 4px 0;
+    font-size: 13px;
+    border-bottom: 1px dashed var(--color-border);
+
+    &:last-of-type {
+      border-bottom: none;
+    }
+  }
+}

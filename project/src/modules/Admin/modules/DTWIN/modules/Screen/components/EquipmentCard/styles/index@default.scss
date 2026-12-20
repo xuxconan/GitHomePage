@@ -1,4 +1,4 @@
-// 设备信息卡样式:跟随鼠标的深色卡片;详情卡加宽并展示工单/进度行。
+// 设备简卡样式:跟随鼠标的深色卡片(详情卡已拆至 EquipmentDetail)。
 .equip-card {
   position: fixed;
   z-index: 1200;
@@ -15,10 +15,6 @@
     margin: 4px 0;
   }
 
-  &.is-detailed {
-    min-width: 200px;
-  }
-
   &__name {
     font-weight: 600;
     font-size: 14px;
@@ -32,11 +28,5 @@
 
   &__status-value {
     color: var(--color-accent);
-  }
-
-  &__hint {
-    margin-top: 8px;
-    font-size: 12px;
-    color: var(--color-text-dim);
   }
 }

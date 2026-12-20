@@ -17,18 +17,26 @@ export interface LabelState {
   text: string;
 }
 
-/** 详情标签(showMaterialInfo/showProductInfo/showEmployeeInfo;固定在点击位置,
- *  独立于悬停标签通道——配置的 showLabel(null) 与详情并行时互不覆盖) */
-export interface DetailState {
-  text: string;
-  x: number;
-  y: number;
+/** 材料详情卡(showMaterialInfo;页面左侧固定——情况窗口右侧,v4 详情改版不再跟随鼠标;
+ *  price null = 实例槽未命中数据的兜底形态,只显示名称) */
+export interface MaterialDetailState {
+  name: string;
+  price: number | null;
 }
 
-/** 设备信息卡(showEquipmentBasic 简卡 / showEquipmentInfo 详情卡) */
+/** 成品详情卡(showProductInfo;页面左侧固定,price null = 兜底只显示名称) */
+export interface ProductDetailState {
+  name: string;
+  price: number | null;
+}
+
+/** 雇员详情卡(showEmployeeInfo;页面左侧固定) */
+export interface EmployeeDetailState {
+  name: string;
+}
+
+/** 设备信息卡(showEquipmentBasic 简卡 / showEquipmentInfo 详情卡;跟随坐标由组件取 mousePos) */
 export interface EquipmentCardState {
-  x: number;
-  y: number;
   name: string;
   displayName: string;
   status: string;
@@ -63,8 +71,12 @@ export const ModelState = reactive({
   mousePos: { x: 0, y: 0 } as MousePos,
   /** 悬停标签(showLabel;null = 不显示) */
   label: null as LabelState | null,
-  /** 详情标签(材料/成品/雇员点击详情;null = 不显示) */
-  detail: null as DetailState | null,
+  /** 材料详情卡(材料仓库层点击;null = 不显示) */
+  materialDetail: null as MaterialDetailState | null,
+  /** 成品详情卡(成品仓库层点击;null = 不显示) */
+  productDetail: null as ProductDetailState | null,
+  /** 雇员详情卡(宿舍层点击;null = 不显示) */
+  employeeDetail: null as EmployeeDetailState | null,
   /** 设备简单信息卡(hover;null = 不显示) */
   equipmentBasic: null as EquipmentCardState | null,
   /** 设备详情卡(click;null = 不显示) */
