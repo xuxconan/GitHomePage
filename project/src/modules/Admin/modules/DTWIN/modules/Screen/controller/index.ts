@@ -576,6 +576,7 @@ class Controller {
   /**
    * 进层 orbit 应用(v3 自动取景):配置机位(camera_position/target)只表达**方向**,
    * 距离按该层可见模型包围球适配视口(填满高度或宽度的 FILL_RATIO;node 缺省 = root 对准整个场景);
+   * 仅配 target 时相机位置不动、注视点缓动转向(叶子层"点击对准"交互);
    * 只配 distance/angle 时相机不动仅限滑轨。返回飞行 Promise(root 初始化处 await 落位后取快照)。
    */
   private async ApplyOrbitEnter(group: ParsedGroup, node: THREE.Object3D | null): Promise<void> {
@@ -614,6 +615,15 @@ class Controller {
         ...(resolved.angle ? { angle: resolved.angle } : {}),
       };
       await this.world.rig.flyTo(pose);
+    } else if (resolved.target) {
+      // 仅 target(叶子层"点击对准"交互,v3 用户裁决):相机位置不动,注视点缓动转向 target——
+      // 材料子层 orbit = { target: { node: "NODE", y: 2 } },点击哪个模型就对准哪个
+      await this.world.rig.flyTo({
+        position: this.world.camera.position.clone(),
+        target: new THREE.Vector3(resolved.target.x, resolved.target.y, resolved.target.z),
+        ...(resolved.distance ? { distance: resolved.distance } : {}),
+        ...(resolved.angle ? { angle: resolved.angle } : {}),
+      });
     } else {
       if (resolved.distance || resolved.angle) {
         this.world.rig.applyLimits({ ...(resolved.distance ? { distance: resolved.distance } : {}), ...(resolved.angle ? { angle: resolved.angle } : {}) });
