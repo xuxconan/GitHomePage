@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 数字孪生大屏(d8 v2):canvas 全幅 + 顶栏(返回/面包屑/刷新)+ 信息组件(悬停标签/设备简卡/
-// 四张左侧详情卡/左侧面板)+ Loading 遮罩 + WebGL 降级提示。引擎生命周期由 controller 编排
-// (Mount/Unmount);本组件纯展示。
+// PanelList 左侧窗口列表:情况窗口+四张详情卡自动排列)+ Loading 遮罩 + WebGL 降级提示。
+// 引擎生命周期由 controller 编排(Mount/Unmount);本组件纯展示。
 import { onBeforeUnmount, onMounted, ref } from "vue";
 
 import Loading from "@/components/Loading/index.vue";
@@ -13,6 +13,7 @@ import EquipmentCard from "../components/EquipmentCard/index.vue";
 import EquipmentDetail from "../components/EquipmentDetail/index.vue";
 import HoverLabel from "../components/HoverLabel/index.vue";
 import MaterialCard from "../components/MaterialCard/index.vue";
+import PanelList from "../components/PanelList/index.vue";
 import ProductCard from "../components/ProductCard/index.vue";
 import SidePanel from "../components/SidePanel/index.vue";
 
@@ -65,11 +66,14 @@ onBeforeUnmount(() => {
     <Loading v-if="ModelState.loading" immediate position="absolute" teleport-to=".screen" />
     <HoverLabel />
     <EquipmentCard />
-    <EquipmentDetail />
-    <MaterialCard />
-    <ProductCard />
-    <EmployeeCard />
-    <SidePanel />
+    <!-- 左侧窗口列表容器:显示中的窗口放入后自动排列(有情况窗口时详情在其右侧,无则靠左) -->
+    <PanelList>
+      <SidePanel />
+      <EquipmentDetail />
+      <MaterialCard />
+      <ProductCard />
+      <EmployeeCard />
+    </PanelList>
   </main>
 </template>
 
