@@ -1,5 +1,5 @@
 // 数字孪生域业务 API(d8):状态与仓库数据经既有 query.list 消费,服务端零变更(employees 为 r30 新资源)。
-import type { Equipment, InventoryItem, Material, WorkOrder } from "../../../../Server/core";
+import type { EmployeeProfile, Equipment, InventoryItem, Material, WorkOrder } from "../../../../Server/core";
 import { transportStub } from "../../../../../stub";
 
 /** 设备快照(状态联动:occupied/maintenance/idle → 材质与动画;主数据无 createdBy 不受限) */
@@ -22,7 +22,7 @@ export function QueryWorkOrders() {
   return transportStub.request<WorkOrder[]>("query.list", { resource: "workOrders" });
 }
 
-/** 员工列表(r30:暂投影未删除账户;雇员实体将来随迁;需 employee:list) */
+/** 员工列表(r30:暂投影未删除账户,雇员实体将来随迁;需 employee:list。v2.9/D43:投影带工号与工作状态) */
 export function QueryEmployees() {
-  return transportStub.request<{ id: string; displayName: string }[]>("query.list", { resource: "employees" });
+  return transportStub.request<EmployeeProfile[]>("query.list", { resource: "employees" });
 }

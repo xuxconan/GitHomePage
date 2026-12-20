@@ -2,7 +2,17 @@
 // 左侧信息面板(showMaterialInventoryInfo / showProductInventoryInfo / showEmployeeDormitoryInfo
 // 契约的组件承载):仓库/宿舍的状态窗口;直连 ModelState 响应式状态。
 // 位置由 PanelList 容器统一排列(v4 改版),本组件只管内容观感。
+// 宿舍行(v2.9/D43)= 姓名 + 工作状态(人不可能有多个,不显示数量);仓库行 = 名称 + 数量。
 import { ModelState } from "../../controller/model";
+
+const WORK_STATUS_TEXT: Record<string, string> = {
+  on_duty: "在岗",
+  rest: "休息",
+};
+
+function workStatusText(status: string | undefined): string {
+  return status === undefined ? "—" : WORK_STATUS_TEXT[status] ?? status;
+}
 </script>
 
 <template>
@@ -11,7 +21,8 @@ import { ModelState } from "../../controller/model";
     <ul class="side-panel__rows">
       <li v-for="row in ModelState.leftPanel.rows" :key="row.name" class="side-panel__row">
         <span>{{ row.name }}</span>
-        <span>{{ row.qty }}</span>
+        <span v-if="ModelState.leftPanel!.kind === 'dormitory'">{{ workStatusText(row.status) }}</span>
+        <span v-else>{{ row.qty }}</span>
       </li>
       <li v-if="ModelState.leftPanel.rows.length === 0" class="side-panel__row side-panel__empty">暂无数据</li>
     </ul>

@@ -30,9 +30,10 @@ export interface ProductDetailState {
   price: number | null;
 }
 
-/** 雇员详情卡(showEmployeeInfo;页面左侧固定) */
+/** 雇员详情卡(showEmployeeInfo;页面左侧固定,v2.9/D43 起带工号) */
 export interface EmployeeDetailState {
   name: string;
+  employeeNo: string;
 }
 
 /** 设备信息卡(showEquipmentBasic 简卡 / showEquipmentInfo 详情卡;跟随坐标由组件取 mousePos) */
@@ -46,11 +47,13 @@ export interface EquipmentCardState {
   progressText: string | null;
 }
 
-/** 左侧信息面板(showMaterialInventoryInfo / showProductInventoryInfo / showEmployeeDormitoryInfo) */
+/** 左侧信息面板(showMaterialInventoryInfo / showProductInventoryInfo / showEmployeeDormitoryInfo)。
+ *  rows.qty 为仓库行的数量;宿舍层(v2.9/D43)不显示数量(人不可能有多个)——行带 status(工作状态
+ *  原始枚举 on_duty/rest,由组件映射中文) */
 export interface LeftPanelState {
   kind: "material" | "product" | "dormitory";
   title: string;
-  rows: { name: string; qty: number }[];
+  rows: { name: string; qty: number; status?: string }[];
   /** 仓库/宿舍容纳上限(领域无此概念,演示常量——将来领域扩展后由接口提供) */
   capacity: number;
 }

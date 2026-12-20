@@ -6,7 +6,7 @@
 import * as THREE from "three";
 
 import type { CameraPose } from "../engine/camera-rig";
-import type { Equipment, InventoryItem, Material, WorkOrder } from "../../../../Server/core";
+import type { EmployeeProfile, Equipment, InventoryItem, Material, WorkOrder } from "../../../../Server/core";
 import type { ExprVars } from "../engine/callback-expr";
 import type { TwinSetting } from "../engine/schema";
 import type { FullOrbit, Vec3 } from "../engine/orbit";
@@ -56,7 +56,7 @@ class Controller {
   private equipmentSlots: Array<{ name: string; object: THREE.Object3D; data: Equipment }> = [];
   private materialSlots: Array<{ name: string; object: THREE.Object3D; data: Material }> = [];
   private productSlots: Array<{ name: string; object: THREE.Object3D; data: Material }> = [];
-  private employeeSlots: Array<{ name: string; object: THREE.Object3D; data: { id: string; displayName: string } }> = [];
+  private employeeSlots: Array<{ name: string; object: THREE.Object3D; data: EmployeeProfile }> = [];
   private equipmentsLoaded = false;
   private materialsLoaded = false;
   private productsLoaded = false;
@@ -177,7 +177,10 @@ class Controller {
         return;
       }
       const slot = this.employeeSlots.find((s) => s.name === (node as THREE.Object3D).name);
-      ModelState.employeeDetail = { name: slot?.data.displayName ?? (node as THREE.Object3D).name };
+      ModelState.employeeDetail = {
+        name: slot?.data.displayName ?? (node as THREE.Object3D).name,
+        employeeNo: slot?.data.employeeNo ?? "—",
+      };
     },
 
     showEquipmentBasic: (mousePos: unknown, node?: unknown) => {
@@ -327,7 +330,7 @@ class Controller {
       case "employees": {
         const r = await QueryEmployees();
         if (r.code !== 0) throw new Error(`员工数据获取失败: code=${r.code}`);
-        const list = r.data as { id: string; displayName: string }[];
+        const list = r.data as EmployeeProfile[];
         const instances: THREE.Object3D[] = [];
         for (let i = 0; i < list.length; i++) {
           const inst = await instantiatePrefab(this.prefabFileOf(EMPLOYEE_PREFAB_KEY));
@@ -850,10 +853,11 @@ class Controller {
     }
     const r = await QueryEmployees();
     if (r.code !== 0) throw new Error("员工数据获取失败");
+    // 宿舍行 = 姓名 + 工作状态(v2.9/D43):不显示数量(人不可能有多个),数量仅仓库行使用
     ModelState.leftPanel = {
       kind: "dormitory",
       title: this.stack[this.stack.length - 1]?.group.layer_name ?? "员工宿舍",
-      rows: (r.data as { id: string; displayName: string }[]).map((e) => ({ name: e.displayName, qty: 1 })),
+      rows: (r.data as EmployeeProfile[]).map((e) => ({ name: e.displayName, qty: 1, status: e.workStatus })),
       capacity: DEMO_CAPACITY,
     };
   }
