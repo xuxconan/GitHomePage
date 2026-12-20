@@ -72,10 +72,15 @@ export function createQueryService() {
     if (name === "users") {
       return ok(db.users.map((u) => ({ id: u.id, displayName: u.displayName })));
     }
-    // 员工列表（d8 宿舍展示的数据接口，2026-12-16）：暂投影未删除账户的 { id, displayName }（雇员 = 在职账户），
-    // 真正的雇员实体将来落地，接口与权限随迁（架构 r30 / d8 文档 §6.1）；不做管理范围过滤——宿舍展示的是公司全员
+    // 员工列表（d8 宿舍展示的数据接口，2026-12-16）：暂投影未删除账户（雇员 = 在职账户），
+    // 真正的雇员实体将来落地，接口与权限随迁（架构 r30 / d8 文档 §6.1）；不做管理范围过滤——宿舍展示的是公司全员。
+    // v2.9（D43）：投影扩为 { id, displayName, employeeNo, workStatus }——宿舍情况窗口显示姓名+工作状态、雇员详情卡显示姓名+工号
     if (name === "employees") {
-      return ok(db.users.filter((u) => u.deleted !== true).map((u) => ({ id: u.id, displayName: u.displayName })));
+      return ok(
+        db.users
+          .filter((u) => u.deleted !== true)
+          .map((u) => ({ id: u.id, displayName: u.displayName, employeeNo: u.employeeNo, workStatus: u.workStatus })),
+      );
     }
     const source = name === "accounts" ? db.users : name === "roles" ? db.roles : db[name as DbResource];
     let rows = source as unknown as ReadonlyArray<Record<string, unknown>>;

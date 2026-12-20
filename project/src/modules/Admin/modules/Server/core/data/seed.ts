@@ -2,6 +2,7 @@
 // admin 密码固定为 88888888，其余演示账户统一 123456，以下常量为其 SHA-256 hex（D15/C13）——
 // 散列算法与种子强耦合：更换 hash 注入必须用同算法重算常量（单测把守一致性）。
 // 生产环境应加盐慢哈希（bcrypt/argon2），属真实后端职责。
+import { employeeNoOf } from "../domain/employee";
 import { subtreeOf } from "../domain/permissions";
 import type { DataScope, FactoryDb, Role, User } from "../domain/types";
 import { DB_VERSION } from "./storage";
@@ -35,7 +36,12 @@ function role(id: string, name: string, level: number, dataScope: DataScope, per
 function user(
   id: string, username: string, passwordHash: string, passwordCipher: string, phone: string, displayName: string, roleId: string,
 ): User {
-  return { id, username, passwordHash, passwordCipher, phone, displayName, roleIds: [roleId], deleted: false, createdAt: NOW, updatedAt: NOW };
+  return {
+    id, username, passwordHash, passwordCipher, phone, displayName,
+    employeeNo: employeeNoOf(NOW, id), // 工号（v2.9/D43）：种子 createdAt=0 → EMP197001010001 起，规则一致性优先
+    workStatus: "on_duty", // 工作状态（v2.9/D43）：默认在岗
+    roleIds: [roleId], deleted: false, createdAt: NOW, updatedAt: NOW,
+  };
 }
 
 export function buildSeedDb(): FactoryDb {

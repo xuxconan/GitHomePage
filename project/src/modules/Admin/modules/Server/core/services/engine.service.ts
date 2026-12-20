@@ -4,6 +4,7 @@
 import type { BusinessResult, CommandContext, CommandType } from "../dtos";
 import { ok } from "../dtos";
 import { buildSeedDb } from "../data/seed";
+import { employeeNoOf } from "../domain/employee";
 import { ERROR_CODE, fail, isDomainError } from "../domain/error-codes";
 import {
   canManageAccount,
@@ -820,6 +821,8 @@ export function createEngineService(
         passwordCipher: a.passwordCipher, // 密码密文（D39）：仅供超管查看密码，不参与登录比对
         phone,
         displayName: a.displayName.trim(),
+        employeeNo: employeeNoOf(at, id), // 工号（v2.9/D43）：创建日期 + id 序号，随 id 唯一、创建后不可修改
+        workStatus: "on_duty", // 工作状态（v2.9/D43）：默认在岗（本期无修改命令入口）
         roleIds,
         deleted: false,
         createdAt: at,

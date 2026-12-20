@@ -154,6 +154,8 @@ export interface Eco extends AuditFields {
   status: EcoStatus;
 }
 
+export type WorkStatus = "on_duty" | "rest"; // 工作状态（v2.9/D43）：在岗 / 休息
+
 export interface User {
   readonly id: string; // U-001 递增
   readonly username: string; // 登录名：3~20 位字母/数字/下划线，未删除账户内唯一；创建后不可修改（D33）
@@ -161,6 +163,8 @@ export interface User {
   passwordCipher: string; // 密码密文（D39，仅演示环境）：可逆加密的密码，供超管"查看密码"时解密显示；与 passwordHash 同步写入（I19），不参与登录比对
   phone: string; // 未删除账户内唯一，短信登录标识（D17）；账户管理里可修改
   displayName: string;
+  readonly employeeNo: string; // 工号（v2.9/D43）：创建时生成 EMP{yyyymmdd}{id 序号 4 位}（employeeNoOf），随 id 唯一、创建后不可修改、不参与登录
+  workStatus: WorkStatus; // 工作状态（v2.9/D43）：创建默认 on_duty；本期无修改命令入口，仅查询展示
   roleIds: string[];
   deleted: boolean; // 软删除标记（D33，口径同 D25）：删除后不可登录、不可被管理
   createdAt: number;
@@ -171,6 +175,14 @@ export interface User {
 export interface UserName {
   readonly id: string;
   readonly displayName: string;
+}
+
+/** 雇员列表的一行（query.list("employees")，r30/v2.9-D43）：数字孪生宿舍展示用的账户投影（雇员 = 在职账户） */
+export interface EmployeeProfile {
+  readonly id: string;
+  readonly displayName: string;
+  readonly employeeNo: string;
+  readonly workStatus: WorkStatus;
 }
 
 export type DataScope = "all" | "department" | "own";

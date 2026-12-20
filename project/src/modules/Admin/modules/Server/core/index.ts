@@ -187,6 +187,7 @@ export type {
   InventoryItem,
   InventoryMovement,
   Material,
+  EmployeeProfile,
   ProductionOrder,
   PurchaseOrder,
   Role,
@@ -195,6 +196,7 @@ export type {
   User,
   UserName,
   WorkOrder,
+  WorkStatus,
 } from "./domain/types";
 export type {
   BusinessResult,

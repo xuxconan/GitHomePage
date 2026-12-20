@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createCore } from "@/modules/Admin/modules/Server/core";
 import { buildSeedDb } from "@/modules/Admin/modules/Server/core/data/seed";
-import { createMemoryStorage, STORAGE_KEYS, type StorageAdapter } from "@/modules/Admin/modules/Server/core/data/storage";
+import { createMemoryStorage, DB_VERSION, STORAGE_KEYS, type StorageAdapter } from "@/modules/Admin/modules/Server/core/data/storage";
 
 describe("storage 存储适配", () => {
   afterEach(() => {
@@ -39,7 +39,7 @@ describe("storage 存储适配", () => {
     const raw = storage.get(STORAGE_KEYS.data);
     expect(raw).not.toBeNull();
     const db = JSON.parse(raw!) as { version: number; materials: unknown[] };
-    expect(db.version).toBe(3);
+    expect(db.version).toBe(DB_VERSION); // 跟随常量(v4 = D43 工号/工作状态形状)
     expect(db.materials).toHaveLength(5);
     expect(storage.get(STORAGE_KEYS.session)).toBeNull(); // 会话独立，不随种子写入
   });
@@ -61,7 +61,7 @@ describe("storage 存储适配", () => {
     createCore({ storage });
     expect(warn).toHaveBeenCalled();
     const db = JSON.parse(storage.get(STORAGE_KEYS.data)!) as { version: number; users: unknown[] };
-    expect(db.version).toBe(3);
+    expect(db.version).toBe(DB_VERSION);
     expect(db.users).toHaveLength(9); // 已重建为当前版本的种子
   });
 
