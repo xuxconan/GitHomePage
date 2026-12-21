@@ -27,13 +27,19 @@ function loadTemplate(file: string): Promise<THREE.Object3D> {
   templates.set(file, task);
   // 装载时强制开启所有材质的 transparent(用户裁决):编辑器导出的材质默认未勾选透明,
   // 运行时从 false 切 true 的半透明切换存在渲染不生效的问题——创建即透明则切换可靠;
-  // opacity 保持原值(1),不影响常态不透明观感
+  // opacity 保持原值(1),不影响常态不透明观感。
+  // 强制前把编辑器原始 opacity 记入 userData(Material.clone 深拷贝 userData,跨实例克隆存活)——
+  // 恢复不透明时据此分流:原 opacity<1 保留透明预设(如 0.3 玻璃),≥1 回不透明队列(setSubtreeOpacity)
   task.then((template) => {
     template.traverse((obj) => {
       const mesh = obj as THREE.Mesh;
       if (!(mesh as THREE.Mesh).isMesh) return;
       const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      for (const m of list) (m as THREE.Material).transparent = true;
+      for (const m of list) {
+        const mat = m as THREE.Material & { userData: Record<string, unknown> };
+        mat.userData.__modelOpacity = mat.opacity;
+        mat.transparent = true;
+      }
     });
   });
   return task;

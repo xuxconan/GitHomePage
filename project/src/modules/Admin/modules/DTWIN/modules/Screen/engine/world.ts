@@ -69,6 +69,9 @@ export class TwinWorld {
     this.composer.addPass(new OutputPass());
 
     this.rig = new CameraRig(this.camera, this.renderer.domElement);
+    // 调试辅助:controls 引用挂 window(类型声明见 env.d.ts)——控制台直设 position/target 摆机位
+    // (仅改 __twinCamera.rotation 会被 controls.update() 的 lookAt 每帧覆盖,须配合 __twinControls.target)
+    window.__twinControls = this.rig.controls;
     // 安全初始位姿:相机与注视点不重合(零距离 offset 会让 OrbitControls 解球坐标产生 NaN 永久污染相机);
     // 此位姿同时作为"初始相机快照"(root orbit 未配置时,返回链的 position/target 兜底)
     this.camera.position.set(60, 40, 60);
@@ -129,5 +132,6 @@ export class TwinWorld {
     this.frameHooks = [];
     delete window.__twinScene; // 调试引用随场景销毁清除
     delete window.__twinCamera;
+    delete window.__twinControls;
   }
 }

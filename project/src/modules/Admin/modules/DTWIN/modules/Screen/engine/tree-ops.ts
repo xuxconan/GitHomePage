@@ -25,8 +25,17 @@ export function setSubtreeVisible(scene: THREE.Scene, root: SubtreeRoot, visible
 }
 
 /** translucent:子树全部 Mesh 的不透明度按 alpha 生效(0~1)。
- *  模型自带透明性的材质(编辑器预开 transparent)首次遇到时记录原始形态到 userData;
- *  alpha < 1 → 字面半透明;alpha ≥ 1 → **恢复模型原始透明度**(保留编辑器预设,如 0.3 玻璃),而非字面 1。 */
+ *  模型原始 opacity 由 loader 记录于材质 userData(__modelOpacity,强制 transparent 前落账;
+ *  首遇无记录时兜底记当前值)。分流:
+ *  alpha < 1 → 字面半透明:transparent=true + **depthWrite=false**(bug2 根因修复,3D 惯例做法)——
+ *  全部材质同处透明队列,若透明面仍写深度,先画的面把后画的物体整体深度剔除(排序随视角翻转 →
+ *  "实心楼/透视到 indoor 底下"类症状),关闭后谁也剔不掉谁,统一按中心距离从远到近排序混合;
+ *  alpha ≥ 1 → 按原始 opacity 分流恢复:原 opacity < 1 为编辑器预设真透明(如 0.3 玻璃)——保留
+ *  transparent=true + depthWrite=false(排序混合且不剔别人);原 opacity ≥ 1 为原始不透明——
+ *  transparent=**false** + depthWrite=true **回不透明队列**(从前到后先画+写深度,半透明物体在后被
+ *  正确剔除、在前正确混合,标准管线)。**回队列是关键**:transparent=true 且 α=1 的"恢复态"仍留在
+ *  透明队列按中心距离排序,落在半透明物体之后(更近)时用不透明像素整片覆盖先画者——Indoor/聚焦
+ *  设备排序翻转即产生"底座/整台设备/大片材料消失、面板只剩实体背景处"类症状。 */
 export function setSubtreeOpacity(scene: THREE.Scene, root: SubtreeRoot, alpha: number): boolean {
   const rootObj = resolveSubtreeRoot(scene, root);
   if (!rootObj) return false;
@@ -36,17 +45,21 @@ export function setSubtreeOpacity(scene: THREE.Scene, root: SubtreeRoot, alpha: 
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     for (const m of mats) {
       if (!m) continue;
-      const mat = m as THREE.MeshStandardMaterial & { __modelTransparent?: boolean; __modelOpacity?: number };
-      if (mat.__modelTransparent === undefined) {
-        mat.__modelTransparent = mat.transparent;
-        mat.__modelOpacity = mat.opacity;
-      }
+      const mat = m as THREE.MeshStandardMaterial & { userData: Record<string, unknown> };
+      if (mat.userData.__modelOpacity === undefined) mat.userData.__modelOpacity = mat.opacity;
+      const modelOpacity = mat.userData.__modelOpacity as number;
       if (alpha < 1) {
         mat.transparent = true;
         mat.opacity = alpha;
+        mat.depthWrite = false; // 透明面不写深度:按排序混合,无互相剔除(半透明观感随角度稳定的根)
+      } else if (modelOpacity < 1) {
+        mat.transparent = true; // 编辑器预设真透明(如 0.3 玻璃):保留透明队列排序混合
+        mat.opacity = modelOpacity;
+        mat.depthWrite = false;
       } else {
-        mat.transparent = mat.__modelTransparent === true;
-        mat.opacity = mat.__modelOpacity ?? 1;
+        mat.transparent = false; // 原始不透明:回不透明队列(标准管线,见函数头注释)
+        mat.opacity = modelOpacity;
+        mat.depthWrite = true;
       }
       mat.needsUpdate = true; // 强制刷新(用户裁决):运行时切 transparent/opacity 存在渲染不生效的情况
     }

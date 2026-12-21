@@ -33,6 +33,8 @@ declare global {
     __twinScene?: Scene;
     /** DTWIN 调试：数字孪生相机引用（与 __twinScene 同步挂载/清除） */
     __twinCamera?: PerspectiveCamera;
+    /** DTWIN 调试：OrbitControls 引用（与 __twinCamera 同步挂载/清除）——控制台直设 position/target 摆机位（仅改 rotation 会被 lookAt 每帧覆盖） */
+    __twinControls?: { target: { copy(v: { x: number; y: number; z: number }): void }; update(): void };
   }
 }
 
