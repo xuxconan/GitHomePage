@@ -874,8 +874,6 @@ class Controller {
     this.workOrders = [];
   }
 
-  // ── 设备详情卡打开时拉工单快照(在 showEquipmentInfo 之前由配置 click 调用亦可;此处供 controller 内部) ──
-
   /** 会话清理(r26 清理链):引擎销毁 + Model 数据态归零——登出/会话失效/切换账号时由 ResetAll() 调用 */
   Reset(): void {
     this.Unmount();
