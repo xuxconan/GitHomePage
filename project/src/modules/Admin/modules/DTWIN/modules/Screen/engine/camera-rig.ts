@@ -52,6 +52,16 @@ export class CameraRig {
     resolve: () => void;
   } | null = null;
 
+  /** 飞行前滑轨限制快照(flyTo 期间临时解除限制,结束恢复——见 flyTo 注释) */
+  private savedLimits: {
+    minDistance: number;
+    maxDistance: number;
+    minPolarAngle: number;
+    maxPolarAngle: number;
+    minAzimuthAngle: number;
+    maxAzimuthAngle: number;
+  } | null = null;
+
   constructor(camera: THREE.PerspectiveCamera, domElement: HTMLElement) {
     this.controls = new OrbitControls(camera, domElement);
     this.controls.enableDamping = true;
@@ -131,13 +141,33 @@ export class CameraRig {
     return tExit > 0 && tExit >= tEnter ? tExit : 0;
   }
 
-  /** 关注切换:缓动飞往位姿,完成时应用限制;重复调用以最后一次为准(前一飞行立即落位) */
+  /** 关注切换:缓动飞往位姿,完成时应用限制;重复调用以最后一次为准(前一飞行立即落位)。
+   *  飞行期间**临时解除滑轨限制**(快照 savedLimits,结束恢复):若保留旧层限制,update() 每帧
+   *  把 tween 位置 clamp 进旧滑轨球面——返回路径目标距离超旧层 max 时轨迹被截断、相机卡在球面
+   *  上停滞,末帧 applyLimits+落位瞬间跳到目标(设备→车间返回跳跃 bug 的根;数值实锤:卡滞点
+   *  距注视点 ≈9.96 ≈ 设备层 maxDistance 10)。解除后轨迹全程忠实,结束恢复快照并应用目标位姿
+   *  自带限制——目标位姿数值均在自身限制内,落地无修正跳变。 */
   flyTo(pose: CameraPose, duration = 900): Promise<void> {
     if (this.flying) {
       // 上一次飞行立即落位,避免两段 tween 叠加抖动
       this.finishFlying();
     }
-    this.controls.enabled = false;
+    const c = this.controls;
+    this.savedLimits = {
+      minDistance: c.minDistance,
+      maxDistance: c.maxDistance,
+      minPolarAngle: c.minPolarAngle,
+      maxPolarAngle: c.maxPolarAngle,
+      minAzimuthAngle: c.minAzimuthAngle,
+      maxAzimuthAngle: c.maxAzimuthAngle,
+    };
+    c.minDistance = 0.001; // 防 tween 轨迹精确穿过注视点时解球坐标产生 NaN(0 距离),同时不限制飞行轨迹
+    c.maxDistance = 10000;
+    c.minPolarAngle = 0;
+    c.maxPolarAngle = Math.PI;
+    c.minAzimuthAngle = -Infinity;
+    c.maxAzimuthAngle = Infinity;
+    c.enabled = false;
     return new Promise<void>((resolve) => {
       this.flying = {
         fromPos: this.controls.object.position.clone(),
@@ -169,11 +199,26 @@ export class CameraRig {
     const f = this.flying;
     if (!f) return;
     this.flying = null;
+    this.restoreLimits(); // 先恢复飞行前限制(applyLimits 只覆盖 pose 声明的字段——叶子层 target-only 无 distance/angle 时保持飞行前限制)
     this.controls.object.position.copy(f.toPos);
     this.controls.target.copy(f.toTarget);
-    this.applyLimits({ distance: f.pose.distance, angle: f.pose.angle });
+    this.applyLimits({ distance: f.pose.distance, angle: f.pose.angle }); // 目标位姿的滑轨限制
     this.controls.enabled = true;
     f.resolve();
+  }
+
+  /** 恢复 flyTo 前的滑轨限制快照(与 savedLimits 快照配对) */
+  private restoreLimits(): void {
+    const s = this.savedLimits;
+    if (!s) return;
+    this.savedLimits = null;
+    const c = this.controls;
+    c.minDistance = s.minDistance;
+    c.maxDistance = s.maxDistance;
+    c.minPolarAngle = s.minPolarAngle;
+    c.maxPolarAngle = s.maxPolarAngle;
+    c.minAzimuthAngle = s.minAzimuthAngle;
+    c.maxAzimuthAngle = s.maxAzimuthAngle;
   }
 
   dispose(): void {
