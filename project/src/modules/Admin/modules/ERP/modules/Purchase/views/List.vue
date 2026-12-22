@@ -223,6 +223,7 @@ onMounted(() => {
       <template v-if="current">
         <dl class="doc-list__meta">
           <div><dt>供应商</dt><dd>{{ current.supplier }}</dd></div>
+          <div><dt>发货地址</dt><dd>{{ current.shipFrom?.text ?? "—" }}</dd></div>
           <div><dt>状态</dt><dd>{{ STATUS_META[current.status]?.label ?? current.status }}</dd></div>
           <div><dt>创建人</dt><dd>{{ controller.NameOf(current.createdBy) }} · {{ formatDateTime(current.createdAt) }}</dd></div>
           <div><dt>审核人</dt><dd>{{ controller.NameOf(current.reviewedBy) }}</dd></div>

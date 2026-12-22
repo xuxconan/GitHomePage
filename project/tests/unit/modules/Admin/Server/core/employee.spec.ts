@@ -66,8 +66,8 @@ describe("运行期生成与查询投影（D43）", () => {
   });
 });
 
-describe("存储版本（D43）", () => {
-  it("DB_VERSION = 4：工号与工作状态进入持久化形状（版本不等即重建种子）", () => {
-    expect(DB_VERSION).toBe(4);
+describe("存储版本（D43 起）", () => {
+  it("DB_VERSION = 5：v4 工号与工作状态、v5 suppliers 字典 + PurchaseOrder.shipFrom 进入持久化形状（版本不等即重建种子）", () => {
+    expect(DB_VERSION).toBe(5);
   });
 });

@@ -50,7 +50,7 @@ describe("dispatch 命令总线（po:create 端到端）", () => {
 
   it("未登录 → 1001 FORBIDDEN 且零副作用（I13）；匿名 query.list → 8004 NO_SESSION", async () => {
     const r = await call(h.core, "po.create", {
-      supplier: "宝山钢铁",
+      supplier: "吴淞冶金",
       lines: [{ materialCode: "A", qty: 100 }],
     });
     expect(r.status).toBe(200);
@@ -125,15 +125,15 @@ describe("dispatch 命令总线（po:create 端到端）", () => {
   });
 
   it("字段校验（2xxx 采购域）：空行 2002 / 未知物料 2004 / 成品物料 2005", async () => {
-    const empty = await call(h.core, "po.create", { supplier: "宝钢", lines: [] });
+    const empty = await call(h.core, "po.create", { supplier: "吴淞冶金", lines: [] });
     expect(empty.body?.code).toBe(ERROR_CODE.PO_LINES_EMPTY);
     const unknown = await call(h.core, "po.create", {
-      supplier: "宝钢",
+      supplier: "吴淞冶金",
       lines: [{ materialCode: "XX", qty: 1 }],
     });
     expect(unknown.body?.code).toBe(ERROR_CODE.PO_MATERIAL_NOT_FOUND);
     const finished = await call(h.core, "po.create", {
-      supplier: "宝钢",
+      supplier: "吴淞冶金",
       lines: [{ materialCode: "AA", qty: 1 }],
     });
     expect(finished.body?.code).toBe(ERROR_CODE.PO_MATERIAL_NOT_RAW); // 采购单仅采原料（§3 create 约定）
@@ -141,13 +141,13 @@ describe("dispatch 命令总线（po:create 端到端）", () => {
 
   it("成功路径：发号 PO-0001 → PO-0002（多行可同采 A+B），draft 价格恒 0", async () => {
     const r1 = await call(h.core, "po.create", {
-      supplier: "宝山钢铁",
+      supplier: "吴淞冶金",
       lines: [{ materialCode: "A", qty: 100 }],
     });
     expect(r1.status).toBe(200);
     expect(r1.body).toMatchObject({ code: 0, data: { id: "PO-0001" } });
     const r2 = await call(h.core, "po.create", {
-      supplier: "武汉钢材",
+      supplier: "通州建材",
       lines: [
         { materialCode: "A", qty: 30 },
         { materialCode: "B", qty: 20 },
@@ -164,7 +164,7 @@ describe("dispatch 命令总线（po:create 端到端）", () => {
   it("校验失败零副作用：序号不推进、不产生单据（事务性）", async () => {
     const before = (readDataDb(h.storage).seq as Record<string, number>).po;
     const r = await call(h.core, "po.create", {
-      supplier: "任意",
+      supplier: "华东原料",
       lines: [{ materialCode: "NOPE", qty: 1 }],
     });
     expect(r.body?.code).toBe(ERROR_CODE.PO_MATERIAL_NOT_FOUND);
@@ -182,13 +182,13 @@ describe("dispatch 命令总线（po:create 端到端）", () => {
 
     const r2 = await call(h.core, "po.update", {
       id: "PO-0001",
-      supplier: "修改后的供应商",
+      supplier: "姑苏化工",
       lines: [{ materialCode: "A", qty: 80 }],
     });
     expect(r2.body?.code).toBe(0);
     const afterUpdate = (readDataDb(h.storage).purchaseOrders as { id: string; status: string; supplier: string }[]).find((o) => o.id === "PO-0001");
     expect(afterUpdate?.status).toBe("pending"); // v1.2-r13 回归：编辑后重归待审核（handler 须自行落状态）
-    expect(afterUpdate?.supplier).toBe("修改后的供应商");
+    expect(afterUpdate?.supplier).toBe("姑苏化工");
   });
 
   it("po.delete（D22 修订/D25 软删除）：pending 置 deleted 标记且查询不可见；approved → 2008 专用码（不走转移表）", async () => {
@@ -221,7 +221,7 @@ describe("dispatch 命令总线（po:create 端到端）", () => {
     // 造数据：PO-0001 审核通过（approvedAt=当前时钟）；推进时钟再造 PO-0003 pending（createdAt 更晚）
     await call(h.core, "po.audit", { id: "PO-0001", pass: true });
     h.clock.advance(60_000);
-    await call(h.core, "po.create", { supplier: "排序测试", lines: [{ materialCode: "A", qty: 5 }] }); // PO-0003 pending
+    await call(h.core, "po.create", { supplier: "昆山精密", lines: [{ materialCode: "A", qty: 5 }] }); // PO-0003 pending
 
     // approvedAt 升序：pending（无键）排最后
     const asc = await call(h.core, "query.list", { resource: "purchaseOrders", sort: { field: "approvedAt", order: "asc" } });
@@ -265,5 +265,38 @@ describe("dispatch 命令总线（po:create 端到端）", () => {
     for (const user of users) {
       expect(Object.keys(user).sort()).toEqual(["displayName", "id"]);
     }
+  });
+
+  it("供应商字典化（2026-12-22）：未知供应商 2009 专用码且零副作用；shipFrom 按字典随单快照；编辑重快照；suppliers 查询资源可查", async () => {
+    // 字典资源（免权限点需登录态，同 employees 先例）
+    const dict = await call(h.core, "query.list", { resource: "suppliers" });
+    expect(dict.body?.code).toBe(0);
+    const suppliers = dict.body?.data as { name: string; address: { text: string; lng: number; lat: number } }[];
+    expect(suppliers.length).toBeGreaterThanOrEqual(8); // 种子字典 8 家
+
+    // 未知供应商 → 2009，序号不推进（事务性）
+    const seqBefore = (readDataDb(h.storage).seq as Record<string, number>).po;
+    const unknown = await call(h.core, "po.create", { supplier: "不存在的供应商", lines: [{ materialCode: "A", qty: 1 }] });
+    expect(unknown.body?.code).toBe(ERROR_CODE.PO_SUPPLIER_NOT_FOUND);
+    expect((readDataDb(h.storage).seq as Record<string, number>).po).toBe(seqBefore);
+
+    // 命中字典 → 坐标由服务端快照落账（客户端不传地址），随单冻结
+    const picked = suppliers[0]!;
+    const r = await call(h.core, "po.create", { supplier: picked.name, lines: [{ materialCode: "A", qty: 1 }] });
+    expect(r.body?.code).toBe(0);
+    const createdId = (r.body!.data as { id: string }).id;
+    const created = (readDataDb(h.storage).purchaseOrders as { id: string; supplier: string; shipFrom: { text: string; lng: number; lat: number } }[])
+      .find((o) => o.id === createdId);
+    expect(created?.supplier).toBe(picked.name);
+    expect(created?.shipFrom).toEqual(picked.address);
+
+    // 编辑改选他供应商 → 按新字典项重新快照（重归待审核语义不变，D21）
+    const other = suppliers[1]!;
+    const upd = await call(h.core, "po.update", { id: createdId, supplier: other.name, lines: [{ materialCode: "A", qty: 1 }] });
+    expect(upd.body?.code).toBe(0);
+    const afterUpdate = (readDataDb(h.storage).purchaseOrders as { id: string; supplier: string; shipFrom: { text: string; lng: number; lat: number } }[])
+      .find((o) => o.id === createdId);
+    expect(afterUpdate?.supplier).toBe(other.name);
+    expect(afterUpdate?.shipFrom).toEqual(other.address);
   });
 });

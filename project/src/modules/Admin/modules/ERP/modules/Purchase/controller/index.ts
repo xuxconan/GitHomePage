@@ -2,7 +2,7 @@
 // 错误提示词一律读 ERROR_MESSAGES（服务端只回码，C14）；命令成功后整体重查列表（本地不改行数据）。
 import AdminController from "../../../../../controller";
 
-import type { BusinessResult, Material, PurchaseOrder, UserName } from "../../../../Server/core";
+import type { BusinessResult, Material, PurchaseOrder, Supplier, UserName } from "../../../../Server/core";
 
 
 import Model from "./model";
@@ -14,6 +14,7 @@ import {
   DeletePo,
   QueryMaterials,
   QueryPurchaseOrders,
+  QuerySuppliers,
   QueryUsers,
   ReceivePo,
   UpdatePo,
@@ -28,6 +29,7 @@ class Controller {
   Acting = Model.Inst.Acting;
   Error = Model.Inst.Error;
   Materials = Model.Inst.Materials;
+  Suppliers = Model.Inst.Suppliers;
   Users = Model.Inst.Users;
   Supplier = Model.Inst.Supplier;
   Lines = Model.Inst.Lines;
@@ -56,6 +58,7 @@ class Controller {
     this.Acting = false;;
     this.Error = "";;
     this.Materials = [];;
+    this.Suppliers = [];;
     this.Users = [];;
     this.Supplier = "";;
     this.Lines = [];;
@@ -102,6 +105,12 @@ class Controller {
     if (result.code === 0) this.Materials = result.data as Material[];
   }
 
+  /** 供应商字典（新建页供应商下拉，2026-12-22）：只读种子数据 */
+  async LoadSuppliers(): Promise<void> {
+    const result = await QuerySuppliers();
+    if (result.code === 0) this.Suppliers = result.data as Supplier[];
+  }
+
   /** 用户字典（创建人/审核人名字关联，D20） */
   async LoadUsers(): Promise<void> {
     const result = await QueryUsers();
@@ -140,7 +149,7 @@ class Controller {
 
   /** 提交前客户端校验（服务端校验为最终防线）；返回错误文案，"" = 通过 */
   ValidateForm(): string {
-    if (this.Supplier.trim() === "") return "请输入供应商";
+    if (this.Supplier.trim() === "") return "请选择供应商";
     if (this.Lines.length === 0) return "请至少添加一行物料";
     const seen = new Set<string>();
     for (const line of this.Lines) {

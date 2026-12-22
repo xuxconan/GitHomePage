@@ -49,6 +49,7 @@ describe("error-codes 错误码体系（分段制）", () => {
     // 2xxx 采购
     expect(ERROR_CODE.PO_SUPPLIER_REQUIRED).toBe(2001);
     expect(ERROR_CODE.PO_MATERIAL_NOT_RAW).toBe(2005);
+    expect(ERROR_CODE.PO_SUPPLIER_NOT_FOUND).toBe(2009);
     // 8xxx 认证会话
     expect(ERROR_CODE.AUTH_FAILED).toBe(8001);
     expect(ERROR_CODE.LOGIN_FIELDS_INCOMPLETE).toBe(8002);

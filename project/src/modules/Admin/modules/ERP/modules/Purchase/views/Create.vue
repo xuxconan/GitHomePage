@@ -1,8 +1,9 @@
 <script setup lang="ts">
-// 采购单新建/编辑页（D4/v1.2-r13）：供应商 + 行项目编辑器（原料字典下拉 + 正整数数量）。
+// 采购单新建/编辑页（D4/v1.2-r13）：供应商下拉（字典化，2026-12-22）+ 行项目编辑器（原料字典下拉 + 正整数数量）。
+// 供应商改为只读字典下拉：选中即显示发货地址预览；坐标不进表单，po.create/update 由服务端按字典快照落账。
 // 编辑模式（D21）：路由带 ?id=<单号> 时回填待审核/未通过单据，提交走 po.update，
 // 成功后重归待审核；client 预校验（controller.ValidateForm）→ 服务端校验为最终防线。
-import { onMounted } from "vue";
+import { computed, onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { showToast } from "../../../../../components/Toast/toast";
@@ -13,6 +14,11 @@ const route = useRoute();
 const controller = PurchaseController.Inst;
 
 const RAW_MATERIALS_PLACEHOLDER = "请选择原料";
+
+/** 选中供应商的发货地址（下拉预览用）：字典只读数据，未选中/未命中为 null */
+const selectedSupplierAddress = computed(
+  () => controller.Suppliers.find((s) => s.name === controller.Supplier)?.address ?? null,
+);
 
 /** 编辑单号（query.id）：非空 = 编辑模式（D21） */
 const editId = typeof route.query.id === "string" && route.query.id ? route.query.id : null;
@@ -30,7 +36,7 @@ async function submit(): Promise<void> {
 
 onMounted(async () => {
   controller.ResetForm();
-  const tasks: Promise<void>[] = [controller.LoadMaterials(), controller.LoadUsers()];
+  const tasks: Promise<void>[] = [controller.LoadMaterials(), controller.LoadSuppliers(), controller.LoadUsers()];
   if (isEdit) {
     // 编辑模式：先拉列表再按 id 回填（单据字典来自 query.list 快照）
     tasks.push(controller.LoadOrders().then(() => {
@@ -55,13 +61,14 @@ onMounted(async () => {
     <section class="doc-create__card">
       <label class="doc-create__field">
         <span class="doc-create__label">供应商</span>
-        <input
-          v-model="controller.Supplier"
-          class="doc-create__input"
-          type="text"
-          placeholder="供应商名称（必填）"
-        />
+        <select v-model="controller.Supplier" class="doc-create__input" aria-label="供应商">
+          <option value="" disabled>请选择供应商</option>
+          <option v-for="s in controller.Suppliers" :key="s.name" :value="s.name">{{ s.name }}</option>
+        </select>
       </label>
+      <p v-if="selectedSupplierAddress" class="doc-create__addr">
+        发货地址：{{ selectedSupplierAddress.text }}（{{ selectedSupplierAddress.lng }}, {{ selectedSupplierAddress.lat }}）
+      </p>
 
       <div class="doc-create__lines">
         <p class="doc-create__label">行项目（原料）</p>
@@ -97,4 +104,11 @@ onMounted(async () => {
 
 <style lang="scss" scoped>
 @import url("./styles/index@default.scss");
+
+/* 供应商发货地址预览（字典化下拉附带展示，2026-12-22）：弱化呈现，不抢行项目焦点 */
+.doc-create__addr {
+  margin: -4px 0 0;
+  font-size: 12px;
+  color: var(--color-text-dim);
+}
 </style>

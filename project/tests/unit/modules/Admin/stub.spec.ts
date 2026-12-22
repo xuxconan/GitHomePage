@@ -53,7 +53,7 @@ describe("transportStub 连接层（C15）", () => {
     await loginViaRequest(stub);
     clock.advance(30 * 60_000 + 1_000); // 密钥过期
     const r = await stub.request<{ id: string }>("po.create", {
-      supplier: "宝山钢铁",
+      supplier: "吴淞冶金",
       lines: [{ materialCode: "A", qty: 100 }],
     });
     expect(r.code).toBe(0);
@@ -76,7 +76,7 @@ describe("transportStub 连接层（C15）", () => {
     const { stub, storage } = freshStub();
     await loginViaRequest(stub);
     await stub.request("po.create", {
-      supplier: "宝山钢铁",
+      supplier: "吴淞冶金",
       lines: [{ materialCode: "A", qty: 100 }],
     });
     expect(storage.get("factory-sim:data:v1")).not.toBeNull();

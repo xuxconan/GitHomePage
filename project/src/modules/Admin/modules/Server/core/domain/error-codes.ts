@@ -25,6 +25,7 @@ export const ERROR_CODE = {
   PO_LINE_NOT_FOUND: 2006, // 收货物料不在采购单行内
   PO_RECEIVE_EXCEEDS: 2007, // 收货数量超出该行剩余量
   PO_NOT_DELETABLE: 2008, // 仅待审核/未通过的采购单可删除（已审核只能归档，D22）
+  PO_SUPPLIER_NOT_FOUND: 2009, // 供应商不在字典内（供应商改为字典化下拉，2026-12-22：杜绝自由文本与地址快照漂移）
   // ── 3xxx 销售 ──
   SO_PRODUCT_NOT_FOUND: 3001, // 销售物料不存在
   SO_PRODUCT_NOT_FINISHED: 3002, // 销售单仅售成品
@@ -113,6 +114,7 @@ export const ERROR_MESSAGES: Readonly<Record<ErrorCodeValue, string>> = {
   [ERROR_CODE.PO_LINE_NOT_FOUND]: "收货物料不在采购单行内",
   [ERROR_CODE.PO_RECEIVE_EXCEEDS]: "收货数量超出该行剩余量",
   [ERROR_CODE.PO_NOT_DELETABLE]: "仅待审核或未通过的采购单可删除，已审核单据请使用归档",
+  [ERROR_CODE.PO_SUPPLIER_NOT_FOUND]: "供应商不存在，请从列表中选择",
   [ERROR_CODE.SO_PRODUCT_NOT_FOUND]: "销售物料不存在",
   [ERROR_CODE.SO_PRODUCT_NOT_FINISHED]: "销售单仅售成品",
   [ERROR_CODE.SO_QTY_INVALID]: "销售行数量必须为正",

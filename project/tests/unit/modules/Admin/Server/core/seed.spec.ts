@@ -36,6 +36,17 @@ describe("seed 种子数据", () => {
     ]);
   });
 
+  it("供应商字典（2026-12-22）：8 家虚拟供应商，名称唯一、地址含文本与经纬度，含演示链引用的华东原料", () => {
+    expect(db.suppliers).toHaveLength(8);
+    const names = db.suppliers.map((s) => s.name);
+    expect(new Set(names).size).toBe(names.length); // 名称唯一（采购单外键）
+    for (const s of db.suppliers) {
+      expect(s.address.text.length).toBeGreaterThan(0);
+      expect(Number.isFinite(s.address.lng) && Number.isFinite(s.address.lat)).toBe(true); // d9 GIS 落点坐标
+    }
+    expect(db.suppliers.some((s) => s.name === "华东原料")).toBe(true); // demo.service 演示链引用
+  });
+
   it("库存：5 项全 0 开局，openingBalance 全 0", () => {
     expect(db.inventoryItems).toHaveLength(5);
     expect(db.inventoryItems.every((i) => i.qty === 0 && i.openingBalance === 0)).toBe(true);

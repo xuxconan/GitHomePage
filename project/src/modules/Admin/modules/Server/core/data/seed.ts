@@ -55,6 +55,18 @@ export function buildSeedDb(): FactoryDb {
       { code: "AB", name: "成品 AB", type: "finished", unit: "件", safetyStock: 0, price: 70 },
       { code: "BB", name: "成品 BB", type: "finished", unit: "件", safetyStock: 0, price: 60 },
     ],
+    // 虚拟供应商字典（d9 GIS 物流数据基座，2026-12-22）：虚构企业名/路名 + 江浙沪一带真实经纬度散布
+    //（庐州 = 虚构市名取合肥古称，坐标沿合肥市区，与 FACTORY_ADDRESS 同城）；只读，无 CRUD 命令。
+    suppliers: [
+      { name: "华东原料", address: { text: "庐州市庐阳区工业南路 45 号", lng: 117.25, lat: 31.89 } },
+      { name: "吴淞冶金", address: { text: "上海市宝山区铁力路 58 号", lng: 121.49, lat: 31.41 } },
+      { name: "姑苏化工", address: { text: "苏州市姑苏区平江路 200 号", lng: 120.62, lat: 31.32 } },
+      { name: "明州塑胶", address: { text: "宁波市鄞州区首南中路 99 号", lng: 121.55, lat: 29.82 } },
+      { name: "锡澄电子", address: { text: "无锡市新吴区长江路 21 号", lng: 120.37, lat: 31.55 } },
+      { name: "昆山精密", address: { text: "昆山市玉山镇前进中路 88 号", lng: 120.98, lat: 31.39 } },
+      { name: "湖州纺织", address: { text: "湖州市吴兴区红旗路 101 号", lng: 120.09, lat: 30.87 } },
+      { name: "通州建材", address: { text: "南通市崇川区工农南路 6 号", lng: 120.86, lat: 31.98 } },
+    ],
     boms: [
       {
         id: "BOM-AA-v1", productCode: "AA", version: 1,

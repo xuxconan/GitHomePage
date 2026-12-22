@@ -222,6 +222,10 @@ export function createEngineService(
     "po.create": (ctx, args, db) => {
       const a = (args ?? {}) as { supplier?: unknown; lines?: unknown };
       if (typeof a.supplier !== "string" || a.supplier.trim() === "") fail(ERROR_CODE.PO_SUPPLIER_REQUIRED);
+      // 供应商字典化（2026-12-22）：名称须命中种子字典，地址由服务端快照落账（客户端不传坐标，防手输脏数据）
+      const supplierName = a.supplier; // 局部常量保留收窄（闭包内 unknown 不保窄）
+      const supplier = db.suppliers.find((s) => s.name === supplierName.trim())
+        ?? fail(ERROR_CODE.PO_SUPPLIER_NOT_FOUND, `supplier not in dictionary: ${supplierName.trim()}`);
       if (!Array.isArray(a.lines) || a.lines.length === 0) fail(ERROR_CODE.PO_LINES_EMPTY);
       // 字段级校验先行（§3 create 约定）：引用存在、数量 > 0、物料类型匹配（仅采原料）
       const lines = (a.lines as unknown[]).map((raw) => {
@@ -241,7 +245,8 @@ export function createEngineService(
       const at = now();
       db.purchaseOrders.push({
         id,
-        supplier: a.supplier.trim(),
+        supplier: supplier.name,
+        shipFrom: { ...supplier.address }, // 发货地址快照（d9 GIS 动线起点）：随单冻结，字典后续改址不影响历史单据
         lines: lines.map((l) => ({ materialCode: l.materialCode, qty: l.qty, receivedQty: 0, price: 0 })),
         status: "pending", // 待审核（D19）
         reviewedBy: null,
@@ -258,6 +263,10 @@ export function createEngineService(
       const po = findOr404(db.purchaseOrders, targetIdOf(a), "po");
       // 状态合法性由转移表查表拦截（pending/rejected → pending）；此处做字段级校验与全量替换（D21）
       if (typeof a.supplier !== "string" || a.supplier.trim() === "") fail(ERROR_CODE.PO_SUPPLIER_REQUIRED);
+      // 供应商字典化（2026-12-22）：编辑同样按字典重新快照发货地址
+      const supplierName = a.supplier; // 局部常量保留收窄（闭包内 unknown 不保窄）
+      const supplier = db.suppliers.find((s) => s.name === supplierName.trim())
+        ?? fail(ERROR_CODE.PO_SUPPLIER_NOT_FOUND, `supplier not in dictionary: ${supplierName.trim()}`);
       if (!Array.isArray(a.lines) || a.lines.length === 0) fail(ERROR_CODE.PO_LINES_EMPTY);
       const lines = (a.lines as unknown[]).map((raw) => {
         const line = raw as Record<string, unknown>;
@@ -271,7 +280,8 @@ export function createEngineService(
         if (material.type !== "raw") fail(ERROR_CODE.PO_MATERIAL_NOT_RAW, `not raw: ${materialCode}`);
         return { materialCode, qty };
       });
-      po.supplier = a.supplier.trim();
+      po.supplier = supplier.name;
+      po.shipFrom = { ...supplier.address }; // 编辑重归待审核时按字典重新快照（2026-12-22）
       po.lines = lines.map((l) => ({ materialCode: l.materialCode, qty: l.qty, receivedQty: 0, price: 0 })); // 收发/价格清零（D21）
       po.status = "pending"; // 编辑（含 rejected）重归待审核（D21）——转移表只是守卫，handler 须自行落状态
       po.approvedAt = null; // 重归待审核：审核通过时间清空（D24）

@@ -16,6 +16,7 @@ import type { FactoryDb, Role, SessionUser, User } from "../domain/types";
 const QUERY_RESOURCES = [
   "users",
   "materials",
+  "suppliers",
   "boms",
   "inventoryItems",
   "movements",

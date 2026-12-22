@@ -17,11 +17,13 @@ function dbWithHistory(): FactoryDb {
   db.seq = { ...db.seq, po: 2, mo: 1, wo: 1, mv: 2 };
   db.purchaseOrders.push(
     {
-      id: "PO-0001", supplier: "宝山钢铁", lines: [{ materialCode: "A", qty: 100, receivedQty: 100, price: 10 }],
+      id: "PO-0001", supplier: "吴淞冶金", shipFrom: db.suppliers[1]!.address,
+      lines: [{ materialCode: "A", qty: 100, receivedQty: 100, price: 10 }],
       status: "completed", reviewedBy: null, approvedAt: null, deleted: false, createdAt: 1, createdBy: "U-001", updatedAt: 1,
     },
     {
-      id: "PO-0002", supplier: "武汉钢材", lines: [{ materialCode: "B", qty: 40, receivedQty: 40, price: 25 }],
+      id: "PO-0002", supplier: "通州建材", shipFrom: db.suppliers[7]!.address,
+      lines: [{ materialCode: "B", qty: 40, receivedQty: 40, price: 25 }],
       status: "rejected", reviewedBy: "U-001", approvedAt: null, deleted: false, createdAt: 2, createdBy: "U-001", updatedAt: 2,
     },
   );

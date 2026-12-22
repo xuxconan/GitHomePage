@@ -12,6 +12,20 @@ export interface Material {
   readonly price: number; // 原料=基准价 / 成品=固定售价（D16）
 }
 
+/** 虚拟地理地址（d9 GIS 物流动线的数据基座）：虚构地址文本 + 真实经纬度（虚构地名配江浙沪一带真实坐标，d9 真实底图可直接落点） */
+export interface GeoAddress {
+  readonly text: string; // 虚构地址文本，如"庐州经济技术开发区智造大道 1 号"
+  readonly lng: number; // 经度
+  readonly lat: number; // 纬度
+}
+
+/** 虚拟供应商字典（d9 GIS 物流数据基座）：只读种子数据，无 CRUD 命令——
+ *  采购单按 name 引用并把 address 快照进单据（单据审计不可变：字典后续改地址不影响历史单据） */
+export interface Supplier {
+  readonly name: string; // 唯一名（采购单 supplier 外键）
+  readonly address: GeoAddress; // 发货地址（虚构地名 + 真实经纬度）
+}
+
 export type BomStatus = "active" | "superseded";
 export interface BomLine {
   readonly materialCode: string;
@@ -68,7 +82,8 @@ export interface PurchaseOrderLine {
 }
 export interface PurchaseOrder extends AuditFields {
   readonly id: string; // PO-0001 递增短号
-  supplier: string;
+  supplier: string; // 供应商名称快照（字典外键：落账时须命中 suppliers 字典）
+  shipFrom: GeoAddress; // 供应商发货地址快照（创建/编辑时从字典复制，d9 GIS 动线起点；坐标不入客户端表单，服务端落账）
   lines: PurchaseOrderLine[];
   status: PurchaseOrderStatus;
   reviewedBy: string | null; // 审核人用户 id（D20）：审核（通过/驳回）时落账，待审核期为 null
@@ -215,6 +230,7 @@ export interface FactoryDb {
   readonly version: number; // 存储版本，迁移预留
   seq: Record<SeqKind, number>;
   materials: Material[];
+  suppliers: Supplier[]; // 虚拟供应商字典（只读种子，无 CRUD）
   boms: Bom[];
   inventoryItems: InventoryItem[];
   movements: InventoryMovement[];

@@ -9,16 +9,23 @@ import Create from "@/modules/Admin/modules/ERP/modules/Purchase/views/Create.vu
 import PurchaseController from "@/modules/Admin/modules/ERP/modules/Purchase/controller";
 import { useToasts } from "@/modules/Admin/components/Toast/toast";
 
-import type { PurchaseOrder, UserName } from "@/modules/Admin/modules/Server/core";
+import type { PurchaseOrder, Supplier, UserName } from "@/modules/Admin/modules/Server/core";
 
 const MOCK_USERS: UserName[] = [
   { id: "U-001", displayName: "超级管理员" },
+];
+
+/** 供应商字典 mock（2026-12-22）：名称与 MOCK_ORDERS 的 supplier 对齐（编辑回填下拉须命中选项） */
+const MOCK_SUPPLIERS: Supplier[] = [
+  { name: "华东原料供应", address: { text: "庐州市庐阳区工业南路 45 号", lng: 117.25, lat: 31.89 } },
+  { name: "南方贸易", address: { text: "湖州市吴兴区红旗路 101 号", lng: 120.09, lat: 30.87 } },
 ];
 
 const MOCK_ORDERS: PurchaseOrder[] = [
   {
     id: "PO-0001",
     supplier: "华东原料供应",
+    shipFrom: MOCK_SUPPLIERS[0]!.address,
     lines: [{ materialCode: "A", qty: 100, receivedQty: 0, price: 0 }],
     status: "pending",
     reviewedBy: null,
@@ -31,6 +38,7 @@ const MOCK_ORDERS: PurchaseOrder[] = [
   {
     id: "PO-0002",
     supplier: "南方贸易",
+    shipFrom: MOCK_SUPPLIERS[1]!.address,
     lines: [{ materialCode: "B", qty: 50, receivedQty: 20, price: 41 }],
     status: "approved",
     reviewedBy: "U-001",
@@ -46,6 +54,7 @@ vi.mock("@/modules/Admin/modules/ERP/modules/Purchase/apis", () => ({
   QueryPurchaseOrders: vi.fn(),
   QueryMaterials: vi.fn(),
   QueryUsers: vi.fn(),
+  QuerySuppliers: vi.fn(),
   CreatePo: vi.fn(),
   UpdatePo: vi.fn(),
   AuditPo: vi.fn(),
@@ -65,6 +74,7 @@ function restubApis(): void {
   vi.mocked(apis.QueryPurchaseOrders).mockResolvedValue({ code: 0, data: MOCK_ORDERS });
   vi.mocked(apis.QueryMaterials).mockResolvedValue({ code: 0, data: MOCK_MATERIALS });
   vi.mocked(apis.QueryUsers).mockResolvedValue({ code: 0, data: MOCK_USERS });
+  vi.mocked(apis.QuerySuppliers).mockResolvedValue({ code: 0, data: MOCK_SUPPLIERS });
   vi.mocked(apis.CreatePo).mockResolvedValue({ code: 0, data: { id: "PO-0100" } });
   vi.mocked(apis.UpdatePo).mockResolvedValue({ code: 0, data: { id: "PO-0001" } });
   vi.mocked(apis.AuditPo).mockResolvedValue({ code: 0, data: { id: "PO-0001" } });
@@ -91,6 +101,7 @@ function resetModel(): void {
   c.Loading = false;
   c.Error = "";
   c.Materials = [];
+  c.Suppliers = [];
   c.Users = [];
   c.Supplier = "";
   c.Lines = [];
@@ -243,12 +254,14 @@ describe("采购单新建/编辑页", () => {
     wrapper.unmount();
   });
 
-  it("新建提交：参数组装正确，成功 Toast 并跳回列表页", async () => {
+  it("新建提交：参数组装正确（只传供应商名，坐标由服务端快照），成功 Toast 并跳回列表页", async () => {
     const { wrapper, router } = await mountCreate();
-    await wrapper.find(".doc-create__field input").setValue("华东原料供应");
+    await wrapper.find(".doc-create__field select").setValue("华东原料供应");
     await wrapper.find(".doc-create__line-add").trigger("click");
     await wrapper.find(".doc-create__line select").setValue("A");
     await wrapper.find(".doc-create__qty").setValue(100);
+    await flushPromises();
+    expect(wrapper.find(".doc-create__addr").text()).toContain("庐州市庐阳区工业南路 45 号"); // 选中即显地址预览
     await wrapper.find(".doc-create__submit").trigger("click");
     await flushPromises();
     expect(vi.mocked(apis.CreatePo)).toHaveBeenCalledWith({
@@ -259,9 +272,9 @@ describe("采购单新建/编辑页", () => {
     wrapper.unmount();
   });
 
-  it("编辑模式（query.id）：回填表单，提交走 po.update", async () => {
+  it("编辑模式（query.id）：回填表单（供应商下拉命中字典名），提交走 po.update", async () => {
     const { wrapper, router } = await mountCreate("PO-0002");
-    expect((wrapper.find(".doc-create__field input").element as HTMLInputElement).value).toBe("南方贸易"); // 回填
+    expect((wrapper.find(".doc-create__field select").element as HTMLSelectElement).value).toBe("南方贸易"); // 回填
     await wrapper.find(".doc-create__line select").setValue("B");
     await wrapper.find(".doc-create__qty").setValue(50);
     await wrapper.find(".doc-create__submit").trigger("click");
