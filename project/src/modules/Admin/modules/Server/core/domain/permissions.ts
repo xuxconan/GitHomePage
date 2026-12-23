@@ -104,9 +104,14 @@ const CATALOG_ROWS = [
   { code: "menu:dtwin", name: "数字孪生系统", parent: null, kind: "menu", dependsOn: ["dtwin:view"] },
   { code: "menu:dtwin-screen", name: "数字孪生", parent: "menu:dtwin", kind: "menu", dependsOn: ["dtwin:view"] },
   { code: "dtwin:view", name: "数字孪生大屏", parent: "menu:dtwin-screen", kind: "page" },
-  { code: "menu:gis", name: "GIS 物流系统", parent: null, kind: "menu", dependsOn: ["gis:view"] },
+  // G4b（2026-12-23 用户裁决）：GIS 与运货单强关联——menu:gis 依赖 shipment:list（I18 依赖封闭：
+  // 授予 GIS 菜单必须同时授运货单列表权限，"没有运货单列表权限就没有 GIS 菜单权限"在授权面成立；
+  // 种子角色经 subtreeOf("menu:gis") 自动同时持有两者）
+  { code: "menu:gis", name: "GIS 物流系统", parent: null, kind: "menu", dependsOn: ["gis:view", "shipment:list"] },
   { code: "menu:gis-map", name: "物流展示", parent: "menu:gis", kind: "menu", dependsOn: ["gis:view"] },
   { code: "gis:view", name: "物流地图", parent: "menu:gis-map", kind: "page" },
+  { code: "menu:gis-shipment", name: "运货管理", parent: "menu:gis", kind: "menu", dependsOn: ["shipment:list"] },
+  { code: "shipment:list", name: "运货单列表", parent: "menu:gis-shipment", kind: "page" },
   // ── 员工列表（d8 数字孪生宿舍展示的数据接口，2026-12-16）：权限点独立于 user:list——
   //    暂投影未删除账户的 { id, displayName }（loadEmployees 数据源演示态），将来会有真正的雇员实体，权限与接口随迁（d8 文档 §6.1）
   { code: "employee:list", name: "员工列表", parent: "menu:hrm", kind: "api" },

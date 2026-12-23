@@ -117,6 +117,19 @@ describe("权限目录（D34：扁平数组 + parent + dependsOn）", () => {
     }
     expect(PERMISSION_MAP.get("menu:hrm-role")?.dependsOn).toEqual(["role:list", "permission:list"]);
     expect(PERMISSION_MAP.get("menu:erp-purchase")?.dependsOn).toEqual(["po:list"]);
+    expect(PERMISSION_MAP.get("menu:gis")?.dependsOn).toEqual(["gis:view", "shipment:list"]); // d9 G4b：GIS 与运货单强关联（用户裁决）
+  });
+
+  it("query.list shipments 要求 shipment:list（运货单与 GIS 菜单强关联的接口把守，d9 G4b）", async () => {
+    const { createQueryService } = await import("@/modules/Admin/modules/Server/core/services/query.service");
+    const { buildSeedDb } = await import("@/modules/Admin/modules/Server/core/data/seed");
+    const query = createQueryService();
+    const db = buildSeedDb();
+    const base = { id: "U-001", username: "u", displayName: "u", roleIds: [], dataScope: "all" as const, level: 9 };
+    // 无 shipment:list → 接口拒绝（fail() 短路抛 DomainError，transport 总线统一捕获转业务码）
+    expect(() => query.list(db, { ...base, permissions: ["menu:erp"] }, { resource: "shipments" })).toThrow();
+    const allowed = query.list(db, { ...base, permissions: ["shipment:list"] }, { resource: "shipments" });
+    expect(allowed.code).toBe(0); // 有权限（种子角色经 SHOWCASE 子树自动持有）→ 正常返回
   });
 
   it("超管专属与管理类由目录的数据标出：permission:list 不超管专属，它所在的菜单组才是", () => {

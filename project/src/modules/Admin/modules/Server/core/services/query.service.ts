@@ -41,6 +41,7 @@ type DbResource = Exclude<QueryResource, "users" | "accounts" | "roles" | "permi
  *  角色权限的显示与选择都要查目录；权限查询页只对超管可见，靠的是页面所在的菜单组超管专属（D35）。
  *  employees 的权限点 employee:list 独立于 user:list（d8 数字孪生宿舍展示的数据接口，2026-12-16） */
 const RESOURCE_PERMISSION: Partial<Record<QueryResource, Permission>> = {
+  shipments: "shipment:list", // d9 G4b（2026-12-23 用户裁决）：运货单与 GIS 菜单强关联，接口同样把守
   accounts: "user:list",
   roles: "role:list",
   permissions: "permission:list",

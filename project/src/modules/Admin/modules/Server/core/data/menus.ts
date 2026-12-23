@@ -251,7 +251,7 @@ export const MENU_TREE: readonly MenuNode[] = [
     ],
   },
   {
-    // GIS · 物流展示(d8 仅登记菜单与占位页,正式设计另立 d9)
+    // GIS · 物流展示(d8 登记,d9 落地地图+运货单)：双页系统(ModuleLayout 自动出侧边栏)
     name: "GIS · 物流展示",
     permission: "menu:gis",
     children: [
@@ -263,6 +263,18 @@ export const MENU_TREE: readonly MenuNode[] = [
             name: "物流地图",
             permission: "gis:view",
             route: { path: "gis/map", name: "gis-map", component: "GIS/modules/Map/views/Map.vue" },
+            isPage: true,
+          },
+        ],
+      },
+      {
+        name: "运货管理",
+        permission: "menu:gis-shipment",
+        children: [
+          {
+            name: "运货单列表",
+            permission: "shipment:list",
+            route: { path: "gis/shipment/list", name: "gis-shipment-list", component: "GIS/modules/Shipment/views/List.vue" },
             isPage: true,
           },
         ],
