@@ -5,15 +5,34 @@
 // + PO 待审核计划线（灰虚线直线，审批前无运货单的"计划中"表意）。
 // 混合瓦片（用户裁决）：z4~z9 离线瘦包兜底（public/tiles，scripts/gen-gis-tiles.mjs 生成，外源失效只丢细节不白屏）
 // + z10~z16 运行时在线 Esri 暗色瓦片（拟真街道级细节，Carto 匿名瓦片已强制 API key 故弃用）。
-// attribution 规范标注（Esri/OSM 版权要求）。G3 交互详情卡留待后续步骤。
+// attribution 规范标注（Esri/OSM 版权要求）。G3（2026-12-23）：点击运货单动线/货车/计划线弹信息卡——
+// 卡片分**运货单部分**（GIS 与运货单强绑定，恒显示）与**采购单部分**（GIS 不与采购单绑定：会话持 po:list
+// 才显示数据，否则显示无权限提示语——用户裁决）。
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import * as L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
-import { FACTORY_ADDRESS, SHIPMENT_TICK_MS } from "../../../../Server/core";
+import { FACTORY_ADDRESS, SHIPMENT_TICK_MS, type PurchaseOrder } from "../../../../Server/core";
 import GisMapController, { LOGISTICS_HUBS, type RouteView, type ShipmentView } from "../controller";
+import LoginController from "../../../../Login/controller";
+import { formatDateTime } from "../../../../../utils/format";
 
 const controller = GisMapController.Inst;
+
+/** 会话是否持有采购单查询权限（G3 信息卡采购单部分分流；超管通配直通） */
+function hasPoPerm(): boolean {
+  const perms = LoginController.Inst.Permissions;
+  return perms.includes("*") || perms.includes("po:list");
+}
+
+/** PO 状态 → 中文（信息卡展示用） */
+const PO_STATUS_LABEL: Record<string, string> = {
+  pending: "待审核",
+  approved: "已审核",
+  rejected: "未通过",
+  completed: "已完成",
+  archived: "已归档",
+};
 
 // 缩放滑块（d9 用户裁决：放大缩小旁加滑块显示当前层级并支持拖动快速切换）
 const ZOOM_MIN = 4;
@@ -96,7 +115,9 @@ function planLines(): L.Polyline[] {
       weight: 2,
       opacity: 0.8,
       dashArray: route.meta.dashArray,
-    }).bindTooltip(`${route.id} · ${route.supplier}（${route.meta.label}）`, { direction: "top", sticky: true }),
+    })
+      .bindTooltip(`${route.id} · ${route.supplier}（${route.meta.label}）`, { direction: "top", sticky: true })
+      .on("click", (e: L.LeafletMouseEvent) => openPlanCard(route, e.latlng)),
   );
 }
 
@@ -111,6 +132,51 @@ function truckMarker(at: readonly [number, number], color: string, tooltip: stri
   return L.marker(at as [number, number], { icon, zIndexOffset: 500 }).bindTooltip(tooltip, { direction: "top", offset: [0, -14] });
 }
 
+// ── G3 信息卡（点击弹卡）：运货单部分恒显示（GIS 强绑定）；采购单部分按会话 po:list 分流 ──
+
+/** 信息卡采购单分区：无权限 → 提示语（用户裁决）；有权限但查无（own 数据范围过滤/竞态）→ 数据不可见提示 */
+function poSectionHtml(po: PurchaseOrder | null): string {
+  if (!hasPoPerm()) {
+    return "<p class='gis-map__card-denied'>暂无采购单查看权限</p>";
+  }
+  if (!po) {
+    return "<p class='gis-map__card-denied'>采购单数据不可见（可能不在你的数据范围内）</p>";
+  }
+  const lines = po.lines.map((l) => `${l.materialCode}×${l.qty}`).join(" + ");
+  const received = po.lines.reduce((sum, l) => sum + l.receivedQty, 0);
+  const total = po.lines.reduce((sum, l) => sum + l.qty, 0);
+  return [
+    `<dl class='gis-map__card-dl'>`,
+    `<div><dt>供应商</dt><dd>${po.supplier}</dd></div>`,
+    `<div><dt>行项目</dt><dd>${lines}</dd></div>`,
+    `<div><dt>状态</dt><dd>${PO_STATUS_LABEL[po.status] ?? po.status}</dd></div>`,
+    `<div><dt>收货进度</dt><dd>${received} / ${total} 件</dd></div>`,
+    `</dl>`,
+  ].join("");
+}
+
+/** 打开信息卡（运货单部分 + 采购单部分） */
+function openShipmentCard(view: ShipmentView, latlng: L.LatLng): void {
+  const po = hasPoPerm() ? controller.orderById(view.poId) : null;
+  const html = [
+    `<p class='gis-map__card-title'>🚚 运货单 ${view.id}</p>`,
+    `<p class='gis-map__card-line'>${view.statusLabel} · ${view.progressKm.toFixed(1)} / ${view.totalKm.toFixed(1)} km（${Math.round(view.ratio * 100)}%）</p>`,
+    `<p class='gis-map__card-line'>发运 ${formatDateTime(view.departedAt)} · 推进 ${formatDateTime(view.updatedAt)}</p>`,
+    `<div class='gis-map__card-section'><p class='gis-map__card-section-title'>采购单 ${view.poId}</p>${poSectionHtml(po)}</div>`,
+  ].join("");
+  L.popup({ className: "gis-map__popup", maxWidth: 340 }).setLatLng(latlng).setContent(html).openOn(map!);
+}
+
+/** 计划线信息卡（pending PO 专卡：只有采购单部分） */
+function openPlanCard(route: RouteView, latlng: L.LatLng): void {
+  const po = hasPoPerm() ? controller.orderById(route.id) : null;
+  const html = [
+    `<p class='gis-map__card-title'>📋 采购单 ${route.id}（计划线）</p>`,
+    poSectionHtml(po),
+  ].join("");
+  L.popup({ className: "gis-map__popup", maxWidth: 340 }).setLatLng(latlng).setContent(html).openOn(map!);
+}
+
 /** 运货单图层整体重画（每秒随进度快照）：未走段暗色 + 已走过段亮色 + 货车 */
 function renderShipments(): void {
   if (!map) return;
@@ -119,25 +185,24 @@ function renderShipments(): void {
   for (const view of controller.ShipmentViews() as ShipmentView[]) {
     const color = SHIPMENT_LINE_COLOR[view.status] ?? "#8aadd0";
     const tooltip = `${view.id} · ${view.supplier}（${view.statusLabel} · ${view.progressKm.toFixed(0)}/${view.totalKm.toFixed(0)}km）`;
+    const onCard = (e: L.LeafletMouseEvent) => openShipmentCard(view, e.latlng);
     // 未走过段：同色低透明度（线在但未"点亮"）
     layers.push(
-      L.polyline(view.pendingPoints as [number, number][], { color, weight: 2.5, opacity: 0.3 }).bindTooltip(tooltip, {
-        direction: "top",
-        sticky: true,
-      }),
+      L.polyline(view.pendingPoints as [number, number][], { color, weight: 2.5, opacity: 0.3 })
+        .bindTooltip(tooltip, { direction: "top", sticky: true })
+        .on("click", onCard),
     );
     // 已走过段：同色高亮
     if (view.passedPoints.length >= 2) {
       layers.push(
-        L.polyline(view.passedPoints as [number, number][], { color, weight: 3, opacity: 0.95 }).bindTooltip(tooltip, {
-          direction: "top",
-          sticky: true,
-        }),
+        L.polyline(view.passedPoints as [number, number][], { color, weight: 3, opacity: 0.95 })
+          .bindTooltip(tooltip, { direction: "top", sticky: true })
+          .on("click", onCard),
       );
     }
     // 货车：in_transit 移动中 / arrived 停在终点（运货单 completed 后视图派生已排除，自然消失）
     if (view.truckAt) {
-      layers.push(truckMarker(view.truckAt, color, tooltip));
+      layers.push(truckMarker(view.truckAt, color, tooltip).on("click", onCard));
     }
   }
   shipmentLayer = L.layerGroup(layers).addTo(map);
@@ -316,6 +381,78 @@ onBeforeUnmount(() => {
   &:hover {
     background: var(--color-card-hover);
   }
+}
+
+/* G3 信息卡（点击弹卡）：暗色面板贴合主题 */
+.gis-map :deep(.gis-map__popup .leaflet-popup-content-wrapper) {
+  background: var(--color-bg-soft);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  box-shadow: var(--shadow-accent, 0 8px 24px rgba(0, 0, 0, 0.35));
+}
+
+.gis-map :deep(.gis-map__popup .leaflet-popup-tip) {
+  background: var(--color-bg-soft);
+  border: 1px solid var(--color-border);
+}
+
+.gis-map :deep(.gis-map__popup .leaflet-popup-content) {
+  margin: 12px 14px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.gis-map :deep(.gis-map__popup a.leaflet-popup-close-button) {
+  color: var(--color-text-dim);
+}
+
+.gis-map :deep(.gis-map__card-title) {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.gis-map :deep(.gis-map__card-line) {
+  margin: 2px 0;
+  color: var(--color-text);
+}
+
+.gis-map :deep(.gis-map__card-section) {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
+}
+
+.gis-map :deep(.gis-map__card-section-title) {
+  margin: 0 0 4px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.gis-map :deep(.gis-map__card-dl) {
+  margin: 0;
+}
+
+.gis-map :deep(.gis-map__card-dl div) {
+  display: flex;
+  gap: 10px;
+}
+
+.gis-map :deep(.gis-map__card-dl dt) {
+  color: var(--color-text-dim);
+  flex-shrink: 0;
+}
+
+.gis-map :deep(.gis-map__card-dl dd) {
+  margin: 0;
+  color: var(--color-text);
+}
+
+.gis-map :deep(.gis-map__card-denied) {
+  margin: 4px 0 0;
+  color: #e5534b;
+  font-size: 12px;
 }
 
 /* 图例卡片（右上角悬浮） */

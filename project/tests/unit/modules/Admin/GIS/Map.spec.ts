@@ -144,6 +144,17 @@ describe("GIS 物流地图 controller（d9 G2/G4b）", () => {
     expect(c.ShipmentViews()).toHaveLength(1);
   });
 
+  it("G3 信息卡数据源：ShipmentView 携带发运/推进时间戳；orderById 按单号取已装载采购单（查无返回 null）", () => {
+    const view = deriveShipmentViews([makeShipment("SH-1", { departedAt: 111, updatedAt: 222 })])[0]!;
+    expect(view.departedAt).toBe(111);
+    expect(view.updatedAt).toBe(222);
+
+    const c = GisMapController.Inst;
+    c.Orders = [makeOrder("PO-0001")];
+    expect(c.orderById("PO-0001")!.id).toBe("PO-0001");
+    expect(c.orderById("PO-9999")).toBeNull(); // own 数据范围过滤/竞态 → null（信息卡显示数据不可见提示）
+  });
+
   it("LoadData：查询失败置错误文案（业务码 → ERROR_MESSAGES）且不落数据", async () => {
     vi.mocked(apis.QuerySuppliers).mockResolvedValue({ code: ERROR_CODE.FORBIDDEN, data: undefined });
     vi.mocked(apis.QueryPurchaseOrders).mockResolvedValue({ code: 0, data: [] });

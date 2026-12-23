@@ -54,7 +54,7 @@ export function deriveRoutes(orders: readonly PurchaseOrder[]): RouteView[] {
   return routes;
 }
 
-/** 运货单地图视图（G4b）：已走过/未走段折点切分 + 货车当前位置——全部由 progressKm 派生，无冗余存储 */
+/** 运货单地图视图（G4b/G3）：已走过/未走段折点切分 + 货车当前位置 + 关键时间戳（信息卡展示）——全部由 progressKm 派生，无冗余存储 */
 export interface ShipmentView {
   readonly id: string;
   readonly poId: string;
@@ -68,6 +68,8 @@ export interface ShipmentView {
   readonly progressKm: number;
   readonly totalKm: number;
   readonly ratio: number; // 0~1
+  readonly departedAt: number; // 发运时刻（G3 信息卡展示）
+  readonly updatedAt: number; // 最近推进时刻（G3 信息卡展示）
 }
 
 /** 折线累计里程切分：找 progressKm 所在段并插值出边界点 */
@@ -129,6 +131,8 @@ export function deriveShipmentViews(shipments: readonly Shipment[]): ShipmentVie
       progressKm,
       totalKm,
       ratio,
+      departedAt: s.departedAt,
+      updatedAt: s.updatedAt,
     });
   }
   return views;
@@ -214,6 +218,11 @@ class Controller {
   /** 运货单视图（每次 tick 现派生） */
   ShipmentViews(): ShipmentView[] {
     return deriveShipmentViews(this.Shipments);
+  }
+
+  /** 按 id 取已装载的采购单快照（G3 信息卡采购单部分数据源；查无 = own 数据范围过滤或竞态） */
+  orderById(id: string): PurchaseOrder | null {
+    return this.Orders.find((o) => o.id === id) ?? null;
   }
 
   /** 发货点坐标字典（supplier name → 坐标；地图画供应商点位用） */
