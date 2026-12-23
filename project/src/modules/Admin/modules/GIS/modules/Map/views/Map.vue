@@ -15,6 +15,22 @@ import GisMapController, { LOGISTICS_HUBS, type RouteView, type ShipmentView } f
 
 const controller = GisMapController.Inst;
 
+// 缩放滑块（d9 用户裁决：放大缩小旁加滑块显示当前层级并支持拖动快速切换）
+const ZOOM_MIN = 4;
+const ZOOM_MAX = 16;
+const zoomLevel = ref(8);
+/** 拖动中标记：拖动过程 setZoom 会连发 zoom 事件——拖动期间以滑块值为准，防回写抖动 */
+const draggingZoom = ref(false);
+function onSliderInput(e: Event): void {
+  draggingZoom.value = true;
+  const v = Number((e.target as HTMLInputElement).value);
+  zoomLevel.value = v;
+  map?.setZoom(v);
+}
+function onSliderChange(): void {
+  draggingZoom.value = false;
+}
+
 /** 底图 attribution（Esri/OSM 双版权，规范要求） */
 const ATTRIBUTION = "Tiles &copy; Esri &mdash; Source: Esri, HERE, Garmin, &copy; <a href='https://www.openstreetmap.org/copyright' target='_blank'>OpenStreetMap</a> contributors, and the GIS user community";
 
@@ -158,8 +174,18 @@ onMounted(async () => {
   // 在线层：z10~z16 Esri 暗色瓦片（拟真街道级细节；base + reference 两层叠加）
   const onlineBase = L.tileLayer(ESRI_BASE_URL, { minZoom: 10, maxZoom: 16, attribution: ATTRIBUTION });
   const onlineRef = L.tileLayer(ESRI_REF_URL, { minZoom: 10, maxZoom: 16 });
-  map = L.map(mapHost.value, { layers: [offlineBase, offlineRef, onlineBase, onlineRef], zoomControl: true, maxZoom: 16, minZoom: 4 });
+  map = L.map(mapHost.value, { layers: [offlineBase, offlineRef, onlineBase, onlineRef], zoomControl: true, maxZoom: ZOOM_MAX, minZoom: ZOOM_MIN });
   map.setView([30.75, 119.15], 8); // 初始视野：江浙沪+合肥全覆盖（z8 让离线包 bbox 边界彻底推出视口，不见瓦片硬边）
+  zoomLevel.value = map.getZoom();
+  // 缩放联动滑块：拖动中以滑块值为准（setZoom 动画结束的 zoomend 不回写中间值）；
+  // 一旦 zoomend 的值与滑块一致（动画 settle）即解除拖动标记——按钮/滚轮缩放照常同步
+  map.on("zoomend", () => {
+    const z = map?.getZoom();
+    if (!draggingZoom.value || z === zoomLevel.value) {
+      draggingZoom.value = false;
+      zoomLevel.value = z ?? zoomLevel.value;
+    }
+  });
 
   await controller.LoadData();
   renderStatic();
@@ -182,6 +208,21 @@ onBeforeUnmount(() => {
 <template>
   <main class="gis-map">
     <div ref="mapHost" class="gis-map__host"></div>
+    <!-- 缩放滑块（放大缩小按钮下方）：显示当前层级 + 拖动快速切换 -->
+    <div class="gis-map__zoom-slider">
+      <span class="gis-map__zoom-value">z{{ zoomLevel }}</span>
+      <input
+        class="gis-map__zoom-range"
+        type="range"
+        :min="ZOOM_MIN"
+        :max="ZOOM_MAX"
+        step="1"
+        :value="zoomLevel"
+        aria-label="缩放层级"
+        @input="onSliderInput"
+        @change="onSliderChange"
+      />
+    </div>
     <p v-if="controller.Error" class="gis-map__error">{{ controller.Error }}</p>
     <p v-if="controller.Loading" class="gis-map__loading">数据装载中…</p>
     <!-- 图例（状态着色说明） -->
@@ -201,10 +242,11 @@ onBeforeUnmount(() => {
 <style lang="scss" scoped>
 @import url("./styles/index@default.scss");
 
-/* 单页系统全幅地图：占满面包屑导航以下的可视区 */
+/* 单页系统全幅地图：占满可视区。双页布局的 chrome 层（navbar 48 + 壳页 padding 48 + 模块内容 padding 40）
+ * 由 --chrome-h（96px，壳页预留变量）统一兜住——修复进子路由后地图超高出现页面滚动条的问题 */
 .gis-map {
   position: relative;
-  height: calc(100vh - var(--navbar-h, 48px));
+  height: calc(100vh - var(--navbar-h, 48px) - var(--chrome-h, 96px));
   width: 100%;
   overflow: hidden;
 }
@@ -213,6 +255,41 @@ onBeforeUnmount(() => {
   position: absolute;
   inset: 0;
   z-index: 0;
+}
+
+/* 缩放滑块（放大缩小按钮下方，风格与 Leaflet 控件一致） */
+.gis-map__zoom-slider {
+  position: absolute;
+  left: 12px;
+  top: 96px; // Leaflet zoom 控件（两枚按钮）下方
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 8px;
+  background: var(--color-bg-soft);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+}
+
+.gis-map__zoom-value {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-text);
+  min-width: 28px;
+  text-align: center;
+}
+
+/* 垂直滑杆：writing-mode 纵排（Chromium 现行标准写法），rtl 让上端 = 大层级 */
+.gis-map__zoom-range {
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 4px;
+  height: 140px;
+  margin: 0;
+  accent-color: var(--color-accent, #4dba87);
+  cursor: pointer;
 }
 
 /* 无瓦片区域（离线包 bbox 外）融入暗色主题，替代 Leaflet 默认浅灰底 */

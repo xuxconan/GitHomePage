@@ -13,7 +13,7 @@ import type { DataTableColumn } from "@/components/DataTable/index.vue";
 import type { FilterField } from "@/components/FilterBar/index.vue";
 
 import { formatDateTime } from "../../../../../utils/format";
-import ShipmentController, { SHIPMENT_STATUS_META } from "../controller";
+import ShipmentController, { deriveRouteStops, SHIPMENT_STATUS_META } from "../controller";
 
 import type { Shipment } from "../../../../Server/core";
 
@@ -88,6 +88,11 @@ const currentLive = computed(() =>
   current.value ? controller.Shipments.find((s) => s.id === current.value!.id) ?? current.value : null,
 );
 
+/** 沿途关键节点（已过绿色/未到灰色，用户裁决）：随 Live 快照实时刷新（货车过城即变色） */
+const routeStops = computed(() =>
+  currentLive.value ? deriveRouteStops(currentLive.value.route, currentLive.value.progressKm) : [],
+);
+
 // 轮询：进度是模拟时钟推的活数据，5s 一拍足够感知（GIS 地图页 1s 重画动画，列表只看数字）
 const POLL_MS = 5000;
 let pollTimer: number | null = null;
@@ -146,6 +151,20 @@ onBeforeUnmount(() => {
           <div><dt>发运时间</dt><dd>{{ formatDateTime(currentLive.departedAt) }}</dd></div>
           <div><dt>最近推进</dt><dd>{{ formatDateTime(currentLive.updatedAt) }}</dd></div>
         </dl>
+        <div class="doc-list__stops">
+          <p class="doc-list__stops-title">沿途节点</p>
+          <div class="doc-list__stops-list">
+            <span
+              v-for="stop in routeStops"
+              :key="stop.name"
+              class="doc-list__stop"
+              :class="{ 'is-passed': stop.passed }"
+            >
+              {{ stop.name }}<i>{{ stop.passed ? "已过" : `${Math.round(stop.atKm)} km 处` }}</i>
+            </span>
+            <span v-if="routeStops.length === 0" class="doc-list__stops-empty">路线上暂无沿途节点</span>
+          </div>
+        </div>
         <p class="doc-list__hint">进度由服务端模拟时钟推进（1km/分钟 × 加速倍率）；采购单收货/归档后本单自动完成。</p>
       </template>
     </DetailDrawer>
@@ -154,4 +173,52 @@ onBeforeUnmount(() => {
 
 <style lang="scss" scoped>
 @import url("./styles/index@default.scss");
+
+/* 沿途节点 chips（已过绿色/未到暗色，用户裁决颜色区分） */
+.doc-list__stops {
+  margin: 14px 0 0;
+}
+
+.doc-list__stops-title {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.doc-list__stops-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.doc-list__stop {
+  padding: 3px 10px;
+  border-radius: 12px;
+  font-size: 12px;
+  color: var(--color-text-dim);
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+
+  i {
+    font-style: normal;
+    margin-left: 6px;
+    font-size: 11px;
+    opacity: 0.85;
+  }
+
+  &.is-passed {
+    color: #4dba87;
+    background: rgba(77, 186, 135, 0.1);
+    border-color: rgba(77, 186, 135, 0.55);
+
+    i {
+      opacity: 1;
+    }
+  }
+}
+
+.doc-list__stops-empty {
+  font-size: 12px;
+  color: var(--color-text-dim);
+}
 </style>

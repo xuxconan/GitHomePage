@@ -2,7 +2,10 @@
 // apis 层整体 vi.mock（绕开真实加密管线）；轮询计时器归视图层（List.vue），不入 controller 单测。
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import ShipmentController, { SHIPMENT_STATUS_META } from "@/modules/Admin/modules/GIS/modules/Shipment/controller";
+import ShipmentController, {
+  deriveRouteStops,
+  SHIPMENT_STATUS_META,
+} from "@/modules/Admin/modules/GIS/modules/Shipment/controller";
 import { ERROR_CODE } from "@/modules/Admin/modules/Server/core/domain/error-codes";
 import type { Shipment } from "@/modules/Admin/modules/Server/core";
 
@@ -74,5 +77,27 @@ describe("运货单列表 controller（d9 G4b）", () => {
     expect(c.Shipments).toEqual([]);
     expect(c.Error).toBe("");
     expect(c.Loading).toBe(false);
+  });
+
+  it("deriveRouteStops：沿途节点投影筛选（垂距≤25km 才算经过）+ 按沿程里程排序 + passed 标记", () => {
+    // 两段路线 [0,0]→[0.1,0]→[0.2,0]（每段 ≈ 11.12km）
+    const route = { points: [[0, 0], [0.1, 0], [0.2, 0]] as [number, number][], totalKm: 22.24 };
+    // 手织地标集：近第一段中点 / 近第二段中点 / 远离路线（应被垂距筛掉）
+    const landmarks = [
+      { name: "甲城", lat: 0.05, lng: 0.005 }, // 距第一段中点 ≈ 5.6km
+      { name: "乙城", lat: 0.15, lng: 0.015 }, // 距第二段中点 ≈ 5.6km
+      { name: "孤城", lat: 0.5, lng: 0.5 }, // 距路线 ≈ 55km，被筛掉
+    ];
+    const stops = deriveRouteStops(route, 22.24, 25, landmarks);
+    expect(stops.map((s) => s.name)).toEqual(["甲城", "乙城"]); // 孤城被筛掉；按沿程升序
+    expect(stops[0]!.atKm).toBeGreaterThan(4);
+    expect(stops[0]!.atKm).toBeLessThan(7);
+    // progress = 全程 → 全部已过
+    expect(stops.every((s) => s.passed)).toBe(true);
+
+    // progress 12km：甲城（≈5.6km）已过、乙城（≈16.7km）未到
+    const mid = deriveRouteStops(route, 12, 25, landmarks);
+    expect(mid.find((s) => s.name === "甲城")!.passed).toBe(true);
+    expect(mid.find((s) => s.name === "乙城")!.passed).toBe(false);
   });
 });
