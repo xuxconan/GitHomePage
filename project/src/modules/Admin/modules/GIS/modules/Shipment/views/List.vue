@@ -147,25 +147,35 @@ onBeforeUnmount(() => {
               （{{ currentLive.route.totalKm > 0 ? Math.round((currentLive.progressKm / currentLive.route.totalKm) * 100) : 100 }}%）
             </dd>
           </div>
-          <div><dt>路线折点</dt><dd>{{ currentLive.route.points.length }} 个（公路网最短路）</dd></div>
           <div><dt>发运时间</dt><dd>{{ formatDateTime(currentLive.departedAt) }}</dd></div>
           <div><dt>最近推进</dt><dd>{{ formatDateTime(currentLive.updatedAt) }}</dd></div>
         </dl>
         <div class="doc-list__stops">
           <p class="doc-list__stops-title">沿途节点</p>
-          <div class="doc-list__stops-list">
-            <span
-              v-for="stop in routeStops"
+          <!-- 公交站牌式竖向时间线：进度段与节点绑定（不做独立进度线）——每节点下挂一段竖线连向下一节点，
+            前后节点都已过则该段变绿；末节点不挂线。 -->
+          <div class="doc-list__timeline">
+            <div
+              v-for="(stop, i) in routeStops"
               :key="stop.name"
               class="doc-list__stop"
               :class="{ 'is-passed': stop.passed }"
             >
-              {{ stop.name }}<i>{{ stop.passed ? "已过" : `${Math.round(stop.atKm)} km 处` }}</i>
-            </span>
-            <span v-if="routeStops.length === 0" class="doc-list__stops-empty">路线上暂无沿途节点</span>
+              <div class="doc-list__stop-marker">
+                <span class="doc-list__stop-dot"></span>
+                <span
+                  v-if="i < routeStops.length - 1"
+                  class="doc-list__stop-line"
+                  :class="{ 'is-filled': stop.passed && routeStops[i + 1].passed }"
+                ></span>
+              </div>
+              <span class="doc-list__stop-name">{{ stop.name }}</span>
+              <span class="doc-list__stop-state">{{ stop.passed ? "已过" : `${Math.round(stop.atKm)} km 处` }}</span>
+            </div>
+            <p v-if="routeStops.length === 0" class="doc-list__stops-empty">路线上暂无沿途节点</p>
           </div>
         </div>
-        <p class="doc-list__hint">进度由服务端模拟时钟推进（1km/分钟 × 加速倍率）；采购单收货/归档后本单自动完成。</p>
+        <p class="doc-list__hint">* 进度由服务端模拟时钟推进（1km/分钟 × 加速倍率）；采购单收货/归档后本单自动完成。</p>
       </template>
     </DetailDrawer>
   </main>
@@ -174,9 +184,10 @@ onBeforeUnmount(() => {
 <style lang="scss" scoped>
 @import url("./styles/index@default.scss");
 
-/* 沿途节点 chips（已过绿色/未到暗色，用户裁决颜色区分） */
+/* 沿途节点：公交站牌式竖向时间线（用户裁决改版）——进度段与节点绑定：
+ * 每节点下挂一段竖线连向下一节点（水平居中于点列），前后节点都已过则该段变绿；末节点不挂线 */
 .doc-list__stops {
-  margin: 14px 0 0;
+  margin: 14px 0 16px; // 与下方 hint 留出间隔
 }
 
 .doc-list__stops-title {
@@ -185,40 +196,83 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 
-.doc-list__stops-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+.doc-list__timeline {
+  max-height: 200px; // 节点多时可滚动（用户裁决：装在可滚动容器里）
+  overflow-y: auto;
+  padding: 2px 0;
 }
 
 .doc-list__stop {
-  padding: 3px 10px;
-  border-radius: 12px;
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
   font-size: 12px;
-  color: var(--color-text-dim);
-  background: var(--color-card);
-  border: 1px solid var(--color-border);
+  color: var(--color-text-dim); // 未到站 = 暗色
+}
 
-  i {
-    font-style: normal;
-    margin-left: 6px;
-    font-size: 11px;
-    opacity: 0.85;
+/* 左列（点 + 下挂连线）：水平居中，连线撑满本行剩余高度连到下一节点的点 */
+.doc-list__stop-marker {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 14px;
+  flex-shrink: 0;
+}
+
+.doc-list__stop-dot {
+  width: 8px;
+  height: 8px;
+  // margin-top: 5px; // 与站名首行对齐
+  border-radius: 50%;
+  border: 1.5px solid var(--color-text-dim);
+  background: var(--color-bg-soft);
+}
+
+.doc-list__stop-line {
+  flex: 1;
+  width: 2px;
+  min-height: 12px;
+  // margin-top: 2px;
+  border-radius: 1px;
+  background: var(--color-border); // 未走段 = 暗色
+}
+
+.doc-list__stop.is-passed {
+  color: var(--color-text); // 已过站 = 正常亮色
+
+  .doc-list__stop-dot {
+    border-color: #4dba87;
+    background: #4dba87; // 已过 = 绿色实心
   }
 
-  &.is-passed {
+  .doc-list__stop-state {
     color: #4dba87;
-    background: rgba(77, 186, 135, 0.1);
-    border-color: rgba(77, 186, 135, 0.55);
-
-    i {
-      opacity: 1;
-    }
   }
+}
+
+.doc-list__stop-line.is-filled {
+  background: #4dba87; // 前后节点都已过 → 连线变绿
+}
+
+.doc-list__stop-name {
+  // align-self: center;
+  margin-top: -2px;
+}
+
+.doc-list__stop-state {
+  margin-left: auto;
+  align-self: center;
+  font-size: 11px;
+  opacity: 0.85;
 }
 
 .doc-list__stops-empty {
   font-size: 12px;
   color: var(--color-text-dim);
+}
+
+/* hint 弱化说明：与节点区留出间隔（颜色走 page.scss 的 text-dim 浅色） */
+.doc-list__hint {
+  margin-top: 14px;
 }
 </style>
