@@ -1,5 +1,5 @@
 // 演示数据生成器烟测（架构文档 C1 定稿/v1.2-r7）：登录触发 ensure 三态、
-// 全链路 24 步数据合法（时序单调、全部落在近一个月）、月内跳过、老化重置。
+// 全链路 27 步数据合法（时序单调、全部落在近一个月）、月内跳过、老化重置。d9 起含两张采购单（第二张部分收货=在途，供 GIS 动线展示）。
 import { describe, expect, it } from "vitest";
 
 import { STORAGE_KEYS } from "@/modules/Admin/modules/Server/core/data/storage";
@@ -14,23 +14,24 @@ interface DocLike {
 
 describe("demo 演示数据生成器（C1）", () => {
   let h: TestHarness;
-  it("登录触发生成：无数据 → 全链路 24 步，数据/库存/时间全部合法", async () => {
+  it("登录触发生成：无数据 → 全链路 27 步，数据/库存/时间全部合法", async () => {
     h = createTestCore();
     await loginAdmin(h.core); // 登录成功即同步生成（生成结束才返回登录成功）
 
     const db = readDataDb(h.storage);
-    expect(db.purchaseOrders).toHaveLength(1);
+    expect(db.purchaseOrders).toHaveLength(2); // PO-0001 收满 + PO-0002 在途（d9 GIS 动线）
     expect(db.salesOrders).toHaveLength(1);
     expect(db.productionOrders).toHaveLength(2);
     expect(db.workOrders).toHaveLength(2);
     expect(db.ecos).toHaveLength(1);
 
-    const po = (db.purchaseOrders as DocLike[])[0]!;
+    const [po, po2] = db.purchaseOrders as DocLike[];
     const so = (db.salesOrders as DocLike[])[0]!;
     const [mo1, mo2] = db.productionOrders as DocLike[];
     const [wo1, wo2] = db.workOrders as DocLike[];
     const eco = (db.ecos as DocLike[])[0]!;
-    expect(po.status).toBe("completed"); // 全部收满
+    expect(po!.status).toBe("completed"); // 全部收满
+    expect(po2!.status).toBe("approved"); // 部分收货（30/60）= 在途（d9 GIS）
     expect(so.status).toBe("completed"); // 全部发满
     expect(mo1!.status).toBe("completed"); // 【自动】完工
     expect(mo2!.status).toBe("completed");
@@ -38,10 +39,10 @@ describe("demo 演示数据生成器（C1）", () => {
     expect(wo2!.status).toBe("completed");
     expect(eco!.status).toBe("released");
 
-    // 库存对账（主链路数量守恒）：A:100-20-4=76；B:100-2=98；AA:+10-6=4；AB:+2
+    // 库存对账（主链路数量守恒）：A:100+30(PO-0002)-20-4=106；B:100-2=98；AA:+10-6=4；AB:+2
     const inv = db.inventoryItems as Array<{ materialCode: string; qty: number }>;
     const qtyOf = (code: string) => inv.find((i) => i.materialCode === code)!.qty;
-    expect(qtyOf("A")).toBe(76);
+    expect(qtyOf("A")).toBe(106);
     expect(qtyOf("B")).toBe(98);
     expect(qtyOf("AA")).toBe(4);
     expect(qtyOf("AB")).toBe(2);
@@ -56,7 +57,7 @@ describe("demo 演示数据生成器（C1）", () => {
 
     // 时间合法性：全部落在近一个月（基准 = 注入时钟的当前时间，与 core now 同源）；链路时序单调
     const now = h.clock.now();
-    const docs = [po, mo1!, wo1!, so, eco!, mo2!, wo2!];
+    const docs = [po!, mo1!, wo1!, so, eco!, mo2!, wo2!];
     for (const d of docs) {
       expect(d.updatedAt).toBeGreaterThanOrEqual(now - 30 * 24 * 3600 * 1000);
       expect(d.updatedAt).toBeLessThanOrEqual(now);
@@ -70,8 +71,8 @@ describe("demo 演示数据生成器（C1）", () => {
     h.clock.advance(61_000); // 验证码冷却
     await loginAdmin(h.core); // 第二次登录：数据在月内 → 不生成
     const db = readDataDb(h.storage);
-    expect(db.purchaseOrders).toHaveLength(1); // 未重复生成
-    expect(db.seq).toMatchObject({ po: 1, so: 1, mo: 2, wo: 2, eco: 1 });
+    expect(db.purchaseOrders).toHaveLength(2); // 未重复生成
+    expect(db.seq).toMatchObject({ po: 2, so: 1, mo: 2, wo: 2, eco: 1 });
   });
 
   it("数据老化（最新单据超过一个月）→ 清除后重新生成", async () => {
@@ -86,9 +87,10 @@ describe("demo 演示数据生成器（C1）", () => {
     h.clock.advance(61_000);
     await loginAdmin(h.core);
     const db = readDataDb(h.storage);
-    expect(db.purchaseOrders).toHaveLength(1); // 已清除重建（仍为 1 张，非叠加 2 张）
-    const po = (db.purchaseOrders as DocLike[])[0]!;
-    expect(po.id).toBe("PO-0001"); // 发号器重置后从 -0001 重新开始
-    expect(po.updatedAt).toBeGreaterThanOrEqual(h.clock.now() - 30 * 24 * 3600 * 1000); // 新数据在月内
+    expect(db.purchaseOrders).toHaveLength(2); // 已清除重建（仍为 2 张，非叠加 4 张）
+    const [po, po2] = db.purchaseOrders as DocLike[];
+    expect(po!.id).toBe("PO-0001"); // 发号器重置后从 -0001 重新开始
+    expect(po2!.id).toBe("PO-0002"); // d9：第二张在途采购单同样重建
+    expect(po!.updatedAt).toBeGreaterThanOrEqual(h.clock.now() - 30 * 24 * 3600 * 1000); // 新数据在月内
   });
 });

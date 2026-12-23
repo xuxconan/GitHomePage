@@ -58,6 +58,8 @@ export default defineConfig(({ mode }) => {
         },
         workbox: {
           globPatterns: ["**/*.{js,css,html,png,svg,ico,webmanifest}"],
+          // GIS 离线瓦片瘦包（public/tiles，d9）不入 PWA 预缓存——几百个瓦片会被全量吞进 SW 缓存清单
+          globIgnores: ["**/tiles/**"],
         },
       }),
     ],

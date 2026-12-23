@@ -64,6 +64,11 @@ export function createDemoService(deps: {
     run("po.receive", { id: "PO-0001", materialCode: "A", qty: 50 });
     run("po.receive", { id: "PO-0001", materialCode: "A", qty: 50 });
     run("po.receive", { id: "PO-0001", materialCode: "B", qty: 100 });
+    // 第二张跨城采购单（d9 GIS，2026-12-22）：吴淞冶金（上海）→ 庐州工厂 长动线 + 部分收货 = "已审核·在途"状态，
+    // 让物流地图初始即有一条可见的在途动线（第一张 华东原料 与工厂同城，动线过短）
+    run("po.create", { supplier: "吴淞冶金", lines: [{ materialCode: "A", qty: 60 }] });
+    run("po.audit", { id: "PO-0002", pass: true });
+    run("po.receive", { id: "PO-0002", materialCode: "A", qty: 30 }); // 收 30/60：剩 30 在途
     run("mo.create", { productCode: "AA", qty: 10 });
     run("mo.audit", { id: "MO-0001", pass: true });
     run("mo.release", { id: "MO-0001" });

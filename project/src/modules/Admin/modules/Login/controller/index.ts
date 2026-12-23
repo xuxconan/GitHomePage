@@ -17,6 +17,7 @@ import AccountController from "../../HRM/modules/Account/controller";
 import RoleController from "../../HRM/modules/Role/controller";
 import PermissionController from "../../HRM/modules/Permission/controller";
 import TwinController from "../../DTWIN/modules/Screen/controller";
+import GisMapController from "../../GIS/modules/Map/controller";
 
 import {
   SendSmsCode,
@@ -142,6 +143,7 @@ class Controller {
     RoleController.Inst.Reset();
     PermissionController.Inst.Reset();
     TwinController.Inst.Reset(); // DTWIN 大屏(r28):引擎销毁 + 数据态归零
+    GisMapController.Inst.Reset(); // GIS 物流地图(d9):数据态归零
   }
 
   async Logout() {

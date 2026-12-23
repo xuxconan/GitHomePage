@@ -174,6 +174,7 @@ export function createCore(deps: CoreDeps = {}): Core {
 
 // ── 公共类型面（深导入禁令下，外部类型引用一律经此转出）──
 export type { SessionPayload };
+export { FACTORY_ADDRESS } from "./domain/geo"; // 工厂收货点常量（d9 GIS 动线终点，客户端地图直接消费）
 export type { MenuNode } from "./data/menus";
 export type { PermissionDef, PermissionKind } from "./domain/permissions";
 export type {
