@@ -1,16 +1,15 @@
-// GIS 路网模块单测（d9 G4a，2026-12-23）：手织小图 fixture 验证 snap / Dijkstra 最短路 / routePolyline
+// core 路网算法单测（d9 G4a，2026-12-23，自 GIS 模块迁入）：手织小图 fixture 验证 snap / Dijkstra 最短路 / routePolyline
 // 接驳段拼装与兜底语义。真实路网（41k 节点）的性能与连通性由 gen-gis-roads.mjs 产出时体检把守，不入单测。
 import { describe, expect, it } from "vitest";
 
 import {
   buildRoadGraph,
   distanceKm,
-  LOGISTICS_HUBS,
   routePolyline,
   shortestPath,
   snapIndex,
   type RoadNetPayload,
-} from "@/modules/Admin/modules/GIS/modules/Map/roadnet";
+} from "@/modules/Admin/modules/Server/core/services/roadnet";
 
 /** 手织方格路网（经纬度坐标，边长 ~0.1°≈11km）：
  *  0(0,0) - 1(0.1,0) - 2(0.2,0)
@@ -33,7 +32,7 @@ const PAYLOAD: RoadNetPayload = {
   edges: [[0, 1], [1, 2], [3, 4], [4, 5], [1, 4], [0, 3], [2, 5]],
 };
 
-describe("GIS 路网模块 roadnet（d9 G4a）", () => {
+describe("core 路网算法 roadnet（d9 G4a→G4b）", () => {
   const graph = buildRoadGraph(PAYLOAD);
 
   it("distanceKm：同点为 0，跨 0.1° 纬度 ≈ 11.1km", () => {
@@ -82,14 +81,4 @@ describe("GIS 路网模块 roadnet（d9 G4a）", () => {
     expect(routePolyline(buildRoadGraph({ ...PAYLOAD, nodes: [], edges: [] }), [0, 0], [0.1, 0.1])).toBeNull();
   });
 
-  it("LOGISTICS_HUBS：虚构枢纽 3 个且坐标落在江浙沪 bbox 内（渲染契约）", () => {
-    expect(LOGISTICS_HUBS.length).toBe(3);
-    for (const hub of LOGISTICS_HUBS) {
-      expect(hub.name).toContain("中转站");
-      expect(hub.lat).toBeGreaterThan(28.5);
-      expect(hub.lat).toBeLessThan(33);
-      expect(hub.lng).toBeGreaterThan(115.5);
-      expect(hub.lng).toBeLessThan(122.8);
-    }
-  });
 });

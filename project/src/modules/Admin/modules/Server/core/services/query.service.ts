@@ -21,6 +21,7 @@ const QUERY_RESOURCES = [
   "inventoryItems",
   "movements",
   "purchaseOrders",
+  "shipments",
   "salesOrders",
   "productionOrders",
   "workOrders",

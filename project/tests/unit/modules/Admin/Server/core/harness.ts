@@ -35,13 +35,22 @@ export interface TestHarness {
   core: Core;
   storage: StorageAdapter;
   clock: TestClock;
+  /** 运货单模拟时钟手柄（d9 G4b）：注入的手动 ticker 队列——用例内逐个调用 () => void() 手动走表 */
+  ticks: Array<() => void>;
 }
 
 export function createTestCore(): TestHarness {
   const storage = createMemoryStorage();
   const clock = createClock();
-  const core = createCore({ storage, random: seqRandom(), now: clock.now });
-  return { core, storage, clock };
+  const ticks: Array<() => void> = [];
+  // ticker 注入手动队列（默认真实 setInterval 会在测试里异步走表破坏确定性）：用例需要时手动触发
+  const core = createCore({
+    storage,
+    random: seqRandom(),
+    now: clock.now,
+    ticker: { set: (cb) => { ticks.push(cb); return () => {}; } },
+  });
+  return { core, storage, clock, ticks };
 }
 
 /** 种子演示账户（seed.ts，D37）：演示账户密码统一 123456，admin 为 88888888 */

@@ -13,9 +13,9 @@ function freshStub() {
   const clock = createClock();
   const storage = createMemoryStorage();
   const waits: number[] = [];
-  // 注入确定性随机与零延迟（连接层网络波动默认开启，测试关闭以保持确定性）
+  // 注入确定性随机与零延迟（连接层网络波动默认开启，测试关闭以保持确定性）；ticker 手动（运货单走表不入连接层用例）
   const stub = createTransportStub(
-    createCore({ storage, random: seqRandom(), now: clock.now }),
+    createCore({ storage, random: seqRandom(), now: clock.now, ticker: { set: () => () => {} } }),
     { delay: async (ms) => void waits.push(ms) },
   );
   return { stub, clock, storage, waits };

@@ -1,20 +1,17 @@
 <script setup lang="ts">
-// GIS 物流地图（d9 立项 2026-12-22；G1+G2 底座动线 / G4a 路网最短路 2026-12-23）：Leaflet 底图 + 供应商发货点
-// + 采购单动线（shipFrom → FACTORY_ADDRESS，沿真实公路网最短路绕行，roadnet.ts snap + Dijkstra；
-//   路网缺失/不可达自动回退直线）+ 虚构物流枢纽点（LOGISTICS_HUBS，用户裁决的"额外地点"）。
+// GIS 物流地图（d9 G2 底座 / G4a 路网最短路 / G4b 运货单动画 2026-12-23）：Leaflet 底图 + 供应商发货点
+// + 虚构物流枢纽点 + 运货单动线（路线由服务端 po.audit 时一次成型：公路网最短路或直线×1.2 兜底；
+//   进度由服务端模拟时钟推进，本视图每秒重查快照重画——已走过段亮色/未走段暗色 + 货车 marker）
+// + PO 待审核计划线（灰虚线直线，审批前无运货单的"计划中"表意）。
 // 混合瓦片（用户裁决）：z4~z9 离线瘦包兜底（public/tiles，scripts/gen-gis-tiles.mjs 生成，外源失效只丢细节不白屏）
-// + z10~z16 运行时在线 Esri 暗色瓦片（拟真街道级细节）。
-// 【换源记录 2026-12-22】原定 Carto dark_all 匿名瓦片已被官方要求 API key（实测全量返回"API KEY REQUIRED"
-// 占位图），改用 Esri ArcGIS 免 key 栅格服务：World_Dark_Gray_Base（暗色底图）+ World_Dark_Gray_Reference
-//（街道标注层），两层叠加=暗色真实街道地图，贴合系统暗色主题。注意 Esri URL 为 tile/{z}/{y}/{x} 顺序。
-// attribution 规范标注（Esri/OSM 版权要求）。G3 交互详情卡 / G4b 在途动画留待后续步骤。
+// + z10~z16 运行时在线 Esri 暗色瓦片（拟真街道级细节，Carto 匿名瓦片已强制 API key 故弃用）。
+// attribution 规范标注（Esri/OSM 版权要求）。G3 交互详情卡留待后续步骤。
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import * as L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
-import { FACTORY_ADDRESS } from "../../../../Server/core";
-import GisMapController, { type RouteView } from "../controller";
-import { buildRoadGraph, LOGISTICS_HUBS, routePolyline, type RoadGraph } from "../roadnet";
+import { FACTORY_ADDRESS, SHIPMENT_TICK_MS } from "../../../../Server/core";
+import GisMapController, { LOGISTICS_HUBS, type RouteView, type ShipmentView } from "../controller";
 
 const controller = GisMapController.Inst;
 
@@ -28,24 +25,17 @@ const ESRI_REF_URL = "https://server.arcgisonline.com/ArcGIS/rest/services/Canva
 /** 离线瘦包覆盖范围 = 供应商 + 工厂 bbox（包外区域 z4~z9 无瓦片，bounds 限制即不请求不露破图） */
 const OFFLINE_BOUNDS = L.latLngBounds([28.5, 115.5], [33, 122.8]);
 
+/** 运货单状态 → 线色（运输中蓝 / 已到达绿；与图例一致） */
+const SHIPMENT_LINE_COLOR: Record<string, string> = { in_transit: "#8aadd0", arrived: "#4dba87" };
+
 const mapHost = ref<HTMLDivElement | null>(null);
 let map: L.Map | null = null;
-/** 地图图层组（数据重查后整体重建，避免残留旧点位/旧动线） */
-let layerGroup: L.LayerGroup | null = null;
-/** 真实公路网（public/gis/roads.json，gen-gis-roads.mjs 产出）：加载失败保持 null → 动线回退直线 */
-let roadGraph: RoadGraph | null = null;
-
-/** 装载公路网（失败仅告警——演示环境断网/文件缺失时动线自动退化为直线，不阻断地图） */
-async function loadRoadGraph(): Promise<void> {
-  try {
-    const res = await fetch(`${import.meta.env.BASE_URL}gis/roads.json`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    roadGraph = buildRoadGraph((await res.json()) as Parameters<typeof buildRoadGraph>[0]);
-  } catch (e) {
-    console.warn("[gis] 路网加载失败，动线回退直线", e);
-    roadGraph = null;
-  }
-}
+/** 静态图层：工厂/供应商/枢纽点位 + PO 计划线（LoadData 后建一次） */
+let staticLayer: L.LayerGroup | null = null;
+/** 运货单图层：每秒随进度快照整体重建（折线少、点数中等，重建成本可忽略） */
+let shipmentLayer: L.LayerGroup | null = null;
+/** 动画节拍器句柄（onBeforeUnmount 清理） */
+let tickTimer: number | null = null;
 
 /** 工厂收货点（动线终点，绿色高亮） */
 function factoryMarker(): L.CircleMarker {
@@ -71,7 +61,7 @@ function supplierMarkers(): L.CircleMarker[] {
   );
 }
 
-/** 虚构物流枢纽（菱形小标 + 名称）：仅展示性点位，snap 位置即真实干线走廊 */
+/** 虚构物流枢纽（菱形小标 + 名称）：仅展示性点位，坐标即真实干线走廊 */
 function hubMarkers(): L.Marker[] {
   const icon = L.divIcon({
     className: "gis-map__hub",
@@ -82,31 +72,72 @@ function hubMarkers(): L.Marker[] {
   return LOGISTICS_HUBS.map((hub) => L.marker([hub.lat, hub.lng], { icon }).bindTooltip(hub.name, { direction: "top", offset: [0, -6] }));
 }
 
-/** 采购单动线（shipFrom → 工厂，状态着色）：路网可用走最短路折线（含两端接驳段），否则直线 */
-function routeLines(): L.Polyline[] {
-  return controller.Routes().map((route: RouteView) => {
-    const viaRoad =
-      roadGraph !== null
-        ? routePolyline(roadGraph, [route.from[0], route.from[1]], [route.to[0], route.to[1]])
-        : null;
-    const points = viaRoad ? viaRoad.points : [route.from, route.to];
-    const label = viaRoad
-      ? `${route.id} · ${route.supplier}（${route.meta.label} · 路网 ${viaRoad.roadKm.toFixed(0)}km）`
-      : `${route.id} · ${route.supplier}（${route.meta.label}）`;
-    return L.polyline(points as [number, number][], {
+/** PO 待审核计划线（灰虚线直线） */
+function planLines(): L.Polyline[] {
+  return controller.Routes().map((route: RouteView) =>
+    L.polyline([route.from, route.to] as [number, number][], {
       color: route.meta.color,
-      weight: 2.5,
-      opacity: 0.9,
+      weight: 2,
+      opacity: 0.8,
       dashArray: route.meta.dashArray,
-    }).bindTooltip(label, { direction: "top", sticky: true });
-  });
+    }).bindTooltip(`${route.id} · ${route.supplier}（${route.meta.label}）`, { direction: "top", sticky: true }),
+  );
 }
 
-/** 全量重画点位与动线 */
-function render(): void {
+/** 货车 marker（emoji 卡车，路线着色描边） */
+function truckMarker(at: readonly [number, number], color: string, tooltip: string): L.Marker {
+  const icon = L.divIcon({
+    className: "gis-map__truck",
+    html: `<span class='gis-map__truck-body' style='border-color:${color}'>🚚</span>`,
+    iconSize: [26, 26],
+    iconAnchor: [13, 13],
+  });
+  return L.marker(at as [number, number], { icon, zIndexOffset: 500 }).bindTooltip(tooltip, { direction: "top", offset: [0, -14] });
+}
+
+/** 运货单图层整体重画（每秒随进度快照）：未走段暗色 + 已走过段亮色 + 货车 */
+function renderShipments(): void {
   if (!map) return;
-  layerGroup?.remove();
-  layerGroup = L.layerGroup([factoryMarker(), ...supplierMarkers(), ...hubMarkers(), ...routeLines()]).addTo(map);
+  shipmentLayer?.remove();
+  const layers: L.Layer[] = [];
+  for (const view of controller.ShipmentViews() as ShipmentView[]) {
+    const color = SHIPMENT_LINE_COLOR[view.status] ?? "#8aadd0";
+    const tooltip = `${view.id} · ${view.supplier}（${view.statusLabel} · ${view.progressKm.toFixed(0)}/${view.totalKm.toFixed(0)}km）`;
+    // 未走过段：同色低透明度（线在但未"点亮"）
+    layers.push(
+      L.polyline(view.pendingPoints as [number, number][], { color, weight: 2.5, opacity: 0.3 }).bindTooltip(tooltip, {
+        direction: "top",
+        sticky: true,
+      }),
+    );
+    // 已走过段：同色高亮
+    if (view.passedPoints.length >= 2) {
+      layers.push(
+        L.polyline(view.passedPoints as [number, number][], { color, weight: 3, opacity: 0.95 }).bindTooltip(tooltip, {
+          direction: "top",
+          sticky: true,
+        }),
+      );
+    }
+    // 货车：in_transit 移动中 / arrived 停在终点（运货单 completed 后视图派生已排除，自然消失）
+    if (view.truckAt) {
+      layers.push(truckMarker(view.truckAt, color, tooltip));
+    }
+  }
+  shipmentLayer = L.layerGroup(layers).addTo(map);
+}
+
+/** 静态图层整体重画：点位 + 枢纽 + PO 计划线（LoadData 后一次） */
+function renderStatic(): void {
+  if (!map) return;
+  staticLayer?.remove();
+  staticLayer = L.layerGroup([factoryMarker(), ...supplierMarkers(), ...hubMarkers(), ...planLines()]).addTo(map);
+}
+
+/** 动画节拍：重查运货单快照（服务端模拟时钟已推进）→ 重画运货单图层 */
+async function tick(): Promise<void> {
+  await controller.LoadShipments();
+  renderShipments();
 }
 
 onMounted(async () => {
@@ -131,14 +162,20 @@ onMounted(async () => {
   map.setView([30.75, 119.15], 8); // 初始视野：江浙沪+合肥全覆盖（z8 让离线包 bbox 边界彻底推出视口，不见瓦片硬边）
 
   await controller.LoadData();
-  await loadRoadGraph(); // 路网就位后再渲染：动线直接走最短路形态（失败已内部兜底为直线）
-  render();
+  renderStatic();
+  await tick();
+  // 动画节拍：与服务端 SHIPMENT_TICK_MS 同频（每秒重查快照，服务端每秒推进 10 模拟秒）
+  tickTimer = window.setInterval(() => {
+    void tick();
+  }, SHIPMENT_TICK_MS);
 });
 
 onBeforeUnmount(() => {
+  if (tickTimer !== null) window.clearInterval(tickTimer); // 停动画节拍（数据推进在服务端，与视图无关）
   map?.remove(); // Leaflet 实例销毁（清事件与 rAF，防切换路由残留）
   map = null;
-  layerGroup = null;
+  staticLayer = null;
+  shipmentLayer = null;
 });
 </script>
 
@@ -147,12 +184,13 @@ onBeforeUnmount(() => {
     <div ref="mapHost" class="gis-map__host"></div>
     <p v-if="controller.Error" class="gis-map__error">{{ controller.Error }}</p>
     <p v-if="controller.Loading" class="gis-map__loading">数据装载中…</p>
-    <!-- 图例（状态着色说明，G2） -->
+    <!-- 图例（状态着色说明） -->
     <div class="gis-map__legend">
       <p class="gis-map__legend-title">物流动线</p>
-      <p class="gis-map__legend-item"><span class="gis-map__legend-line is-pending"></span>待审核（计划）</p>
-      <p class="gis-map__legend-item"><span class="gis-map__legend-line is-approved"></span>已审核（在途）</p>
-      <p class="gis-map__legend-item"><span class="gis-map__legend-line is-completed"></span>已完成（收满）</p>
+      <p class="gis-map__legend-item"><span class="gis-map__legend-line is-pending"></span>待审核（计划线）</p>
+      <p class="gis-map__legend-item"><span class="gis-map__legend-line is-in-transit"></span>运输中（已走亮/未走暗）</p>
+      <p class="gis-map__legend-item"><span class="gis-map__legend-line is-arrived"></span>已到达（停等收货）</p>
+      <p class="gis-map__legend-item"><span class="gis-map__legend-truck">🚚</span>货车（实时位置）</p>
       <p class="gis-map__legend-item"><span class="gis-map__legend-dot"></span>供应商发货点</p>
       <p class="gis-map__legend-item"><span class="gis-map__legend-dot is-factory"></span>工厂收货点</p>
       <p class="gis-map__legend-item"><span class="gis-map__legend-hub"></span>物流枢纽（虚构）</p>
@@ -242,13 +280,18 @@ onBeforeUnmount(() => {
     border-top-style: dashed;
   }
 
-  &.is-approved {
+  &.is-in-transit {
     border-color: #8aadd0;
   }
 
-  &.is-completed {
+  &.is-arrived {
     border-color: #4dba87;
   }
+}
+
+.gis-map__legend-truck {
+  font-size: 13px;
+  line-height: 1;
 }
 
 .gis-map__legend-dot {
@@ -287,6 +330,25 @@ onBeforeUnmount(() => {
   border: 1px solid rgba(255, 255, 255, 0.55);
   transform: rotate(45deg);
   box-shadow: 0 0 6px rgba(138, 173, 208, 0.65);
+}
+
+/* 货车 marker（divIcon emoji，动态注入 DOM 需 :deep 穿透） */
+.gis-map :deep(.gis-map__truck) {
+  background: transparent;
+  border: none;
+  font-size: 15px;
+  line-height: 26px;
+  text-align: center;
+  filter: drop-shadow(0 0 4px rgba(15, 20, 25, 0.9));
+}
+
+.gis-map :deep(.gis-map__truck-body) {
+  display: block;
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid;
+  border-radius: 6px;
+  background: rgba(15, 20, 25, 0.72);
 }
 
 /* 查询错误/装载提示（浮层，不挤地图布局） */

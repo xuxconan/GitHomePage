@@ -12,6 +12,8 @@ import { createEngineService } from "./services/engine.service";
 import { createInventoryService } from "./services/inventory.service";
 import { createMemoryKv } from "./services/kv.service";
 import { createQueryService } from "./services/query.service";
+import { advanceShipments, SHIPMENT_TICK_MS, SHIPMENT_TICK_PERSIST_EVERY } from "./services/shipment.service";
+import { buildRoadGraph, type RoadGraph, type RoadNetPayload } from "./services/roadnet";
 import { createSmsService } from "./services/sms.service";
 import { createTransportService } from "./services/transport.service";
 import { aesGcmAlgorithm, type CryptoAlgorithm } from "./security/algorithm";
@@ -26,6 +28,8 @@ export interface CoreDeps {
   vault?: PasswordVault; // 密码密文保险库（D39 演示例外），默认 AES-GCM + 独立常量密钥
   random?: () => number; // 默认 crypto 级 CSPRNG；测试注入确定性序列
   now?: () => number; // 默认 Date.now；全部 TTL/时间戳的注入时钟（D9）
+  /** 运货单模拟时钟适配器（d9 G4b）：默认 window.setInterval(SHIPMENT_TICK_MS)；测试注入手动 tick（不自动走表） */
+  ticker?: { set(cb: () => void): () => void };
 }
 
 export interface Core {
@@ -38,6 +42,9 @@ export interface Core {
     read(): SessionPayload | null;
     clear(): void;
   };
+  /** 注入真实路网数据（d9 G4b，Admin 顶层加载 public/gis/roads.json 后调用一次）：此后 po.audit 生成的
+   *  运货单路线走公路网最短路；未注入（加载失败/未完成）= 直线×1.2 兜底。core 不做 fetch，保持纯逻辑可注入。 */
+  setRoadNet(payload: RoadNetPayload): void;
 }
 
 /** 默认随机源：crypto 级 CSPRNG（不依赖 Math.random；测试用注入序列获得确定性） */
@@ -85,6 +92,12 @@ export function createCore(deps: CoreDeps = {}): Core {
     vault: deps.vault ?? createPasswordVault(),
     random: deps.random ?? cryptoRandom,
     now: deps.now ?? (() => Date.now()),
+    ticker: deps.ticker ?? {
+      set: (cb) => {
+        const handle = window.setInterval(cb, SHIPMENT_TICK_MS);
+        return () => window.clearInterval(handle);
+      },
+    },
   };
 
   const loaded = loadDb(d.storage);
@@ -96,9 +109,13 @@ export function createCore(deps: CoreDeps = {}): Core {
 
   const kv = createMemoryKv(now);
   const inventory = createInventoryService(now);
+  // 路网缓存（d9 G4b）：payload 经 setRoadNet 注入，图构建一次；po.audit 生成运货单路线时经 engine hooks 消费
+  let roadGraph: RoadGraph | null = null;
+
   // engine 先于 auth 创建：会话吊销钩子延迟绑定（闭包到 dispatch 时才取 auth，避免 engine → auth 的循环依赖）
   const engine = createEngineService(inventory, now, d.random, {
     revokeUserTokens: (userId) => auth.revokeUserTokens(userId),
+    getRoadNetGraph: () => roadGraph,
   });
   const sms = createSmsService(kv, d.random, now);
   const query = createQueryService();
@@ -106,6 +123,7 @@ export function createCore(deps: CoreDeps = {}): Core {
     getDb: () => db,
     engine,
     now,
+    realNow: d.now, // 未被虚拟时钟覆盖的真实注入时钟：demo 特调运货单 departedAt 用（G4b）
     random: d.random,
     setClock: (t) => {
       clockOverride = t;
@@ -163,18 +181,37 @@ export function createCore(deps: CoreDeps = {}): Core {
     },
   };
 
+  // ── 运货单模拟时钟（d9 G4b）：创建即补偿推进一次（重开页面按 updatedAt 补齐进度），随后周期 tick ──
+  // 补偿幂等（同 now 重算结果一致）故创建时不落盘；tick 内节流落盘 + arrived 跃迁立即落盘（写放大控制）。
+  advanceShipments(db, now());
+  let tickCount = 0;
+  d.ticker.set(() => {
+    tickCount += 1;
+    const r = advanceShipments(db, now());
+    if (r.arrivedCount > 0) {
+      persistDb();
+      return;
+    }
+    if (r.changed && tickCount % SHIPMENT_TICK_PERSIST_EVERY === 0) persistDb();
+  });
+
   return {
     exchange: {
       handshake: () => transport.handshake(),
       send: (envelope: Envelope): Promise<ExchangeResponse> => transport.send(envelope),
     },
     session,
+    setRoadNet(payload: RoadNetPayload): void {
+      roadGraph = buildRoadGraph(payload);
+    },
   };
 }
 
 // ── 公共类型面（深导入禁令下，外部类型引用一律经此转出）──
 export type { SessionPayload };
 export { FACTORY_ADDRESS } from "./domain/geo"; // 工厂收货点常量（d9 GIS 动线终点，客户端地图直接消费）
+export { SHIPMENT_TICK_MS, SHIPMENT_TIME_SCALE, SHIPMENT_STATUS_LABEL } from "./services/shipment.service"; // 运货单模拟时钟常量与状态文案（G4b 动画消费）
+export type { RoadGraph, RoadNetPayload, RoutePolylineResult } from "./services/roadnet"; // 路网算法类型（G4a/G4b）
 export type { MenuNode } from "./data/menus";
 export type { PermissionDef, PermissionKind } from "./domain/permissions";
 export type {
@@ -195,6 +232,9 @@ export type {
   Role,
   SalesOrder,
   SessionUser,
+  Shipment,
+  ShipmentRoute,
+  ShipmentStatus,
   Supplier,
   User,
   UserName,

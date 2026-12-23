@@ -1,11 +1,24 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, onMounted } from "vue";
 import { useRoute } from "vue-router";
 
 import ButtonLayout from "@/components/ButtonLayout/index.vue";
 import LoginController from "../modules/Login/controller";
+import { transportStub } from "../stub";
 
 const route = useRoute();
+
+// 路网数据注入（d9 G4b）：进入 Admin 即加载 public/gis/roads.json 喂给"模拟服务端"，
+// 此后 po.audit 生成的运货单路线走公路网最短路；失败仅告警（服务端直线×1.2 兜底，GIS 不阻断）。
+onMounted(async () => {
+  try {
+    const res = await fetch(`${import.meta.env.BASE_URL}gis/roads.json`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    transportStub.setRoadNet((await res.json()) as Parameters<typeof transportStub.setRoadNet>[0]);
+  } catch (e) {
+    console.warn("[admin] 路网加载失败，运货单路线回退直线兜底", e);
+  }
+});
 
 // 父路由本身（/admin）显示子模块入口，命中子模块（ERP/MES/PLM/HRM）时渲染其页面
 // （子模块页面 = 模块布局：左侧菜单侧边栏 + 右侧业务页，路由由菜单表驱动动态注册）

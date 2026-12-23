@@ -29,6 +29,8 @@ import type {
   WorkOrderStatus,
 } from "../domain/types";
 import type { InventoryServiceApi } from "./inventory.service";
+import { completeShipmentsForPo, upsertShipmentForPo } from "./shipment.service";
+import type { RoadGraph } from "./roadnet";
 
 type CommandHandler = (ctx: CommandContext, args: unknown, db: FactoryDb) => unknown;
 
@@ -86,8 +88,11 @@ export function createEngineService(
   inventory: InventoryServiceApi,
   now: () => number,
   random: () => number,
-  /** 会话吊销钩子（D36）：装配层注入认证控制器的 revokeUserTokens——engine 不反向依赖 auth（避免循环依赖） */
-  hooks: { revokeUserTokens(userId: string): void } = { revokeUserTokens: () => {} },
+  /** 装配钩子：会话吊销（D36，engine 不反向依赖 auth）+ 路网图访问（d9 G4b 运货单路线生成用，未注入=直线兜底） */
+  hooks: {
+    revokeUserTokens(userId: string): void;
+    getRoadNetGraph?: () => RoadGraph | null;
+  } = { revokeUserTokens: () => {}, getRoadNetGraph: () => null },
 ) {
   const round2 = (v: number) => Math.round(v * 100) / 100;
   const genPrice = (base: number) => round2(base * (0.9 + random() * 0.2)); // D16：基准价 ±10%
@@ -299,6 +304,8 @@ export function createEngineService(
         }
         po.status = "approved";
         po.approvedAt = now(); // 审核通过时间（D24）
+        // 运货单随审批生成/重置（d9 G4b 用户裁决：审批通过时生成；编辑重审 → 路线重算+进度归零）
+        upsertShipmentForPo(db, po, now(), hooks.getRoadNetGraph?.() ?? null);
       } else {
         po.status = "rejected";
         po.approvedAt = null; // 未通过无审核通过时间
@@ -318,6 +325,7 @@ export function createEngineService(
       const po = findOr404(db.purchaseOrders, targetIdOf(args), "po");
       po.status = "archived"; // 转移表拦非法（approved/completed → archived，D22）
       bump(po);
+      completeShipmentsForPo(db, po.id, now()); // 归档即运货单结单（d9 G4b）
       return { id: po.id };
     },
 
@@ -334,6 +342,7 @@ export function createEngineService(
       line.receivedQty += a.qty;
       bump(po);
       if (po.lines.every((l) => l.receivedQty >= l.qty)) po.status = "completed"; // 【自动】全部收满
+      completeShipmentsForPo(db, po.id, now()); // 收货即运货单结单（d9 G4b 用户裁决：GIS 停止绘制）
       return { id: po.id, receivedQty: line.receivedQty };
     },
 

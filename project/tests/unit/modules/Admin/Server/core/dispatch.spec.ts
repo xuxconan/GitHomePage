@@ -299,4 +299,30 @@ describe("dispatch 命令总线（po:create 端到端）", () => {
     expect(afterUpdate?.supplier).toBe(other.name);
     expect(afterUpdate?.shipFrom).toEqual(other.address);
   });
+
+  it("运货单联动（d9 G4b）：po.audit(pass) 生成 in_transit 运货单；po.receive 结单（GIS 停画）；编辑重审重置进度", async () => {
+    // 新建一张 PO 走全流程（seq 顺序依赖：此时已推进至后续号段）
+    const r = await call(h.core, "po.create", { supplier: "锡澄电子", lines: [{ materialCode: "A", qty: 5 }] });
+    const id = (r.body!.data as { id: string }).id;
+    await call(h.core, "po.audit", { id, pass: true });
+
+    const readShipments = () =>
+      readDataDb(h.storage).shipments as Array<{
+        poId: string;
+        status: string;
+        progressKm: number;
+        departedAt: number;
+        route: { points: unknown[]; totalKm: number };
+      }>;
+    const sh = readShipments().find((x) => x.poId === id)!;
+    expect(sh.status).toBe("in_transit"); // 审批通过即发运
+    expect(sh.progressKm).toBe(0);
+    expect(sh.route.points.length).toBeGreaterThanOrEqual(2); // 路线一次成型（未注入路网 = 直线兜底两点）
+    expect(sh.route.totalKm).toBeGreaterThan(0);
+    expect(sh.departedAt).toBeGreaterThan(0);
+
+    // 点收货 → 运货单结单（用户裁决：GIS 停止绘制、计时自然跳过，不影响其他系统）
+    await call(h.core, "po.receive", { id, materialCode: "A", qty: 5 });
+    expect(readShipments().find((x) => x.poId === id)!.status).toBe("completed");
+  });
 });

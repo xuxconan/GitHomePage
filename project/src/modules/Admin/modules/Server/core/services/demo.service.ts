@@ -22,6 +22,8 @@ export function createDemoService(deps: {
   getDb: () => FactoryDb;
   engine: ReturnType<typeof createEngineService>;
   now: () => number;
+  /** 未被虚拟时钟覆盖的真实注入时钟（d9 G4b）：运货单 departedAt 特调基准 */
+  realNow: () => number;
   random: () => number;
   /** core 内部虚拟时钟开关（生成期间覆盖 now()，结束恢复真时钟） */
   setClock: (t: number | null) => void;
@@ -64,11 +66,18 @@ export function createDemoService(deps: {
     run("po.receive", { id: "PO-0001", materialCode: "A", qty: 50 });
     run("po.receive", { id: "PO-0001", materialCode: "A", qty: 50 });
     run("po.receive", { id: "PO-0001", materialCode: "B", qty: 100 });
-    // 第二张跨城采购单（d9 GIS，2026-12-22）：吴淞冶金（上海）→ 庐州工厂 长动线 + 部分收货 = "已审核·在途"状态，
-    // 让物流地图初始即有一条可见的在途动线（第一张 华东原料 与工厂同城，动线过短）
+    // 第二张跨城采购单（d9 GIS，2026-12-22）：吴淞冶金（上海）→ 庐州工厂 长动线。**不收货**——保持 approved
+    // 在途（po.receive 会把运货单结单），GIS 地图初始即有一条真实路网在途动画（G4b）。
     run("po.create", { supplier: "吴淞冶金", lines: [{ materialCode: "A", qty: 60 }] });
     run("po.audit", { id: "PO-0002", pass: true });
-    run("po.receive", { id: "PO-0002", materialCode: "A", qty: 30 }); // 收 30/60：剩 30 在途
+    // G4b 特调：PO-0002 运货单 departedAt 改挂真实时钟（5 分钟前）——否则挂在虚拟时钟（一个月前）会被
+    // 登录补偿推进瞬间送到终点。真实 -5min × 倍率 10 = 50 分钟模拟 ≈ 50km，登录即见在途中途。
+    const po2Shipment = db.shipments.find((s) => s.poId === "PO-0002");
+    if (po2Shipment) {
+      const departed = deps.realNow() - 5 * 60 * 1000;
+      po2Shipment.departedAt = departed;
+      po2Shipment.updatedAt = departed;
+    }
     run("mo.create", { productCode: "AA", qty: 10 });
     run("mo.audit", { id: "MO-0001", pass: true });
     run("mo.release", { id: "MO-0001" });

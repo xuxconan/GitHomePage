@@ -12,6 +12,7 @@ import {
   createCore,
   type BusinessResult,
   type Core,
+  type RoadNetPayload,
   type SessionPayload,
   type TransportMethod,
 } from "../modules/Server/core";
@@ -47,6 +48,9 @@ export interface TransportStub {
     read(): SessionPayload | null;
     clear(): void;
   };
+  /** 路网数据注入透传（d9 G4b）：Admin 顶层加载 public/gis/roads.json 后调用一次，
+   *  此后 po.audit 生成的运货单路线走公路网最短路（未注入 = 直线×1.2 兜底）。 */
+  setRoadNet(payload: RoadNetPayload): void;
 }
 
 export interface StubTransportDeps {
@@ -99,6 +103,7 @@ export function createTransportStub(core: Core = createCore(), deps: StubTranspo
       read: () => core.session.read(),
       clear: () => core.session.clear(),
     },
+    setRoadNet: (payload) => core.setRoadNet(payload),
   };
 }
 

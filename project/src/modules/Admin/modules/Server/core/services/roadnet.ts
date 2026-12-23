@@ -1,6 +1,7 @@
-// GIS 路网模块（d9 G4a，2026-12-23）：真实公路网（public/gis/roads.json，gen-gis-roads.mjs 产出）上的
-// snap + Dijkstra 最短路——动线沿真实公路弯道绕行，替代直线起终点。纯函数无状态，单测全覆盖（roadnet.spec）。
-// 兜底约定：路网缺失 / 起点=终点 / 不可达 → 返回 null，调用方回退直直线（deriveRoutes 的直线渲染）。
+// 路网算法（d9 G4a→G4b，2026-12-23 自 GIS 模块迁入 core）：真实公路网（public/gis/roads.json，
+// gen-gis-roads.mjs 产出）上的 snap + Dijkstra 最短路——运货单路线生成（shipment.service）与 GIS 动线渲染共用。
+// 纯函数无状态，单测全覆盖（roadnet.spec）。路网数据经依赖注入边界进入 core（setRoadNet），core 自身不做 fetch。
+// 兜底约定：路网缺失 / 起点=终点 / 不可达 → 返回 null，调用方回退直直线（engine 直线×1.2 绕行系数）。
 // 权重 = haversine 距离（km）；snap = 全量线性扫最近节点（41k 节点 × 少量业务点，一次性毫秒级，无需空间索引）。
 
 /** roads.json 形状（gen-gis-roads.mjs 产出契约） */
@@ -168,10 +169,3 @@ export function routePolyline(
     roadKm: path.slice(1).reduce((sum, idx, i) => sum + distanceKm(graph.nodes[path[i]!]!, graph.nodes[idx]!), 0),
   };
 }
-
-/** 虚构物流枢纽（用户裁决"额外地点"）：虚构名 + 真实干线走廊坐标（渲染时各自 snap 展示；G4b 动画的备选中转点） */
-export const LOGISTICS_HUBS: ReadonlyArray<{ name: string; lat: number; lng: number }> = [
-  { name: "宛陵中转站", lat: 30.95, lng: 118.76 }, // 宣城古称，沪渝高速走廊
-  { name: "云湖中转站", lat: 31.3, lng: 119.85 }, // 宜兴
-  { name: "枫泽中转站", lat: 30.9, lng: 120.6 }, // 桐乡一带
-];

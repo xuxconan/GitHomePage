@@ -26,10 +26,32 @@ export interface Supplier {
   readonly address: GeoAddress; // 发货地址（虚构地名 + 真实经纬度）
 }
 
+export type ShipmentStatus = "in_transit" | "arrived" | "completed";
+// in_transit = PO 审批通过发运、按模拟时钟在途；arrived = 里程走满（动画停在终点，等收货）；
+// completed = PO 收货/归档结单（GIS 不再绘制，计时自然跳过）
+/** 运货单路线（G4a 路网最短路 或 直线×1.2 兜底，生成时一次成型不随路网更新漂移） */
+export interface ShipmentRoute {
+  readonly points: [number, number][]; // [lat, lng] 完整折线（含两端接驳段）
+  readonly totalKm: number; // 全程里程（路网折线含接驳；兜底 = 直线 × 1.2 绕行系数）
+}
+/** 运货单（d9 G4b，2026-12-23 用户设计）：随 po.audit(pass) 生成，模拟时钟驱动运输进度。
+ *  持久化最小面——已经过/未经过的点与里程、已用时/仍需时间全部由 progressKm 沿 route 派生，不冗余存储 */
+export interface Shipment extends AuditFields {
+  readonly id: string; // SH-{yyyyMMddHHmm}-{PO-xxxx}（生成时刻 + 采购单号，用户裁决命名规则）
+  readonly poId: string; // 关联采购单
+  readonly createdBy: string; // 继承 PO.createdBy（query own 数据权限自动过滤）
+  supplier: string; // 供应商名称快照（GIS 展示冗余；编辑重审时随 PO 重置）
+  shipFrom: GeoAddress; // 发货地址快照（GIS 展示冗余；编辑重审时随 PO 重置）
+  route: ShipmentRoute; // 路线一次成型（编辑重审时重算）
+  status: ShipmentStatus;
+  departedAt: number; // 发运时刻 = po.audit(pass) 落账时刻（模拟时钟；编辑重审时重置）
+  progressKm: number; // 已经过里程（沿 route 累计；≥ totalKm 即 arrived）
+}
+
 export type BomStatus = "active" | "superseded";
 export interface BomLine {
   readonly materialCode: string;
-  readonly qty: number;
+  qty: number;
 }
 // BOM 一经 active 全字段不可变（D7/I7）→ 全 readonly，仅允许 active → superseded
 export interface Bom {
@@ -231,6 +253,7 @@ export interface FactoryDb {
   seq: Record<SeqKind, number>;
   materials: Material[];
   suppliers: Supplier[]; // 虚拟供应商字典（只读种子，无 CRUD）
+  shipments: Shipment[]; // 运货单（po.audit(pass) 生成，模拟时钟推进）
   boms: Bom[];
   inventoryItems: InventoryItem[];
   movements: InventoryMovement[];

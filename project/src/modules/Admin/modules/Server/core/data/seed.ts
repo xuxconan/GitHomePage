@@ -96,6 +96,7 @@ export function buildSeedDb(): FactoryDb {
       { materialCode: "BB", qty: 0, openingBalance: 0 },
     ],
     movements: [],
+    shipments: [], // 运货单由 po.audit(pass) 命令面生成（G4b），种子恒空
     purchaseOrders: [],
     salesOrders: [],
     productionOrders: [],
