@@ -1,17 +1,20 @@
 <script setup lang="ts">
-// GIS 物流地图（d9 立项 2026-12-22，G1+G2）：Leaflet 底图 + 供应商发货点 + 采购单动线。
+// GIS 物流地图（d9 立项 2026-12-22；G1+G2 底座动线 / G4a 路网最短路 2026-12-23）：Leaflet 底图 + 供应商发货点
+// + 采购单动线（shipFrom → FACTORY_ADDRESS，沿真实公路网最短路绕行，roadnet.ts snap + Dijkstra；
+//   路网缺失/不可达自动回退直线）+ 虚构物流枢纽点（LOGISTICS_HUBS，用户裁决的"额外地点"）。
 // 混合瓦片（用户裁决）：z4~z9 离线瘦包兜底（public/tiles，scripts/gen-gis-tiles.mjs 生成，外源失效只丢细节不白屏）
-// + z10~z16 运行时在线 Esri 暗色瓦片（拟真街道级细节）。首选拟真暗色源。
+// + z10~z16 运行时在线 Esri 暗色瓦片（拟真街道级细节）。
 // 【换源记录 2026-12-22】原定 Carto dark_all 匿名瓦片已被官方要求 API key（实测全量返回"API KEY REQUIRED"
 // 占位图），改用 Esri ArcGIS 免 key 栅格服务：World_Dark_Gray_Base（暗色底图）+ World_Dark_Gray_Reference
 //（街道标注层），两层叠加=暗色真实街道地图，贴合系统暗色主题。注意 Esri URL 为 tile/{z}/{y}/{x} 顺序。
-// attribution 规范标注（Esri/OSM 版权要求）。G3 交互详情卡 / G4 在途动画留待后续步骤。
+// attribution 规范标注（Esri/OSM 版权要求）。G3 交互详情卡 / G4b 在途动画留待后续步骤。
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import * as L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
 import { FACTORY_ADDRESS } from "../../../../Server/core";
 import GisMapController, { type RouteView } from "../controller";
+import { buildRoadGraph, LOGISTICS_HUBS, routePolyline, type RoadGraph } from "../roadnet";
 
 const controller = GisMapController.Inst;
 
@@ -29,6 +32,20 @@ const mapHost = ref<HTMLDivElement | null>(null);
 let map: L.Map | null = null;
 /** 地图图层组（数据重查后整体重建，避免残留旧点位/旧动线） */
 let layerGroup: L.LayerGroup | null = null;
+/** 真实公路网（public/gis/roads.json，gen-gis-roads.mjs 产出）：加载失败保持 null → 动线回退直线 */
+let roadGraph: RoadGraph | null = null;
+
+/** 装载公路网（失败仅告警——演示环境断网/文件缺失时动线自动退化为直线，不阻断地图） */
+async function loadRoadGraph(): Promise<void> {
+  try {
+    const res = await fetch(`${import.meta.env.BASE_URL}gis/roads.json`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    roadGraph = buildRoadGraph((await res.json()) as Parameters<typeof buildRoadGraph>[0]);
+  } catch (e) {
+    console.warn("[gis] 路网加载失败，动线回退直线", e);
+    roadGraph = null;
+  }
+}
 
 /** 工厂收货点（动线终点，绿色高亮） */
 function factoryMarker(): L.CircleMarker {
@@ -54,23 +71,42 @@ function supplierMarkers(): L.CircleMarker[] {
   );
 }
 
-/** 采购单动线（shipFrom → 工厂，状态着色） */
+/** 虚构物流枢纽（菱形小标 + 名称）：仅展示性点位，snap 位置即真实干线走廊 */
+function hubMarkers(): L.Marker[] {
+  const icon = L.divIcon({
+    className: "gis-map__hub",
+    html: "<span class='gis-map__hub-diamond'></span>",
+    iconSize: [10, 10],
+    iconAnchor: [5, 5],
+  });
+  return LOGISTICS_HUBS.map((hub) => L.marker([hub.lat, hub.lng], { icon }).bindTooltip(hub.name, { direction: "top", offset: [0, -6] }));
+}
+
+/** 采购单动线（shipFrom → 工厂，状态着色）：路网可用走最短路折线（含两端接驳段），否则直线 */
 function routeLines(): L.Polyline[] {
-  return controller.Routes().map((route: RouteView) =>
-    L.polyline([route.from, route.to] as [number, number][], {
+  return controller.Routes().map((route: RouteView) => {
+    const viaRoad =
+      roadGraph !== null
+        ? routePolyline(roadGraph, [route.from[0], route.from[1]], [route.to[0], route.to[1]])
+        : null;
+    const points = viaRoad ? viaRoad.points : [route.from, route.to];
+    const label = viaRoad
+      ? `${route.id} · ${route.supplier}（${route.meta.label} · 路网 ${viaRoad.roadKm.toFixed(0)}km）`
+      : `${route.id} · ${route.supplier}（${route.meta.label}）`;
+    return L.polyline(points as [number, number][], {
       color: route.meta.color,
       weight: 2.5,
       opacity: 0.9,
       dashArray: route.meta.dashArray,
-    }).bindTooltip(`${route.id} · ${route.supplier}（${route.meta.label}）`, { direction: "top" }),
-  );
+    }).bindTooltip(label, { direction: "top", sticky: true });
+  });
 }
 
 /** 全量重画点位与动线 */
 function render(): void {
   if (!map) return;
   layerGroup?.remove();
-  layerGroup = L.layerGroup([factoryMarker(), ...supplierMarkers(), ...routeLines()]).addTo(map);
+  layerGroup = L.layerGroup([factoryMarker(), ...supplierMarkers(), ...hubMarkers(), ...routeLines()]).addTo(map);
 }
 
 onMounted(async () => {
@@ -95,6 +131,7 @@ onMounted(async () => {
   map.setView([30.75, 119.15], 8); // 初始视野：江浙沪+合肥全覆盖（z8 让离线包 bbox 边界彻底推出视口，不见瓦片硬边）
 
   await controller.LoadData();
+  await loadRoadGraph(); // 路网就位后再渲染：动线直接走最短路形态（失败已内部兜底为直线）
   render();
 });
 
@@ -118,6 +155,7 @@ onBeforeUnmount(() => {
       <p class="gis-map__legend-item"><span class="gis-map__legend-line is-completed"></span>已完成（收满）</p>
       <p class="gis-map__legend-item"><span class="gis-map__legend-dot"></span>供应商发货点</p>
       <p class="gis-map__legend-item"><span class="gis-map__legend-dot is-factory"></span>工厂收货点</p>
+      <p class="gis-map__legend-item"><span class="gis-map__legend-hub"></span>物流枢纽（虚构）</p>
     </div>
   </main>
 </template>
@@ -225,6 +263,30 @@ onBeforeUnmount(() => {
     height: 10px;
     background: #4dba87;
   }
+}
+
+.gis-map__legend-hub {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  background: var(--color-accent-strong, #8aadd0);
+  transform: rotate(45deg);
+}
+
+/* 虚构物流枢纽（divIcon 菱形，主题蓝）：Leaflet 动态注入的 DOM 不带 scoped 属性，必须经 :deep 穿透 */
+.gis-map :deep(.gis-map__hub) {
+  background: transparent;
+  border: none;
+}
+
+.gis-map :deep(.gis-map__hub-diamond) {
+  display: block;
+  width: 10px;
+  height: 10px;
+  background: var(--color-accent-strong, #8aadd0);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  transform: rotate(45deg);
+  box-shadow: 0 0 6px rgba(138, 173, 208, 0.65);
 }
 
 /* 查询错误/装载提示（浮层，不挤地图布局） */
