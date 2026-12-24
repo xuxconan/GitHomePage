@@ -352,14 +352,11 @@ describe("收货/发货数量类型防线（A8：数值字符串此前可绕过 
   it("so.ship qty='2'（字符串）→ 3007 SO_SHIP_QTY_INVALID 且零出库", async () => {
     const h = await openSeedCore();
     const id = await createSo(h, true, "华东整机", [{ productCode: "AA", qty: 6 }]);
-    topUpStock(h, "AA", 10); // 成品库存补足，隔离库存不足守卫（本用例只验证类型防线）
-    const stockBefore = (readDataDb(h.storage).inventoryItems as { materialCode: string; qty: number }[]).find((i) => i.materialCode === "AA")!.qty;
+    // 类型防线先于库存守卫：无需真实成品库存即可触发 3007（AA 库存来源是报工入库，本就不走采购补货）
 
     const r = await call(h.core, "so.ship", { id, productCode: "AA", qty: "2" as unknown as number });
     expect(r.body?.code).toBe(ERROR_CODE.SO_SHIP_QTY_INVALID);
-
-    const stockAfter = (readDataDb(h.storage).inventoryItems as { materialCode: string; qty: number }[]).find((i) => i.materialCode === "AA")!.qty;
-    expect(stockAfter).toBe(stockBefore); // 零出库
+    expect(readDataDb(h.storage).movements).toEqual([]); // 零出库流水
   });
 });
 

@@ -1,0 +1,1 @@
+(function(){System.register([`./index-legacy-gpAMGmyf.js`],function(e,t){var n,r;function i(e,t){return`500`}return{setters:[function(e){n=e.T}],execute:function(){r={},e(`default`,n(r,[[`render`,i]]))}}})})();

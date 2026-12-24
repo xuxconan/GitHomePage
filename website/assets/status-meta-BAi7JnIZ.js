@@ -1,0 +1,1 @@
+var e={pending:{label:`待审核`,type:`info`},approved:{label:`已审核`,type:`primary`},rejected:{label:`未通过`,type:`danger`},completed:{label:`已完成`,type:`success`},archived:{label:`已归档`,type:`info`}},t={on_duty:{label:`在岗`,type:`success`},rest:{label:`休息`,type:`info`}};export{t as n,e as t};

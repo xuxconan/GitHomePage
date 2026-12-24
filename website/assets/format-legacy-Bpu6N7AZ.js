@@ -1,0 +1,1 @@
+(function(){System.register([],function(e,t){var n;function r(e){var t=new Date(e);return`${t.getFullYear()}-${n(t.getMonth()+1)}-${n(t.getDate())} ${n(t.getHours())}:${n(t.getMinutes())}`}return e(`t`,r),{setters:[],execute:function(){n=function(e){return String(e).padStart(2,`0`)}}}})})();
