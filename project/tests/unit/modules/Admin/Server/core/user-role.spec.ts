@@ -72,7 +72,7 @@ describe("查询资源 accounts / roles / permissions（D32 全覆盖规则 / D3
     expect(accounts.every((a) => !("passwordHash" in a) && !("passwordCipher" in a))).toBe(true);
     const catalog = await list(s, s.erp, "permissions"); // 管理层都能查目录：角色权限的显示与选择要用
     expect(catalog).toHaveLength(PERMISSION_CATALOG.length);
-    expect(catalog.find((p) => p.code === "menu:hrm-role")?.dependsOn).toEqual(["role:list", "permission:list"]);
+    expect(catalog.find((p) => p.code === "menu:sys-role")?.dependsOn).toEqual(["role:list", "permission:list"]);
     expect(catalog.find((p) => p.code === "menu:erp")?.parent).toBeNull();
   });
 });
@@ -313,7 +313,7 @@ describe("role.* 角色管理命令（§3.9，I16~I18）", () => {
       [{ ...clerkLike, name: "a4", dataScope: "team" }, ERROR_CODE.ROLE_FIELDS_INVALID],
       [{ ...clerkLike, name: "a5", permissions: ["erp:list"] }, ERROR_CODE.PERMISSION_UNKNOWN], // 不在权限目录内
       [{ ...clerkLike, name: "a6", permissions: ["menu:plm"] }, ERROR_CODE.ROLE_PERMISSION_DENIED], // 自己没有的权限授不出
-      [{ ...clerkLike, name: "a7", permissions: ["menu:hrm", "menu:hrm-role", "role:list", "permission:list"] }, ERROR_CODE.ROLE_MANAGEMENT_LEVEL_REQUIRED], // I17：管理类只授层级 ≥ 2
+      [{ ...clerkLike, name: "a7", permissions: ["menu:sys", "menu:sys-role", "role:list", "permission:list"] }, ERROR_CODE.ROLE_MANAGEMENT_LEVEL_REQUIRED], // I17：管理类只授层级 ≥ 2
       [{ ...clerkLike, name: "a8", permissions: ["*"] }, ERROR_CODE.ROLE_SUPERADMIN_ONLY], // I16：通配不可授予
       [{ ...clerkLike, name: "a10", permissions: ["menu:erp", "menu:erp-purchase"] }, ERROR_CODE.ROLE_PERMISSION_DEPENDENCY], // I18：菜单组依赖列表页
       [{ ...clerkLike, name: "a11", permissions: ["menu:erp", "menu:erp-production", "mo:create"] }, ERROR_CODE.ROLE_PERMISSION_DEPENDENCY],
@@ -326,7 +326,7 @@ describe("role.* 角色管理命令（§3.9，I16~I18）", () => {
     expect(code(await callAs(s.h.core, s.erp, "role.create", withSysReset))).toBe(ERROR_CODE.ROLE_PERMISSION_DENIED);
     expect(code(await callAs(s.h.core, s.admin, "role.create", withSysReset))).toBe(ERROR_CODE.ROLE_SUPERADMIN_ONLY);
     expect(code(await callAs(s.h.core, s.admin, "role.create", {
-      ...clerkLike, name: "a9", permissions: [...clerkLike.permissions, "menu:hrm-permission"],
+      ...clerkLike, name: "a9", permissions: [...clerkLike.permissions, "menu:sys-permission"],
     }))).toBe(ERROR_CODE.ROLE_SUPERADMIN_ONLY);
     expect((readDataDb(s.h.storage).seq as Record<string, number>).role).toBe(seqBefore);
     expect(readDataDb(s.h.storage).roles).toHaveLength(10);
@@ -335,9 +335,9 @@ describe("role.* 角色管理命令（§3.9，I16~I18）", () => {
   it("权限依赖（I18）：角色管理菜单依赖 role:list 与 permission:list，缺一即 8022；补齐则可建", async () => {
     const s = await openSession();
     const role = { name: "角色查看员", level: 2, dataScope: "all" };
-    expect(code(await callAs(s.h.core, s.ops, "role.create", { ...role, permissions: ["menu:hrm", "menu:hrm-role", "role:list"] }))).toBe(ERROR_CODE.ROLE_PERMISSION_DEPENDENCY);
+    expect(code(await callAs(s.h.core, s.ops, "role.create", { ...role, permissions: ["menu:sys", "menu:sys-role", "role:list"] }))).toBe(ERROR_CODE.ROLE_PERMISSION_DEPENDENCY);
     expect(code(await callAs(s.h.core, s.ops, "role.create", {
-      ...role, permissions: ["menu:hrm", "menu:hrm-role", "role:list", "permission:list"],
+      ...role, permissions: ["menu:sys", "menu:sys-role", "role:list", "permission:list"],
     }))).toBe(OK);
   });
 

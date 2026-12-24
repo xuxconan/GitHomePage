@@ -1,0 +1,42 @@
+// 人力资源占位页样式（S0）：静态空状态卡片，居中全幅；颜色一律消费主题变量
+//（无主题键系统回退主界面绿，与 DTWIN/GIS 同）。
+.hrm-home {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+
+  &__card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 48px 64px;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: var(--color-card, transparent);
+    box-shadow: var(--shadow-accent);
+  }
+
+  &__title {
+    margin: 0;
+    font-size: 22px;
+    color: var(--color-text);
+  }
+
+  &__badge {
+    margin: 0;
+    padding: 2px 12px;
+    border: 1px solid var(--color-border-accent);
+    border-radius: 999px;
+    font-size: 13px;
+    color: var(--color-accent);
+    background: var(--color-accent-soft);
+  }
+
+  &__desc {
+    margin: 0;
+    font-size: 14px;
+    color: var(--color-text-dim);
+  }
+}

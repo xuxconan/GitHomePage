@@ -21,13 +21,18 @@ const NOW = 0; // 种子统一时间戳 0：真实时间只在运行期命令里
 /** 能力展示大屏（d8，2026-12-13）：DTWIN / GIS 全员可见（用户裁决）——非超管角色各持两系统权限子树 */
 const SHOWCASE = [...subtreeOf("menu:dtwin"), ...subtreeOf("menu:gis")];
 
-/** 账户与角色管理（D32/D40）：HRM 系统菜单点 + 10 个管理类权限点 + 角色管理菜单所依赖的权限目录查询（dependsOn） */
-const HRM_MANAGEMENT = [
-  "menu:hrm",
-  "menu:hrm-account", "user:list", "user:create", "user:edit", "user:delete",
-  "menu:hrm-role", "role:list", "role:create", "role:edit", "role:delete",
+/** 系统管理（S0 更名，2026-12-24：原 HRM_MANAGEMENT，D32/D40）：SYS 系统菜单点 + 10 个管理类权限点 +
+ *  角色管理菜单所依赖的权限目录查询（dependsOn）；资源权限点 user:* / role:* 编码不变 */
+const SYS_MANAGEMENT = [
+  "menu:sys",
+  "menu:sys-account", "user:list", "user:create", "user:edit", "user:delete",
+  "menu:sys-role", "role:list", "role:create", "role:edit", "role:delete",
   "permission:list",
 ] as const;
+
+/** HRM 占位（S0，2026-12-24）：真人力资源系统规划中——占位入口的可见群体与更名前 HRM 完全一致
+ *  （同批管理角色照旧持有 menu:hrm 子树；子树全量经权限目录派生，与 SHOWCASE 同法） */
+const HRM_PLACEHOLDER = [...subtreeOf("menu:hrm")];
 
 function role(id: string, name: string, level: number, dataScope: DataScope, permissions: string[]): Role {
   return { id, name, level, permissions, dataScope, deleted: false, createdAt: NOW, updatedAt: NOW };
@@ -107,16 +112,17 @@ export function buildSeedDb(): FactoryDb {
       { id: "EQ-003", name: "ASM-01", status: "idle", workOrderId: null },
     ],
     ecos: [],
-    // 演示角色矩阵（D37）：不设专职 HRM 角色——各系统管理员都持有账户与角色管理，只管得动自己权限覆盖到的对象
+    // 演示角色矩阵（D37）：不设专职系统管理员角色——各系统管理员都持有账户与角色管理（S0 更名后归 SYS），只管得动自己权限覆盖到的对象
     roles: [
       role("role-superadmin", "超级管理员", 9, "all", ["*"]),
       role("role-ops-manager", "业务经理", 3, "all", [
-        ...subtreeOf("menu:erp"), ...subtreeOf("menu:mes"), ...subtreeOf("menu:plm"), ...HRM_MANAGEMENT,
+        ...subtreeOf("menu:erp"), ...subtreeOf("menu:mes"), ...subtreeOf("menu:plm"),
+        ...SYS_MANAGEMENT, ...HRM_PLACEHOLDER,
         ...SHOWCASE,
       ]),
-      role("role-erp-admin", "ERP 管理员", 2, "all", [...subtreeOf("menu:erp"), ...HRM_MANAGEMENT, ...SHOWCASE]),
-      role("role-mes-admin", "MES 管理员", 2, "all", [...subtreeOf("menu:mes"), ...HRM_MANAGEMENT, ...SHOWCASE]),
-      role("role-plm-admin", "PLM 管理员", 2, "all", [...subtreeOf("menu:plm"), ...HRM_MANAGEMENT, ...SHOWCASE]),
+      role("role-erp-admin", "ERP 管理员", 2, "all", [...subtreeOf("menu:erp"), ...SYS_MANAGEMENT, ...HRM_PLACEHOLDER, ...SHOWCASE]),
+      role("role-mes-admin", "MES 管理员", 2, "all", [...subtreeOf("menu:mes"), ...SYS_MANAGEMENT, ...HRM_PLACEHOLDER, ...SHOWCASE]),
+      role("role-plm-admin", "PLM 管理员", 2, "all", [...subtreeOf("menu:plm"), ...SYS_MANAGEMENT, ...HRM_PLACEHOLDER, ...SHOWCASE]),
       // 车间主管：MES 全部 + 生产订单/库存/BOM 列表只读（跨系统角色，只有同时拥有这些权限的角色能管）
       role("role-workshop-supervisor", "车间主管", 1, "all", [
         ...subtreeOf("menu:mes"),

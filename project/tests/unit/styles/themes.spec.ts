@@ -18,7 +18,7 @@ const ACCENTS: Record<string, string> = {
   erp: pick("erp", "accent"),
   mes: pick("mes", "accent"),
   plm: pick("plm", "accent"),
-  hrm: pick("hrm", "accent"),
+  sys: pick("sys", "accent"),
 };
 
 function hexToHsl(hex: string): { h: number; s: number; l: number } {
@@ -58,11 +58,11 @@ const pickHsl = (name: string, kind: "bg" | "bg-soft"): { h: number; s: number; 
   return { h: Number(m[1]), s: Number(m[2]), l: Number(m[3]) };
 };
 
-const EXPECTED_HUES: Record<string, number> = { erp: 205, mes: 30, plm: 262, hrm: 335 };
+const EXPECTED_HUES: Record<string, number> = { erp: 205, mes: 30, plm: 262, sys: 335 };
 
 describe("子系统主题色板（同基调异色相）", () => {
   it(":export 与四主题全部导出且为合法 hex", () => {
-    for (const name of ["erp", "mes", "plm", "hrm"] as const) {
+    for (const name of ["erp", "mes", "plm", "sys"] as const) {
       expect(ACCENTS[name]).toMatch(/^#[0-9a-fA-F]{6}$/);
     }
   });
@@ -74,7 +74,7 @@ describe("子系统主题色板（同基调异色相）", () => {
 
   it("同基调：各主题饱和度/明度与主界面一致（|ΔS| ≤ 2、|ΔL| ≤ 2）", () => {
     const base = hexToHsl(ACCENTS.default!);
-    for (const name of ["erp", "mes", "plm", "hrm"] as const) {
+    for (const name of ["erp", "mes", "plm", "sys"] as const) {
       const { s, l } = hexToHsl(ACCENTS[name]!);
       expect(Math.abs(s - base.s)).toBeLessThanOrEqual(2);
       expect(Math.abs(l - base.l)).toBeLessThanOrEqual(2);
@@ -91,8 +91,8 @@ describe("子系统主题色板（同基调异色相）", () => {
     }
   });
 
-  it("约定色相：ERP 蓝 205 / MES 橙 30 / PLM 紫 262 / HRM 玫红 335（±3° 容差）", () => {
-    const expected: Record<string, number> = { erp: 205, mes: 30, plm: 262, hrm: 335 };
+  it("约定色相：ERP 蓝 205 / MES 橙 30 / PLM 紫 262 / SYS 玫红 335（±3° 容差）", () => {
+    const expected: Record<string, number> = { erp: 205, mes: 30, plm: 262, sys: 335 };
     for (const [name, hue] of Object.entries(expected)) {
       expect(Math.abs(hexToHsl(ACCENTS[name]!).h - hue)).toBeLessThanOrEqual(3);
     }
@@ -103,7 +103,7 @@ describe("背景三件 token（v1.2-r10 整页换肤）", () => {
   it("同基调：四主题背景 S/L 一致（bg 25/8、bg-soft 30/14，容差 ±1），仅色相随主题", () => {
     for (const kind of ["bg", "bg-soft"] as const) {
       const base = pickHsl("erp", kind);
-      for (const name of ["mes", "plm", "hrm"] as const) {
+      for (const name of ["mes", "plm", "sys"] as const) {
         const cur = pickHsl(name, kind);
         expect(Math.abs(cur.s - base.s)).toBeLessThanOrEqual(1);
         expect(Math.abs(cur.l - base.l)).toBeLessThanOrEqual(1);
@@ -116,8 +116,8 @@ describe("背景三件 token（v1.2-r10 整页换肤）", () => {
   });
 
   it("背景色相随主题约定色相（±3°）且互可辨识（环形距离 ≥ 40°）", () => {
-    const hues = (["erp", "mes", "plm", "hrm"] as const).map((n) => pickHsl(n, "bg").h);
-    (["erp", "mes", "plm", "hrm"] as const).forEach((name, i) => {
+    const hues = (["erp", "mes", "plm", "sys"] as const).map((n) => pickHsl(n, "bg").h);
+    (["erp", "mes", "plm", "sys"] as const).forEach((name, i) => {
       expect(Math.abs(hues[i]! - EXPECTED_HUES[name]!)).toBeLessThanOrEqual(3);
       for (let j = i + 1; j < hues.length; j += 1) {
         expect(hueDistance(hues[i]!, hues[j]!)).toBeGreaterThanOrEqual(40);

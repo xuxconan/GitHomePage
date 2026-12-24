@@ -23,7 +23,7 @@ function mockUser(displayName: string): void {
   LoginController.Inst.DisplayName = displayName;
 }
 
-// 构建带 meta.label/isPage 的嵌套路由环境：home/admin/erp 均为页面，hrm 布局是框架层级
+// 构建带 meta.label/isPage 的嵌套路由环境：home/admin/erp 均为页面，sys 布局是框架层级
 async function createTestRouter() {
   return createRouter({
     history: createMemoryHistory(),
@@ -59,14 +59,14 @@ async function createTestRouter() {
             meta: { label: "修改密码", isPage: true },
           },
           {
-            path: "hrm",
-            name: "layout-hrm",
+            path: "sys",
+            name: "layout-sys",
             component: { template: "<router-view />" },
-            meta: { label: "HRM", isPage: false, sysPath: "hrm" },
+            meta: { label: "SYS", isPage: false, sysPath: "sys" },
             children: [
               {
                 path: "account/list",
-                name: "hrm-account-list",
+                name: "sys-account-list",
                 component: { template: "<div>account</div>" },
                 meta: { label: "账户列表", isPage: true },
               },
@@ -113,13 +113,13 @@ describe("NavBar（已登录）", () => {
   it("返回跳过非页面框架层级（v1.2-r10）：业务页返回落到管理后台而非布局路由", async () => {
     mockSession(true);
     const router = await createTestRouter();
-    await router.push("/admin/hrm/account/list");
+    await router.push("/admin/sys/account/list");
     await router.isReady();
     const wrapper = mount(NavBar, { global: { plugins: [router] } });
-    // HRM 布局层级（非页面）仍展示但不可点击
-    expect(wrapper.text()).toContain("HRM");
+    // SYS 布局层级（非页面）仍展示但不可点击
+    expect(wrapper.text()).toContain("SYS");
     const linkTexts = wrapper.findAll("a").map((a) => a.text());
-    expect(linkTexts).not.toContain("HRM");
+    expect(linkTexts).not.toContain("SYS");
     // 返回：最近的 isPage 是管理后台（布局路由 redirect 会吞返回语义，必须跳过）
     await wrapper.find(".navbar__back").trigger("click");
     await flushPromises();
@@ -200,7 +200,7 @@ describe("NavBar（未登录，v1.2-r11 可达性）", () => {
   it("未登录业务页点返回 → 落首页；管理后台面包屑降级纯文本不可点", async () => {
     mockSession(false);
     const router = await createTestRouter();
-    await router.push("/admin/hrm/account/list");
+    await router.push("/admin/sys/account/list");
     await router.isReady();
     const wrapper = mount(NavBar, { global: { plugins: [router] } });
     const linkTexts = wrapper.findAll("a").map((a) => a.text());

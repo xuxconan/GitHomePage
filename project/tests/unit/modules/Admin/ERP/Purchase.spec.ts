@@ -133,7 +133,7 @@ async function mountCreate(query = "") {
   return { wrapper, router };
 }
 
-/** 按授权清单显隐的 v-perm 指令桩（同 HRM/Account.spec 惯例；指令本体由 perm.spec 专测） */
+/** 按授权清单显隐的 v-perm 指令桩（同 SYS/Account.spec 惯例；指令本体由 perm.spec 专测） */
 function permOf(granted: readonly string[]): Directive<HTMLElement, string> {
   return {
     mounted(el: HTMLElement, binding: DirectiveBinding<string>): void {

@@ -95,7 +95,7 @@ function openDrawer(row: Record<string, unknown>): void {
 function editAccount(): void {
   if (!current.value) return;
   drawerVisible.value = false;
-  void router.push({ name: "hrm-account-create", query: { id: current.value.id } });
+  void router.push({ name: "sys-account-create", query: { id: current.value.id } });
 }
 
 // ── 重置密码（D36）：确认弹窗 → user.resetPassword → 结果弹窗显示随机新密码（不走 Toast） ──
@@ -203,21 +203,21 @@ onMounted(() => {
           v-perm="'user:create'"
           class="doc-list__new"
           type="button"
-          @click="router.push({ name: 'hrm-account-create' })"
+          @click="router.push({ name: 'sys-account-create' })"
         >
           新建账户
         </button>
       </template>
       <!-- 角色列（唯一的弹性列）：内容给最小宽度，保证加入密码列后不被挤到逐字换行；更窄的屏幕由表格容器横向滚动 -->
       <template #cell-rolesText="{ value }">
-        <span class="hrm-account__roles">{{ value }}</span>
+        <span class="sys-account__roles">{{ value }}</span>
       </template>
       <!-- 密码列（仅持有 user:reveal 的会话有这一列）：默认掩码，行内眼睛点击才显示；点击不触发行点击（不打开抽屉） -->
       <template #cell-password="{ row }">
-        <span class="hrm-account__secret">
-          <span class="hrm-account__secret-text">{{ passwordText(row) }}</span>
+        <span class="sys-account__secret">
+          <span class="sys-account__secret-text">{{ passwordText(row) }}</span>
           <button
-            class="hrm-account__eye"
+            class="sys-account__eye"
             type="button"
             :disabled="controller.Revealing"
             :aria-label="`${isRevealed(row) ? '隐藏' : '显示'} ${String(row.username)} 的密码`"
@@ -236,7 +236,7 @@ onMounted(() => {
       </template>
       <template #cell-levelGroup="{ value, row }">
         <StatusBadge :status="String(value)" :map="LEVEL_META" />
-        <span class="hrm-account__level">{{ row.level }} 级</span>
+        <span class="sys-account__level">{{ row.level }} 级</span>
       </template>
       <!-- 工作状态（领域 v2.9/D43）：徽标展示（on_duty 在岗 / rest 休息） -->
       <template #cell-workStatus="{ value }">
@@ -294,7 +294,7 @@ onMounted(() => {
     >
       <div v-if="resetResult" class="doc-list__receive">
         <p class="doc-list__receive-line">账户 <b>{{ current?.username }}</b> 的新密码：</p>
-        <p class="hrm-account__password">{{ resetResult.password }}</p>
+        <p class="sys-account__password">{{ resetResult.password }}</p>
         <p class="doc-list__hint">新密码仅显示一次，请尽快转告本人；对方需重新登录。</p>
       </div>
     </FormDialog>

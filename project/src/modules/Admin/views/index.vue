@@ -11,20 +11,25 @@ const route = useRoute();
 // 早于本壳挂载——壳内加载会使登录生成的运货单全部直线兜底（W1 落盘后还被固化）。
 
 
-// 父路由本身（/admin）显示子模块入口，命中子模块（ERP/MES/PLM/HRM）时渲染其页面
+// 父路由本身（/admin）显示子模块入口，命中子模块时渲染其页面
 // （子模块页面 = 模块布局：左侧菜单侧边栏 + 右侧业务页，路由由菜单表驱动动态注册）
 const isRoot = computed(() => route.name === "admin");
 
 // 子模块入口（r25/D40 配套）：按会话权限过滤——持有该系统的菜单点才显示入口，
-// ERP 管理员不再看到点开 404 的 MES/PLM 入口；超管经通配全部可见
+// ERP 管理员不再看到点开 404 的 MES/PLM 入口；超管经通配全部可见。
+// S0（2026-12-24）用户裁决：HRM 的账户/角色/权限管理本质是系统管理——整系统更名 SYS 并移至末位；
+// 原位置留占位 HRM（单页静态"规划中"，可见群体与更名前一致）。入口顺序即本数组顺序。
 const ALL_ENTRIES = [
   { label: "ERP", desc: "企业资源计划", to: "/admin/erp", permission: "menu:erp" },
   { label: "MES", desc: "制造执行系统", to: "/admin/mes", permission: "menu:mes" },
   { label: "PLM", desc: "产品生命周期管理", to: "/admin/plm", permission: "menu:plm" },
+  // 占位入口：真 HR 系统规划中——单页静态占位（详见权限目录 HRM 占位段注释）
   { label: "HRM", desc: "人力资源", to: "/admin/hrm", permission: "menu:hrm" },
   // d8(2026-12-13):能力展示大屏——全员可见(seed 角色已各持两系统子树)
   { label: "DTWIN", desc: "数字孪生", to: "/admin/dtwin", permission: "menu:dtwin" },
   { label: "GIS", desc: "物流展示", to: "/admin/gis", permission: "menu:gis" },
+  // S0 更名移位：原 HRM（账户/角色/权限管理）→ SYS 系统管理，移至末位；S1 起操作日志/交易监控将作为 SYS 新域加入
+  { label: "SYS", desc: "系统管理", to: "/admin/sys", permission: "menu:sys" },
 ];
 
 const routes = computed(() => {

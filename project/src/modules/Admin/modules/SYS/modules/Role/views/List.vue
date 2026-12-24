@@ -87,7 +87,7 @@ function openDrawer(row: Record<string, unknown>): void {
 function editRole(): void {
   if (!current.value) return;
   drawerVisible.value = false;
-  void router.push({ name: "hrm-role-create", query: { id: current.value.id } });
+  void router.push({ name: "sys-role-create", query: { id: current.value.id } });
 }
 
 // ── 删除确认弹窗（软删除；被账户引用时服务端 8019 就地提示） ──
@@ -139,14 +139,14 @@ onMounted(() => {
           v-perm="'role:create'"
           class="doc-list__new"
           type="button"
-          @click="router.push({ name: 'hrm-role-create' })"
+          @click="router.push({ name: 'sys-role-create' })"
         >
           新建角色
         </button>
       </template>
       <template #cell-levelGroup="{ value, row }">
         <StatusBadge :status="String(value)" :map="LEVEL_META" />
-        <span class="hrm-role__level">{{ row.level }} 级</span>
+        <span class="sys-role__level">{{ row.level }} 级</span>
       </template>
     </ListView>
 
@@ -161,12 +161,12 @@ onMounted(() => {
         </dl>
 
         <!-- 权限清单（决议 21）：按权限树三级缩进只显示名称（编码除权限查询页外不显示），框内滚动 -->
-        <p class="hrm-role__perms-title">权限清单</p>
-        <ul v-if="currentLines.length > 0" class="hrm-role__perms">
+        <p class="sys-role__perms-title">权限清单</p>
+        <ul v-if="currentLines.length > 0" class="sys-role__perms">
           <li
             v-for="line in currentLines"
             :key="line.code"
-            class="hrm-role__perm"
+            class="sys-role__perm"
             :class="`is-depth-${line.depth}`"
           >
             {{ line.name }}

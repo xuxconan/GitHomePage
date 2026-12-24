@@ -6,12 +6,12 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { createMemoryHistory, createRouter } from "vue-router";
 import type { Directive, DirectiveBinding } from "vue";
 
-import List from "@/modules/Admin/modules/HRM/modules/Account/views/List.vue";
-import Create from "@/modules/Admin/modules/HRM/modules/Account/views/Create.vue";
-import AccountController from "@/modules/Admin/modules/HRM/modules/Account/controller";
+import List from "@/modules/Admin/modules/SYS/modules/Account/views/List.vue";
+import Create from "@/modules/Admin/modules/SYS/modules/Account/views/Create.vue";
+import AccountController from "@/modules/Admin/modules/SYS/modules/Account/controller";
 import { useToasts } from "@/modules/Admin/components/Toast/toast";
 
-import type { AccountRow } from "@/modules/Admin/modules/HRM/modules/Account/apis";
+import type { AccountRow } from "@/modules/Admin/modules/SYS/modules/Account/apis";
 import type { Role, SessionUser } from "@/modules/Admin/modules/Server/core";
 
 const MOCK_ROLES: Role[] = [
@@ -42,7 +42,7 @@ const MOCK_ACCOUNTS: AccountRow[] = [
   makeAccount({ id: "U-010", username: "multi", displayName: "多角色", phone: "18500000010", roleIds: ["role-erp-admin", "role-erp-clerk"], level: 2, createdAt: 1700000002000 }),
 ];
 
-vi.mock("@/modules/Admin/modules/HRM/modules/Account/apis", () => ({
+vi.mock("@/modules/Admin/modules/SYS/modules/Account/apis", () => ({
   QueryAccounts: vi.fn(),
   QueryRoles: vi.fn(),
   CreateUser: vi.fn(),
@@ -57,7 +57,7 @@ vi.mock("@/modules/Admin/modules/Login/apis", () => ({
   CurrentUser: vi.fn(),
 }));
 
-import * as apis from "@/modules/Admin/modules/HRM/modules/Account/apis";
+import * as apis from "@/modules/Admin/modules/SYS/modules/Account/apis";
 import { CurrentUser } from "@/modules/Admin/modules/Login/apis";
 
 function restubApis(): void {
@@ -75,8 +75,8 @@ function freshRouter() {
   return createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: "/admin/hrm/account/list", name: "hrm-account-list", component: List },
-      { path: "/admin/hrm/account/create", name: "hrm-account-create", component: Create },
+      { path: "/admin/sys/account/list", name: "sys-account-list", component: List },
+      { path: "/admin/sys/account/create", name: "sys-account-create", component: Create },
     ],
   });
 }
@@ -115,7 +115,7 @@ type Wrapper = Awaited<ReturnType<typeof mountList>>["wrapper"];
 /** 列表页：v-perm 用授权清单指令桩（缺省超管通配），Teleport 用 stub 使抽屉/弹窗可断言 */
 async function mountList(perms: readonly string[] = ["*"]) {
   const router = freshRouter();
-  await router.push("/admin/hrm/account/list");
+  await router.push("/admin/sys/account/list");
   await router.isReady();
   const wrapper = mount(List, {
     global: { plugins: [router], directives: { perm: permOf(perms) }, stubs: { teleport: true } },
@@ -127,7 +127,7 @@ async function mountList(perms: readonly string[] = ["*"]) {
 /** 新建/编辑页：带 query 即编辑模式 */
 async function mountCreate(query = "") {
   const router = freshRouter();
-  await router.push(query ? `/admin/hrm/account/create?id=${query}` : "/admin/hrm/account/create");
+  await router.push(query ? `/admin/sys/account/create?id=${query}` : "/admin/sys/account/create");
   await router.isReady();
   const wrapper = mount(Create, {
     global: { plugins: [router], directives: NOOP_PERM },
@@ -236,7 +236,7 @@ describe("账户列表页", () => {
     await openDrawer(wrapper, 0);
     await ops(wrapper, "编辑").trigger("click");
     await flushPromises();
-    expect(router.currentRoute.value.name).toBe("hrm-account-create");
+    expect(router.currentRoute.value.name).toBe("sys-account-create");
     expect(router.currentRoute.value.query).toEqual({ id: "U-003" });
     wrapper.unmount();
   });
@@ -269,7 +269,7 @@ describe("账户列表页", () => {
     await wrapper.find(".form-dialog__btn--primary").trigger("click");
     await flushPromises();
     expect(wrapper.find(".doc-list__receive-error").text()).toBe("该账户不在你的管理范围内");
-    expect(wrapper.find(".hrm-account__password").exists()).toBe(false);
+    expect(wrapper.find(".sys-account__password").exists()).toBe(false);
     expect(useToasts().items).toHaveLength(0);
     wrapper.unmount();
   });
@@ -334,14 +334,14 @@ describe("账户列表页", () => {
     vi.mocked(CurrentUser).mockReturnValue({ ...SESSION, permissions });
   };
   const headers = (wrapper: Wrapper) => wrapper.findAll(".data-table__th").map((th) => th.text());
-  const secretOf = (wrapper: Wrapper, index: number) => wrapper.findAll(".hrm-account__secret")[index]!;
-  const eyeOf = (wrapper: Wrapper, index: number) => wrapper.findAll(".hrm-account__eye")[index]!;
+  const secretOf = (wrapper: Wrapper, index: number) => wrapper.findAll(".sys-account__secret")[index]!;
+  const eyeOf = (wrapper: Wrapper, index: number) => wrapper.findAll(".sys-account__eye")[index]!;
 
   it("密码列按权限渲染：不持有 user:reveal（业务经理型会话、无会话）→ 没有这一列，也没有眼睛按钮", async () => {
-    loginAs(["menu:hrm", "menu:hrm-account", "user:list", "user:create", "user:edit", "user:delete"]);
+    loginAs(["menu:sys", "menu:sys-account", "user:list", "user:create", "user:edit", "user:delete"]);
     const manager = await mountList(["user:list", "user:edit"]);
     expect(headers(manager.wrapper).some((h) => h.startsWith("密码"))).toBe(false);
-    expect(manager.wrapper.findAll(".hrm-account__eye")).toHaveLength(0);
+    expect(manager.wrapper.findAll(".sys-account__eye")).toHaveLength(0);
     manager.wrapper.unmount();
 
     vi.mocked(CurrentUser).mockReturnValue(null); // 没有会话就没有密码列——v-perm 桩通配不等于会话权限
@@ -355,8 +355,8 @@ describe("账户列表页", () => {
     const { wrapper } = await mountList();
     // v2.9（D43）：工号列在账号之前
     expect(headers(wrapper).slice(0, 6)).toEqual(["工号", "账号", "姓名", "手机号", "密码（密码查看功能仅用于测试员工账号）", "角色"]);
-    expect(wrapper.findAll(".hrm-account__secret-text").map((n) => n.text())).toEqual(["******", "******", "******"]);
-    expect(wrapper.findAll(".hrm-account__eye").map((b) => b.attributes("aria-label"))).toEqual([
+    expect(wrapper.findAll(".sys-account__secret-text").map((n) => n.text())).toEqual(["******", "******", "******"]);
+    expect(wrapper.findAll(".sys-account__eye").map((b) => b.attributes("aria-label"))).toEqual([
       "显示 sunqi 的密码", "显示 zhangsan 的密码", "显示 multi 的密码",
     ]);
     expect(vi.mocked(apis.RevealUserPassword)).not.toHaveBeenCalled(); // 密码不随列表下发
@@ -410,10 +410,10 @@ describe("账户列表页", () => {
       () => new Promise((resolve) => { resolveReveal = resolve as never; }),
     );
     await eyeOf(wrapper, 0).trigger("click"); // 请求挂起
-    expect(wrapper.findAll(".hrm-account__eye").every((b) => (b.element as HTMLButtonElement).disabled)).toBe(true);
+    expect(wrapper.findAll(".sys-account__eye").every((b) => (b.element as HTMLButtonElement).disabled)).toBe(true);
     resolveReveal({ code: 0, data: { id: "U-003", password: "654321" } });
     await flushPromises();
-    expect(wrapper.findAll(".hrm-account__eye").every((b) => (b.element as HTMLButtonElement).disabled)).toBe(false);
+    expect(wrapper.findAll(".sys-account__eye").every((b) => (b.element as HTMLButtonElement).disabled)).toBe(false);
     wrapper.unmount();
   });
 });
@@ -456,13 +456,13 @@ describe("账户新建/编辑页", () => {
 
   it("角色复选框只列可管理的角色（query.list(\"roles\") 返回项），可多选", async () => {
     const { wrapper } = await mountCreate();
-    const labels = wrapper.findAll(".hrm-account__role").map((l) => l.text());
+    const labels = wrapper.findAll(".sys-account__role").map((l) => l.text());
     expect(labels).toHaveLength(2);
     expect(labels[0]).toContain("ERP 管理员");
     expect(labels[0]).toContain("管理层 · 2 级");
     expect(labels[1]).toContain("ERP 专员");
 
-    const boxes = wrapper.findAll(".hrm-account__role input");
+    const boxes = wrapper.findAll(".sys-account__role input");
     await boxes[0]!.setValue(true);
     await boxes[1]!.setValue(true);
     expect(AccountController.Inst.RoleIds).toEqual(["role-erp-admin", "role-erp-clerk"]);
@@ -477,7 +477,7 @@ describe("账户新建/编辑页", () => {
     await field(wrapper, "姓名").setValue(" 新人 ");
     await field(wrapper, "手机号").setValue(" 18500000099 ");
     await field(wrapper, "初始密码").setValue("abc123");
-    const boxes = wrapper.findAll(".hrm-account__role input");
+    const boxes = wrapper.findAll(".sys-account__role input");
     await boxes[1]!.setValue(true);
     await boxes[0]!.setValue(true);
     await submit(wrapper);
@@ -488,7 +488,7 @@ describe("账户新建/编辑页", () => {
       phone: "18500000099",
       roleIds: ["role-erp-clerk", "role-erp-admin"], // 按勾选先后
     });
-    expect(router.currentRoute.value.name).toBe("hrm-account-list");
+    expect(router.currentRoute.value.name).toBe("sys-account-list");
     expect(useToasts().items.some((t) => t.message === "账户 newuser 创建成功")).toBe(true);
     wrapper.unmount();
   });
@@ -515,7 +515,7 @@ describe("账户新建/编辑页", () => {
     expect((field(wrapper, "手机号").element as HTMLInputElement).value).toBe("18500000002");
     expect(field(wrapper, "初始密码").exists()).toBe(false); // 编辑不提供改密
 
-    const boxes = wrapper.findAll(".hrm-account__role input");
+    const boxes = wrapper.findAll(".sys-account__role input");
     expect((boxes[0]!.element as HTMLInputElement).checked).toBe(true); // ERP 管理员
     expect((boxes[1]!.element as HTMLInputElement).checked).toBe(false);
 
@@ -529,7 +529,7 @@ describe("账户新建/编辑页", () => {
       roleIds: ["role-erp-admin", "role-erp-clerk"],
     });
     expect(vi.mocked(apis.CreateUser)).not.toHaveBeenCalled();
-    expect(router.currentRoute.value.name).toBe("hrm-account-list");
+    expect(router.currentRoute.value.name).toBe("sys-account-list");
     expect(useToasts().items.some((t) => t.message === "账户 sunqi 已更新")).toBe(true);
     wrapper.unmount();
   });

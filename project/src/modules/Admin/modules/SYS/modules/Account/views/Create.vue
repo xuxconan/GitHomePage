@@ -49,7 +49,7 @@ async function submit(): Promise<void> {
     : isEdit.value
       ? `账户 ${name} 已更新`
       : `账户 ${name} 创建成功`);
-  await router.push({ name: "hrm-account-list" });
+  await router.push({ name: "sys-account-list" });
 }
 
 onMounted(loadForm);
@@ -119,14 +119,14 @@ watch(editId, (id, prev) => {
       <!-- 角色：复选框列表，选项 = 操作者可管理的角色（服务端已过滤），可多选 -->
       <div class="doc-create__lines">
         <p class="doc-create__label">角色（可多选）</p>
-        <label v-for="role in controller.Roles" :key="role.id" class="hrm-account__role">
+        <label v-for="role in controller.Roles" :key="role.id" class="sys-account__role">
           <input
             type="checkbox"
             :checked="controller.RoleIds.includes(role.id)"
             @change="controller.ToggleRole(role.id, ($event.target as HTMLInputElement).checked)"
           />
           <span>{{ role.name }}</span>
-          <span class="hrm-account__role-meta">{{ controller.LevelTextOf(role.level) }}</span>
+          <span class="sys-account__role-meta">{{ controller.LevelTextOf(role.level) }}</span>
         </label>
         <p class="doc-create__lines-hint">
           {{ controller.Roles.length === 0 ? "当前没有可分配的角色" : "只能分配你可管理的角色；账户的权限与层级取自所挂角色" }}
@@ -134,7 +134,7 @@ watch(editId, (id, prev) => {
       </div>
 
       <!-- 编辑目标 = 当前登录者（A11）：保存即吊销自己全部会话（= 登出），提交前提示（对齐 Role 页 selfHeld 惯例） -->
-      <p v-if="selfEditing" class="hrm-account__notice">
+      <p v-if="selfEditing" class="sys-account__notice">
         你正在编辑自己：保存后当前会话将被登出，需重新登录。
       </p>
 

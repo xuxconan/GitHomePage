@@ -178,53 +178,55 @@ export const MENU_TREE: readonly MenuNode[] = [
     ],
   },
   {
-    name: "HRM · 人力资源",
-    permission: "menu:hrm",
+    // SYS · 系统管理（S0 更名，2026-12-24：原 HRM——账户与角色管理本质是系统管理，非人力资源；
+    // 整系统更名并移至入口末位，资源权限点 user:* / role:* 编码不变，仅菜单结构点随系统更名）
+    name: "SYS · 系统管理",
+    permission: "menu:sys",
     children: [
       {
         name: "账户管理",
-        permission: "menu:hrm-account",
+        permission: "menu:sys-account",
         children: [
           {
             name: "账户列表",
             permission: "user:list",
-            route: { path: "hrm/account/list", name: "hrm-account-list", component: "HRM/modules/Account/views/List.vue" },
+            route: { path: "sys/account/list", name: "sys-account-list", component: "SYS/modules/Account/views/List.vue" },
             isPage: true,
           },
           {
             name: "账户新建",
             permission: "user:create",
-            route: { path: "hrm/account/create", name: "hrm-account-create", component: "HRM/modules/Account/views/Create.vue" },
+            route: { path: "sys/account/create", name: "sys-account-create", component: "SYS/modules/Account/views/Create.vue" },
             isPage: true,
           },
         ],
       },
       {
         name: "角色管理",
-        permission: "menu:hrm-role",
+        permission: "menu:sys-role",
         children: [
           {
             name: "角色列表",
             permission: "role:list",
-            route: { path: "hrm/role/list", name: "hrm-role-list", component: "HRM/modules/Role/views/List.vue" },
+            route: { path: "sys/role/list", name: "sys-role-list", component: "SYS/modules/Role/views/List.vue" },
             isPage: true,
           },
           {
             name: "角色新建",
             permission: "role:create",
-            route: { path: "hrm/role/create", name: "hrm-role-create", component: "HRM/modules/Role/views/Create.vue" },
+            route: { path: "sys/role/create", name: "sys-role-create", component: "SYS/modules/Role/views/Create.vue" },
             isPage: true,
           },
         ],
       },
       {
         name: "权限管理",
-        permission: "menu:hrm-permission",
+        permission: "menu:sys-permission",
         children: [
           {
             name: "权限查询",
             permission: "permission:list",
-            route: { path: "hrm/permission/list", name: "hrm-permission-list", component: "HRM/modules/Permission/views/List.vue" },
+            route: { path: "sys/permission/list", name: "sys-permission-list", component: "SYS/modules/Permission/views/List.vue" },
             isPage: true,
           },
         ],
@@ -275,6 +277,27 @@ export const MENU_TREE: readonly MenuNode[] = [
             name: "运货单列表",
             permission: "shipment:list",
             route: { path: "gis/shipment/list", name: "gis-shipment-list", component: "GIS/modules/Shipment/views/List.vue" },
+            isPage: true,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    // HRM · 人力资源（S0 占位，2026-12-24）：真 HR 系统规划中——单页静态占位保持入口可点可达
+    // （空系统无页面时 registry 不注册路由，点击会落 403）；单页系统 ModuleLayout 不渲染侧边栏；
+    // 可见群体 = menu:hrm 持有者（4 个管理角色，与更名前一致）。日后 HR 功能在此子树下填充。
+    name: "HRM · 人力资源",
+    permission: "menu:hrm",
+    children: [
+      {
+        name: "人力资源",
+        permission: "menu:hrm-home",
+        children: [
+          {
+            name: "规划中",
+            permission: "hr:view",
+            route: { path: "hrm/home", name: "hrm-home", component: "HRM/modules/Home/views/Home.vue" },
             isPage: true,
           },
         ],

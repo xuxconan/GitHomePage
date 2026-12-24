@@ -30,7 +30,7 @@ const useRoutes = async () => {
 // 其余 /admin 子树为业务页：① 未登录（会话凭证缺失）→ /admin/login；
 // ② 已登录但动态路由未注册（首次登录/页面刷新）→ 拉取菜单注册后重放导航；
 // ③ 拉取失败（token 失效 1001 等）→ 控制器已清会话与动态路由 → 回登录页。
-// ERP/MES/PLM/HRM 子路由全部由菜单表驱动动态注册（见 ./registry.ts）。
+// ERP/MES/PLM/SYS 子路由全部由菜单表驱动动态注册（S0 起 HRM 为单页占位系统，同样菜单表驱动；见 ./registry.ts）。
 /** 免权限页面清单（v1.2-r9）；NavBar 返回可达性判定同源使用（v1.2-r11） */
 export const PUBLIC_PATHS: readonly string[] = [
   "/admin/login", // 登录页

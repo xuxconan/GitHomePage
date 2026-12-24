@@ -2,7 +2,7 @@
 // 本文件承载列表层级数值、重置密码结果、角色复选框与只读账号的私有样式，颜色一律消费主题变量。
 @use "../../../../../../styles/page.scss";
 
-.hrm-account {
+.sys-account {
   // 列表层级列：徽标后的数值（"3 级"）
   &__level {
     margin-left: 6px;

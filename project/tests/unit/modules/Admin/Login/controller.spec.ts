@@ -12,9 +12,9 @@ import WorkorderController from "@/modules/Admin/modules/MES/modules/Workorder/c
 import EquipmentController from "@/modules/Admin/modules/MES/modules/Equipment/controller";
 import EcoController from "@/modules/Admin/modules/PLM/modules/Eco/controller";
 import ProductController from "@/modules/Admin/modules/PLM/modules/Product/controller";
-import AccountController from "@/modules/Admin/modules/HRM/modules/Account/controller";
-import RoleController from "@/modules/Admin/modules/HRM/modules/Role/controller";
-import PermissionController from "@/modules/Admin/modules/HRM/modules/Permission/controller";
+import AccountController from "@/modules/Admin/modules/SYS/modules/Account/controller";
+import RoleController from "@/modules/Admin/modules/SYS/modules/Role/controller";
+import PermissionController from "@/modules/Admin/modules/SYS/modules/Permission/controller";
 
 vi.mock("@/modules/Admin/modules/Login/apis", () => ({
   SendSmsCode: vi.fn(),

@@ -10,33 +10,43 @@ const pageNames = (nodes: readonly MenuNode[]): string[] =>
   nodes.flatMap((n) => (n.children ? pageNames(n.children) : [n.name]));
 
 describe("filterMenus 权限过滤（纯函数）", () => {
-  it("超管 [\"*\"] 直通：21 个页面全可见、六系统组齐全（d8 起 DTWIN/GIS 入列）", () => {
+  it("超管 [\"*\"] 直通：23 个页面全可见、七系统组齐全（S0 起 SYS 更名入列、HRM 占位入列）", () => {
     const out = filterMenus(MENU_TREE, ["*"]);
-    expect(out).toHaveLength(6);
-    expect(pageNames(out)).toHaveLength(22);
+    expect(out).toHaveLength(7);
+    expect(pageNames(out)).toHaveLength(23);
   });
 
   it("受限角色：仅保留授权页面与可达组（自底向上裁剪）", () => {
     const out = filterMenus(MENU_TREE, ["menu:erp", "menu:erp-purchase", "menu:erp-inventory", "po:list", "po:create", "inventory:list"]);
-    expect(out).toHaveLength(1); // MES/PLM/HRM 组整支剔除
+    expect(out).toHaveLength(1); // MES/PLM/SYS/HRM 组整支剔除
     expect(out[0]!.name).toContain("ERP");
     expect(out[0]!.children).toHaveLength(2); // 销售/生产组无授权页面被剔除，采购/库存保留
     expect(pageNames(out)).toEqual(["采购单列表", "采购单新建", "库存查询"]); // 库存组仅列表页
   });
 
-  it("HRM 子树（D7）：账户/角色/权限管理三组共 5 页；权限管理组超管专属，管理层角色看不到", () => {
-    const hrm = MENU_TREE.filter((n) => n.permission === "menu:hrm");
-    expect(hrm[0]!.children).toHaveLength(3);
-    expect(pageNames(hrm)).toEqual(["账户列表", "账户新建", "角色列表", "角色新建", "权限查询"]);
+  it("SYS 子树（S0 更名，原 HRM/D7）：账户/角色/权限管理三组共 5 页；权限管理组超管专属，管理层角色看不到", () => {
+    const sys = MENU_TREE.filter((n) => n.permission === "menu:sys");
+    expect(sys[0]!.children).toHaveLength(3);
+    expect(pageNames(sys)).toEqual(["账户列表", "账户新建", "角色列表", "角色新建", "权限查询"]);
 
-    // 管理层角色持有管理类权限点与 permission:list，但没有超管专属的 menu:hrm-permission → 权限管理组整支剔除
+    // 管理层角色持有管理类权限点与 permission:list，但没有超管专属的 menu:sys-permission → 权限管理组整支剔除
     const manager = [
-      "menu:hrm", "menu:hrm-account", "user:list", "user:create", "user:edit", "user:delete",
-      "menu:hrm-role", "role:list", "role:create", "role:edit", "role:delete", "permission:list",
+      "menu:sys", "menu:sys-account", "user:list", "user:create", "user:edit", "user:delete",
+      "menu:sys-role", "role:list", "role:create", "role:edit", "role:delete", "permission:list",
     ];
-    const out = filterMenus(hrm, manager);
+    const out = filterMenus(sys, manager);
     expect(out[0]!.children).toHaveLength(2);
     expect(pageNames(out)).toEqual(["账户列表", "账户新建", "角色列表", "角色新建"]);
+  });
+
+  it("HRM 占位子树（S0）：单页静态'规划中'保持入口可点可达；管理层持 menu:hrm 即整组可见", () => {
+    const hrm = MENU_TREE.filter((n) => n.permission === "menu:hrm");
+    expect(hrm[0]!.children).toHaveLength(1);
+    expect(pageNames(hrm)).toEqual(["规划中"]);
+
+    const manager = ["menu:hrm", "menu:hrm-home", "hr:view"];
+    const out = filterMenus(hrm, manager);
+    expect(pageNames(out)).toEqual(["规划中"]);
   });
 
   it("组权限缺失但页面权限存在 → 组整支剔除（组点必要）", () => {
@@ -44,9 +54,9 @@ describe("filterMenus 权限过滤（纯函数）", () => {
     expect(out).toHaveLength(0);
   });
 
-  it("菜单表完整性：22 页面、组权限点均在权限目录清单（三类零遗漏）", () => {
+  it("菜单表完整性：23 页面、组权限点均在权限目录清单（三类零遗漏）", () => {
     const pages = pageNames(MENU_TREE);
-    expect(pages).toHaveLength(22);
+    expect(pages).toHaveLength(23);
     const perms = new Set<string>(PERMISSION_CATALOG.map((p) => p.code));
     const walk = (nodes: readonly MenuNode[]): void => {
       for (const n of nodes) {
@@ -74,6 +84,6 @@ describe("auth.menus 集成（token 语义）", () => {
     await loginAdmin(h.core);
     const r = await call(h.core, "auth.menus");
     expect(r.body?.code).toBe(0);
-    expect(pageNames(r.body!.data as MenuNode[])).toHaveLength(22);
+    expect(pageNames(r.body!.data as MenuNode[])).toHaveLength(23);
   });
 });

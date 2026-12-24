@@ -91,11 +91,12 @@ describe("权限目录（D34：扁平数组 + parent + dependsOn）", () => {
     }
   });
 
-  it("根节点是六个系统菜单点；rootOf 沿 parent 链归到系统", () => {
+  it("根节点是七个系统菜单点；rootOf 沿 parent 链归到系统", () => {
     const roots = PERMISSION_CATALOG.filter((p) => p.parent === null).map((p) => p.code);
-    expect(roots).toEqual(["menu:erp", "menu:mes", "menu:plm", "menu:hrm", "menu:dtwin", "menu:gis"]);
+    expect(roots).toEqual(["menu:erp", "menu:mes", "menu:plm", "menu:sys", "menu:dtwin", "menu:gis", "menu:hrm"]);
     expect(rootOf("po:audit")).toBe("menu:erp");
-    expect(rootOf("sys:reset")).toBe("menu:hrm");
+    expect(rootOf("sys:reset")).toBe("menu:sys"); // S0 更名：系统级命令随 SYS 更名归位
+    expect(rootOf("hr:view")).toBe("menu:hrm"); // S0 占位：HRM 子树只剩静态占位页
     expect(rootOf("dtwin:view")).toBe("menu:dtwin");
     expect(rootOf("gis:view")).toBe("menu:gis");
     expect(rootOf("not-exist")).toBeNull();
@@ -114,7 +115,8 @@ describe("权限目录（D34：扁平数组 + parent + dependsOn）", () => {
         stack.push(...(PERMISSION_MAP.get(cur)?.dependsOn ?? []));
       }
     }
-    expect(PERMISSION_MAP.get("menu:hrm-role")?.dependsOn).toEqual(["role:list", "permission:list"]);
+    expect(PERMISSION_MAP.get("menu:sys-role")?.dependsOn).toEqual(["role:list", "permission:list"]);
+    expect(PERMISSION_MAP.get("menu:hrm")?.dependsOn).toEqual(["hr:view"]); // S0 占位：授予 HRM 菜单必须同时授占位页（依赖封闭同 menu:dtwin）
     expect(PERMISSION_MAP.get("menu:erp-purchase")?.dependsOn).toEqual(["po:list"]);
     expect(PERMISSION_MAP.get("menu:gis")?.dependsOn).toEqual(["gis:view", "shipment:list"]); // d9 G4b：GIS 与运货单强关联（用户裁决）
   });
@@ -133,12 +135,13 @@ describe("权限目录（D34：扁平数组 + parent + dependsOn）", () => {
 
   it("超管专属与管理类由目录的数据标出：permission:list 不超管专属，它所在的菜单组才是", () => {
     const superOnly = PERMISSION_CATALOG.filter((p) => p.superadminOnly).map((p) => p.code).sort();
-    expect(superOnly).toEqual(["menu:hrm-permission", "sys:reset", "user:reveal"]);
-    expect(PERMISSION_MAP.get("permission:list")).toMatchObject({ superadminOnly: false, management: false, parent: "menu:hrm-permission" });
-    expect(PERMISSION_MAP.get("user:reveal")).toMatchObject({ superadminOnly: true, management: false, kind: "api", parent: "menu:hrm-account" }); // 查看密码（D39）：超管专属、不标管理类
+    expect(superOnly).toEqual(["menu:sys-permission", "sys:reset", "user:reveal"]);
+    expect(PERMISSION_MAP.get("permission:list")).toMatchObject({ superadminOnly: false, management: false, parent: "menu:sys-permission" });
+    expect(PERMISSION_MAP.get("user:reveal")).toMatchObject({ superadminOnly: true, management: false, kind: "api", parent: "menu:sys-account" }); // 查看密码（D39）：超管专属、不标管理类
     const management = PERMISSION_CATALOG.filter((p) => p.management).map((p) => p.code).sort();
     expect(management).toEqual([
-      "menu:hrm", "menu:hrm-account", "menu:hrm-role",
+      "hr:view", "menu:hrm", "menu:hrm-home", // S0 占位：整支管理类——可见群体与更名前一致，角色编辑器与管理点同进退
+      "menu:sys", "menu:sys-account", "menu:sys-role",
       "role:create", "role:delete", "role:edit", "role:list",
       "user:create", "user:delete", "user:edit", "user:list",
     ]);
@@ -149,9 +152,11 @@ describe("权限目录（D34：扁平数组 + parent + dependsOn）", () => {
     expect(mes[0]).toBe("menu:mes");
     expect(mes).toContain("wo:cancel");
     expect(mes).not.toContain("menu:erp");
-    const hrm = subtreeOf("menu:hrm");
-    expect(hrm).toContain("permission:list"); // 查询接口的权限对管理层开放
-    expect(hrm).not.toContain("menu:hrm-permission");
-    expect(hrm).not.toContain("sys:reset");
+    const sys = subtreeOf("menu:sys");
+    expect(sys).toContain("permission:list"); // 查询接口的权限对管理层开放
+    expect(sys).not.toContain("menu:sys-permission");
+    expect(sys).not.toContain("sys:reset");
+    const hrm = subtreeOf("menu:hrm"); // S0 占位：单页系统全量三点
+    expect(hrm).toEqual(["menu:hrm", "menu:hrm-home", "hr:view"]);
   });
 });

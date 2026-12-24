@@ -81,25 +81,27 @@ const CATALOG_ROWS = [
   { code: "eco:reject", name: "驳回变更单", parent: "menu:plm-eco", kind: "api" },
   { code: "eco:release", name: "发布变更单", parent: "menu:plm-eco", kind: "api" },
   { code: "eco:cancel", name: "取消变更单", parent: "menu:plm-eco", kind: "api" },
-  // ── HRM（账户与角色管理：user:* / role:*、两个菜单组与 HRM 系统菜单点为管理类；查看密码例外——超管专属）──
-  { code: "menu:hrm", name: "HRM 系统", parent: null, kind: "menu", management: true },
-  { code: "menu:hrm-account", name: "账户管理", parent: "menu:hrm", kind: "menu", management: true, dependsOn: ["user:list", "role:list"] },
-  { code: "user:list", name: "账户列表", parent: "menu:hrm-account", kind: "page", management: true },
-  { code: "user:create", name: "新建账户", parent: "menu:hrm-account", kind: "api", management: true },
-  { code: "user:edit", name: "编辑账户（含重置密码）", parent: "menu:hrm-account", kind: "api", management: true },
-  { code: "user:delete", name: "删除账户", parent: "menu:hrm-account", kind: "api", management: true },
+  // ── SYS（S0 更名，2026-12-24：原 HRM——账户与角色管理本质是系统管理，非人力资源；整系统更名并移至入口末位。
+  //    资源/接口权限点 user:* / role:* / permission:list 编码保持不变，仅菜单结构点随系统更名；
+  //    管理类口径不变：三个菜单点与资源点为管理类，查看密码例外——超管专属）──
+  { code: "menu:sys", name: "SYS 系统", parent: null, kind: "menu", management: true },
+  { code: "menu:sys-account", name: "账户管理", parent: "menu:sys", kind: "menu", management: true, dependsOn: ["user:list", "role:list"] },
+  { code: "user:list", name: "账户列表", parent: "menu:sys-account", kind: "page", management: true },
+  { code: "user:create", name: "新建账户", parent: "menu:sys-account", kind: "api", management: true },
+  { code: "user:edit", name: "编辑账户（含重置密码）", parent: "menu:sys-account", kind: "api", management: true },
+  { code: "user:delete", name: "删除账户", parent: "menu:sys-account", kind: "api", management: true },
   // 查看密码（D39，仅演示环境）：超管专属——密码密文经 user.revealPassword 解密返回，只有内置超管经通配持有；不标管理类（超管专属已不可授予任何角色）
-  { code: "user:reveal", name: "查看密码", parent: "menu:hrm-account", kind: "api", superadminOnly: true },
-  { code: "menu:hrm-role", name: "角色管理", parent: "menu:hrm", kind: "menu", management: true, dependsOn: ["role:list", "permission:list"] },
-  { code: "role:list", name: "角色列表", parent: "menu:hrm-role", kind: "page", management: true },
-  { code: "role:create", name: "新建角色", parent: "menu:hrm-role", kind: "api", management: true },
-  { code: "role:edit", name: "编辑角色", parent: "menu:hrm-role", kind: "api", management: true },
-  { code: "role:delete", name: "删除角色", parent: "menu:hrm-role", kind: "api", management: true },
+  { code: "user:reveal", name: "查看密码", parent: "menu:sys-account", kind: "api", superadminOnly: true },
+  { code: "menu:sys-role", name: "角色管理", parent: "menu:sys", kind: "menu", management: true, dependsOn: ["role:list", "permission:list"] },
+  { code: "role:list", name: "角色列表", parent: "menu:sys-role", kind: "page", management: true },
+  { code: "role:create", name: "新建角色", parent: "menu:sys-role", kind: "api", management: true },
+  { code: "role:edit", name: "编辑角色", parent: "menu:sys-role", kind: "api", management: true },
+  { code: "role:delete", name: "删除角色", parent: "menu:sys-role", kind: "api", management: true },
   // 权限查询页只对超管可见：靠它所在的菜单组超管专属；permission:list 本身不是——角色权限的显示与选择都要查目录
-  { code: "menu:hrm-permission", name: "权限管理", parent: "menu:hrm", kind: "menu", superadminOnly: true, dependsOn: ["permission:list"] },
-  { code: "permission:list", name: "权限查询", parent: "menu:hrm-permission", kind: "page" },
-  // sys:reset：预留权限点（前端暂无调用方）——规划中的服务端 GUI（模拟终端）的重置入口，勿因"零引用"删除
-  { code: "sys:reset", name: "重置演示数据", parent: "menu:hrm", kind: "api", superadminOnly: true },
+  { code: "menu:sys-permission", name: "权限管理", parent: "menu:sys", kind: "menu", superadminOnly: true, dependsOn: ["permission:list"] },
+  { code: "permission:list", name: "权限查询", parent: "menu:sys-permission", kind: "page" },
+  // sys:reset：预留权限点（前端暂无调用方）——规划中的服务端 GUI（模拟终端）的重置入口，勿因"零引用"删除；系统级命令随更名归位 menu:sys
+  { code: "sys:reset", name: "重置演示数据", parent: "menu:sys", kind: "api", superadminOnly: true },
   // ── DTWIN / GIS（d8 数字孪生大屏，2026-12-13）：能力展示大屏，全员可见——
   //    权限点正式登记，8 个非超管种子角色各持两系统子树（seed.ts）；无新增命令，COMMAND_PERMISSION 不动
   { code: "menu:dtwin", name: "数字孪生系统", parent: null, kind: "menu", dependsOn: ["dtwin:view"] },
@@ -114,8 +116,16 @@ const CATALOG_ROWS = [
   { code: "menu:gis-shipment", name: "运货管理", parent: "menu:gis", kind: "menu", dependsOn: ["shipment:list"] },
   { code: "shipment:list", name: "运货单列表", parent: "menu:gis-shipment", kind: "page" },
   // ── 员工列表（d8 数字孪生宿舍展示的数据接口，2026-12-16）：权限点独立于 user:list——
-  //    暂投影未删除账户的 { id, displayName }（loadEmployees 数据源演示态），将来会有真正的雇员实体，权限与接口随迁（d8 文档 §6.1）
-  { code: "employee:list", name: "员工列表", parent: "menu:hrm", kind: "api" },
+  //    暂投影未删除账户的 { id, displayName }（loadEmployees 数据源演示态），将来会有真正的雇员实体随占位 HRM 落地后迁入（d8 文档 §6.1）；
+  //    S0 更名后归挂 menu:sys（系统级数据点，与人力资源占位无关）
+  { code: "employee:list", name: "员工列表", parent: "menu:sys", kind: "api" },
+  // ── HRM 占位（S0，2026-12-24）：真人力资源系统规划中——仅一个静态占位页，保持入口可点可达
+  //    （空系统无页面时 registry 不注册路由，点击会落 403）。menu:hrm 维持管理类与既有授予
+  //    （4 个管理角色照旧持有），可见群体与更名前完全一致；整支子树管理类，角色编辑器中与管理点同进退。
+  //    日后 HR 功能（雇员档案/考勤/在岗状态）在此子树下填充，本占位页退役。
+  { code: "menu:hrm", name: "HRM 系统", parent: null, kind: "menu", management: true, dependsOn: ["hr:view"] },
+  { code: "menu:hrm-home", name: "人力资源", parent: "menu:hrm", kind: "menu", management: true, dependsOn: ["hr:view"] },
+  { code: "hr:view", name: "规划中（占位页）", parent: "menu:hrm-home", kind: "page", management: true },
 ] as const;
 
 export type Permission = (typeof CATALOG_ROWS)[number]["code"];

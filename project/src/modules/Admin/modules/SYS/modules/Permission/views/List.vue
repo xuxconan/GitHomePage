@@ -107,7 +107,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <main class="hrm-perm">
+  <main class="sys-perm">
     <div class="doc-list__stats">
       <StatCard v-for="s in stats" :key="s.label" :label="s.label" :value="s.value" />
     </div>
@@ -120,8 +120,8 @@ onMounted(() => {
     />
 
     <!-- 按系统分段：段标题 = 系统菜单点，段内保持目录先序（业务域、权限点逐行） -->
-    <section v-for="seg in segments" :key="seg.code" class="hrm-perm__segment">
-      <h3 class="hrm-perm__segment-title">{{ seg.title }}</h3>
+    <section v-for="seg in segments" :key="seg.code" class="sys-perm__segment">
+      <h3 class="sys-perm__segment-title">{{ seg.title }}</h3>
       <DataTable
         :columns="COLUMNS"
         :rows="seg.rows"
@@ -137,17 +137,17 @@ onMounted(() => {
         <template #cell-dependsOn="{ row }">
           <template v-if="(row.dependsOn as string[]).length > 0">
             <template v-for="(d, i) in row.dependsOn as string[]" :key="d">
-              <button class="hrm-perm__dep-link" type="button" @click.stop="jumpTo(d)">
+              <button class="sys-perm__dep-link" type="button" @click.stop="jumpTo(d)">
                 {{ controller.NameOf(d) }}
               </button>
-              <span v-if="i < (row.dependsOn as string[]).length - 1" class="hrm-perm__dep-sep">、</span>
+              <span v-if="i < (row.dependsOn as string[]).length - 1" class="sys-perm__dep-sep">、</span>
             </template>
           </template>
           <template v-else>—</template>
         </template>
       </DataTable>
     </section>
-    <p v-if="segments.length === 0" class="hrm-perm__empty">
+    <p v-if="segments.length === 0" class="sys-perm__empty">
       {{ controller.Loading ? "正在加载权限目录…" : emptyText }}
     </p>
   </main>

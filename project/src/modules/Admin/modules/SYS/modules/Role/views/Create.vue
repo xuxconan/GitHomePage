@@ -79,7 +79,7 @@ async function submit(): Promise<void> {
     return;
   }
   showToast(isEdit.value ? `角色 ${name} 已更新` : `角色 ${name} 创建成功`);
-  await router.push({ name: "hrm-role-list" });
+  await router.push({ name: "sys-role-list" });
 }
 
 onMounted(loadForm);
@@ -141,24 +141,24 @@ watch(editId, (id, prev) => {
            不可授予的节点整枝不渲染；先序扁平渲染，按 depth 缩进 -->
       <div class="doc-create__lines">
         <p class="doc-create__label">权限</p>
-        <div class="hrm-role__tree">
+        <div class="sys-role__tree">
           <div
             v-for="row in visibleNodes"
             :key="`${row.via}-${row.node.def.code}-${row.depth}`"
-            class="hrm-role__node"
+            class="sys-role__node"
             :style="{ '--depth': row.depth }"
           >
             <button
               v-if="controller.VisibleChildrenOf(row.node).length > 0"
-              class="hrm-role__toggle"
+              class="sys-role__toggle"
               type="button"
               :aria-label="`${isCollapsed(row.node.def.code) ? '展开' : '折叠'}${row.node.def.name}`"
               @click="toggleCollapse(row.node.def.code)"
             >
               {{ isCollapsed(row.node.def.code) ? "▸" : "▾" }}
             </button>
-            <span v-else class="hrm-role__toggle is-blank" aria-hidden="true"></span>
-            <label class="hrm-role__check">
+            <span v-else class="sys-role__toggle is-blank" aria-hidden="true"></span>
+            <label class="sys-role__check">
               <input
                 type="checkbox"
                 :checked="controller.IsChecked(row.node.def.code)"
@@ -166,7 +166,7 @@ watch(editId, (id, prev) => {
                 @change="controller.SetChecked(row.node.def.code, ($event.target as HTMLInputElement).checked)"
               />
               <span>{{ row.node.def.name }}</span>
-              <span v-if="row.via === 'dependency'" class="hrm-role__tag">依赖</span>
+              <span v-if="row.via === 'dependency'" class="sys-role__tag">依赖</span>
             </label>
           </div>
         </div>
@@ -176,7 +176,7 @@ watch(editId, (id, prev) => {
       </div>
 
       <!-- 本人持有被修改的角色：权限、层级或数据范围变化会吊销自己的会话（D36），提交前提示 -->
-      <p v-if="selfHeld" class="hrm-role__notice">
+      <p v-if="selfHeld" class="sys-role__notice">
         你本人持有该角色：保存后若权限、层级或数据范围有变化，你将被登出，需重新登录。
       </p>
 
