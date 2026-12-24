@@ -14,6 +14,7 @@ import type { FactoryDb, SessionUser } from "../domain/types";
 import type { createAuthController } from "../controllers/auth.controller";
 import type { createAuditService } from "./audit.service";
 import type { createEngineService } from "./engine.service";
+import type { createNotificationService } from "./notification.service";
 import type { createQueryService } from "./query.service";
 import type { createSmsService } from "./sms.service";
 
@@ -35,6 +36,8 @@ export function createTransportService(deps: {
   query: ReturnType<typeof createQueryService>;
   /** 操作日志审计（S1）：route 后置勾点落账，记录即落盘语义见 send 内注释 */
   audit: ReturnType<typeof createAuditService>;
+  /** 站内通知（S3）：写命令成功后规则表派生 fanOut（同锁同盘）；notif.* 自助命令路由 */
+  notifications: ReturnType<typeof createNotificationService>;
   /** 跨标签页写锁（W1）：写命令持独占锁执行事务；测试注入 fake 验证串行化语义 */
   locks: LockAdapter;
 }) {
@@ -77,6 +80,10 @@ export function createTransportService(deps: {
         return ok(user!); // token 校验已通过（v1.2-r8：会话用户由服务端 token 权威给出）
       case "auth.changePassword":
         return deps.auth.changePassword(user!, args); // 自助修改密码（D41）：免权限点、需登录态；改密者与目标恒为本人
+      case "notif.markRead":
+        return deps.notifications.markRead(deps.getDb(), user!, args); // 标已读（S3）：self-scope，他人通知视同不存在
+      case "notif.markAllRead":
+        return deps.notifications.markAllRead(deps.getDb(), user!); // 全部已读（S3）：只触自己收件的
       case "auth.menus":
         return deps.auth.menus(token); // 菜单树按登录用户权限过滤（动态路由数据源）
       case "sms.send": {
@@ -114,8 +121,12 @@ export function createTransportService(deps: {
       } catch {
         return { status: 401 }; // 报文结构损坏视同传输失败
       }
-      // 写命令判定（与 persistDb 条件严格一致）：业务命令全集 + auth.changePassword（免权限点但改写 users）
-      const isWrite = request.method in COMMAND_PERMISSION || request.method === "auth.changePassword";
+      // 写命令判定（与 persistDb 条件严格一致）：业务命令全集 + auth.changePassword + notif.*（免权限点但改写 notifications）
+      const isWrite =
+        request.method in COMMAND_PERMISSION ||
+        request.method === "auth.changePassword" ||
+        request.method === "notif.markRead" ||
+        request.method === "notif.markAllRead";
       // 会话用户统一前置解析（S1）：审计勾点需要操作者，route 不再二次 verify；无效/过期由 route 内守卫拒（1001）
       const unauthenticated = (UNAUTHENTICATED_METHODS as readonly string[]).includes(request.method);
       const user = unauthenticated ? undefined : deps.auth.verifyToken(request.token) ?? undefined;
@@ -141,6 +152,11 @@ export function createTransportService(deps: {
             // S1 审计后置勾点：写命令与审计追加同锁同落盘（原子，零副作用失败命令落盘只多日志行）；
             // 记录即落盘——落盘条件由"成功"放宽为"成功或已落账"
             const logged = deps.audit.record(deps.getDb(), { method: request.method, args: request.args, user, result: r });
+            // S3 通知派生：仅成功命令（驳回类通知由规则读落账状态产生——audit(pass=false) 本身是成功命令）；
+            // 与审计/命令同锁同盘（原子）
+            if (r.code === ERROR_CODE.OK && user) {
+              deps.notifications.fanOut(deps.getDb(), { method: request.method, args: request.args, user });
+            }
             if (r.code === ERROR_CODE.OK || logged) deps.persistDb();
             return r;
           });

@@ -21,6 +21,7 @@ const QUERY_RESOURCES = [
   "inventoryItems",
   "movements",
   "operationLogs", // 操作日志（S1，仅超管：log:list 超管专属，无任何非超管消费方）
+  "notifications", // 站内通知（S3）：免权限点需登录态（self-scope），恒按 recipientId = 当前会话过滤
   "purchaseOrders",
   "shipments",
   "salesOrders",
@@ -90,6 +91,11 @@ export function createQueryService() {
     }
     const source = name === "accounts" ? db.users : name === "roles" ? db.roles : db[name as DbResource];
     let rows = source as unknown as ReadonlyArray<Record<string, unknown>>;
+    // 通知 self-scope 特判（S3）：恒按收件人过滤——收件人语义优先于 createdBy 惯例，不进 dataScope 通路
+    //（ own 过滤按 createdBy 判字段存在性，通知无 createdBy 字段天然不受 own 影响，这里显式按 recipient 收窄）
+    if (name === "notifications") {
+      rows = rows.filter((row) => row["recipientId"] === (user?.id ?? ""));
+    }
     // 软删除过滤（D25，v1.9）：含 deleted 字段的资源恒不返回已删除数据（先于 dataScope/排序）
     rows = rows.filter((row) => row["deleted"] !== true);
     // 管理范围（D32 全覆盖规则）：账户/角色列表只返回操作者可管理的对象（上面的权限点校验已保证 user 存在）

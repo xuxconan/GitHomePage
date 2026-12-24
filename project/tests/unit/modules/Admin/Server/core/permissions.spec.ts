@@ -91,9 +91,10 @@ describe("权限目录（D34：扁平数组 + parent + dependsOn）", () => {
     }
   });
 
-  it("根节点是七个系统菜单点；rootOf 沿 parent 链归到系统", () => {
+  it("根节点是八个系统菜单点；rootOf 沿 parent 链归到系统", () => {
     const roots = PERMISSION_CATALOG.filter((p) => p.parent === null).map((p) => p.code);
-    expect(roots).toEqual(["menu:erp", "menu:mes", "menu:plm", "menu:sys", "menu:dtwin", "menu:gis", "menu:hrm"]);
+    expect(roots).toEqual(["menu:erp", "menu:mes", "menu:plm", "menu:sys", "menu:dtwin", "menu:gis", "menu:hrm", "menu:portal"]);
+    expect(rootOf("workbench:view")).toBe("menu:portal"); // S3：ESS 个人工作台（全员）
     expect(rootOf("po:audit")).toBe("menu:erp");
     expect(rootOf("sys:reset")).toBe("menu:sys"); // S0 更名：系统级命令随 SYS 更名归位
     expect(rootOf("hr:view")).toBe("menu:hrm"); // S0 占位：HRM 子树只剩静态占位页
@@ -118,6 +119,7 @@ describe("权限目录（D34：扁平数组 + parent + dependsOn）", () => {
     expect(PERMISSION_MAP.get("menu:sys-role")?.dependsOn).toEqual(["role:list", "permission:list"]);
     expect(PERMISSION_MAP.get("menu:sys-tx")?.dependsOn).toEqual(["tx:view"]); // S1：授予交易监控必须同时授页面
     expect(PERMISSION_MAP.get("menu:sys-log")?.dependsOn).toEqual(["log:list"]); // S1：操作日志组依赖页面点
+    expect(PERMISSION_MAP.get("menu:portal")?.dependsOn).toEqual(["workbench:view", "notif:view"]); // S3：ESS 双页依赖封闭
     expect(PERMISSION_MAP.get("menu:hrm")?.dependsOn).toEqual(["hr:view"]); // S0 占位：授予 HRM 菜单必须同时授占位页（依赖封闭同 menu:dtwin）
     expect(PERMISSION_MAP.get("menu:erp-purchase")?.dependsOn).toEqual(["po:list"]);
     expect(PERMISSION_MAP.get("menu:gis")?.dependsOn).toEqual(["gis:view", "shipment:list"]); // d9 G4b：GIS 与运货单强关联（用户裁决）

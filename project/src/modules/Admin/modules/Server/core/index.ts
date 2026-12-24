@@ -12,6 +12,7 @@ import { createDemoService } from "./services/demo.service";
 import { createEngineService } from "./services/engine.service";
 import { createInventoryService } from "./services/inventory.service";
 import { createMemoryKv } from "./services/kv.service";
+import { createNotificationService } from "./services/notification.service";
 import { createQueryService } from "./services/query.service";
 import { advanceShipments, SHIPMENT_TICK_MS, SHIPMENT_TICK_PERSIST_EVERY } from "./services/shipment.service";
 import { buildRoadGraph, type RoadGraph, type RoadNetPayload } from "./services/roadnet";
@@ -79,7 +80,7 @@ function loadDb(storage: StorageAdapter): FactoryDb | null {
       Array.isArray(parsed.suppliers) && Array.isArray(parsed.equipments) &&
       Array.isArray(parsed.boms) && Array.isArray(parsed.ecos) &&
       Array.isArray(parsed.inventoryItems) && Array.isArray(parsed.movements) &&
-      Array.isArray(parsed.operationLogs) &&
+      Array.isArray(parsed.operationLogs) && Array.isArray(parsed.notifications) &&
       Array.isArray(parsed.shipments) &&
       Array.isArray(parsed.purchaseOrders) && Array.isArray(parsed.salesOrders) &&
       Array.isArray(parsed.productionOrders) && Array.isArray(parsed.workOrders);
@@ -132,6 +133,7 @@ export function createCore(deps: CoreDeps = {}): Core {
   const sms = createSmsService(kv, d.random, now);
   const query = createQueryService();
   const audit = createAuditService({ now });
+  const notifications = createNotificationService({ now });
   const demo = createDemoService({
     getDb: () => db,
     engine,
@@ -142,6 +144,7 @@ export function createCore(deps: CoreDeps = {}): Core {
       clockOverride = t;
     },
     persistGenerated: persistDb, // 生成成功立即落盘（W1 连带：内存与盘一致，锁内取最新无损）
+    notifications, // S3：生成尾部补代表性演示通知
   });
   const auth = createAuthController({ getDb: () => db, storage: d.storage, hash: d.hash, vault: d.vault, sms, kv, random: d.random, now, demo, engine });
 
@@ -207,6 +210,7 @@ export function createCore(deps: CoreDeps = {}): Core {
     sms,
     query,
     audit,
+    notifications,
     locks: d.locks,
   });
 
@@ -280,6 +284,8 @@ export type {
   InventoryMovement,
   Material,
   EmployeeProfile,
+  Notification,
+  NotificationKind,
   OperationLog,
   ProductionOrder,
   PurchaseOrder,

@@ -36,6 +36,10 @@ const SYS_MANAGEMENT = [
  *  （同批管理角色照旧持有 menu:hrm 子树；子树全量经权限目录派生，与 SHOWCASE 同法） */
 const HRM_PLACEHOLDER = [...subtreeOf("menu:hrm")];
 
+/** ESS · 个人工作台（S3，2026-12-25）：全员可见（用户裁决，同 DTWIN/GIS 能力展示先例）——
+ *  全部非超管种子角色各持 ESS 子树（工作台/消息通知）；超管经通配天然可见 */
+const PORTAL_SHOWCASE = [...subtreeOf("menu:portal")];
+
 function role(id: string, name: string, level: number, dataScope: DataScope, permissions: string[]): Role {
   return { id, name, level, permissions, dataScope, deleted: false, createdAt: NOW, updatedAt: NOW };
 }
@@ -54,7 +58,7 @@ function user(
 export function buildSeedDb(): FactoryDb {
   return {
     version: DB_VERSION,
-    seq: { po: 0, so: 0, mo: 0, wo: 0, eco: 0, mv: 0, log: 0, u: 9, role: 0 }, // u=9：U-001~U-009 已被种子账户占用
+    seq: { po: 0, so: 0, mo: 0, wo: 0, eco: 0, mv: 0, log: 0, nt: 0, u: 9, role: 0 }, // u=9：U-001~U-009 已被种子账户占用
     materials: [
       { code: "A", name: "原材料 A", type: "raw", safetyStock: 50, price: 10 },
       { code: "B", name: "原材料 B", type: "raw", safetyStock: 50, price: 25 },
@@ -104,6 +108,7 @@ export function buildSeedDb(): FactoryDb {
     ],
     movements: [],
     operationLogs: [], // 操作日志（S1）：transport 后置勾点追加，种子恒空
+    notifications: [], // 站内通知（S3）：种子恒空——demo 生成尾部补代表性通知（notification.service append）
     shipments: [], // 运货单由 po.audit(pass) 命令面生成（G4b），种子恒空
     purchaseOrders: [],
     salesOrders: [],
@@ -121,17 +126,17 @@ export function buildSeedDb(): FactoryDb {
       role("role-ops-manager", "业务经理", 3, "all", [
         ...subtreeOf("menu:erp"), ...subtreeOf("menu:mes"), ...subtreeOf("menu:plm"),
         ...SYS_MANAGEMENT, ...HRM_PLACEHOLDER,
-        ...SHOWCASE,
+        ...SHOWCASE, ...PORTAL_SHOWCASE,
       ]),
-      role("role-erp-admin", "ERP 管理员", 2, "all", [...subtreeOf("menu:erp"), ...SYS_MANAGEMENT, ...HRM_PLACEHOLDER, ...SHOWCASE]),
-      role("role-mes-admin", "MES 管理员", 2, "all", [...subtreeOf("menu:mes"), ...SYS_MANAGEMENT, ...HRM_PLACEHOLDER, ...SHOWCASE]),
-      role("role-plm-admin", "PLM 管理员", 2, "all", [...subtreeOf("menu:plm"), ...SYS_MANAGEMENT, ...HRM_PLACEHOLDER, ...SHOWCASE]),
+      role("role-erp-admin", "ERP 管理员", 2, "all", [...subtreeOf("menu:erp"), ...SYS_MANAGEMENT, ...HRM_PLACEHOLDER, ...SHOWCASE, ...PORTAL_SHOWCASE]),
+      role("role-mes-admin", "MES 管理员", 2, "all", [...subtreeOf("menu:mes"), ...SYS_MANAGEMENT, ...HRM_PLACEHOLDER, ...SHOWCASE, ...PORTAL_SHOWCASE]),
+      role("role-plm-admin", "PLM 管理员", 2, "all", [...subtreeOf("menu:plm"), ...SYS_MANAGEMENT, ...HRM_PLACEHOLDER, ...SHOWCASE, ...PORTAL_SHOWCASE]),
       // 车间主管：MES 全部 + 生产订单/库存/BOM 列表只读（跨系统角色，只有同时拥有这些权限的角色能管）
       role("role-workshop-supervisor", "车间主管", 1, "all", [
         ...subtreeOf("menu:mes"),
         "menu:erp", "menu:erp-production", "mo:list", "menu:erp-inventory", "inventory:list",
         "menu:plm", "menu:plm-product", "bom:list",
-        ...SHOWCASE,
+        ...SHOWCASE, ...PORTAL_SHOWCASE,
       ]),
       // 专员建单、管理员审核（职责分离）：非管理层不含审核、删除、归档
       role("role-erp-clerk", "ERP 专员", 1, "own", [
@@ -140,19 +145,19 @@ export function buildSeedDb(): FactoryDb {
         "menu:erp-sales", "so:list", "so:create", "so:edit", "so:ship",
         "menu:erp-production", "mo:list", "mo:create", "mo:edit", "mo:release", "mo:cancel",
         "menu:erp-inventory", "inventory:list",
-        ...SHOWCASE,
+        ...SHOWCASE, ...PORTAL_SHOWCASE,
       ]),
       role("role-mes-operator", "MES 操作员", 1, "own", [
         "menu:mes",
         "menu:mes-workorder", "wo:list", "wo:execute", "wo:create", "wo:pick", "wo:start", "wo:report", "wo:cancel",
         "menu:mes-equipment", "eq:list",
-        ...SHOWCASE,
+        ...SHOWCASE, ...PORTAL_SHOWCASE,
       ]),
       role("role-plm-engineer", "PLM 工程师", 1, "own", [
         "menu:plm",
         "menu:plm-product", "bom:list",
         "menu:plm-eco", "eco:list", "eco:create", "eco:submit",
-        ...SHOWCASE,
+        ...SHOWCASE, ...PORTAL_SHOWCASE,
       ]),
     ],
     users: [

@@ -104,6 +104,24 @@ export interface OperationLog {
   readonly code: number; // 业务返回码：0=成功，非 0=失败原因码
 }
 
+/** 通知类别（S3）：audit 审批结果 / state 单据状态变更 / account 账户安全 */
+export type NotificationKind = "audit" | "state" | "account";
+
+/** 站内通知（S3，ESS 个人工作台配套）：规则表在写命令成功后派生（notification.service NOTIFICATION_RULES，
+ *  transport 后置勾点 fanOut，与命令同锁同盘）；title 文案派生时一次成型（快照，不随单据后续状态漂移）；
+ *  只投递创建人等直接相关人，操作者 = 收件人时跳过（不自我通知）。read 是唯一可变字段
+ * （notif.markRead / notif.markAllRead，self-scope 免权限点命令——沿 auth.changePassword 先例）。 */
+export interface Notification {
+  readonly id: string; // NT-0001 递增
+  readonly recipientId: string; // 收件人（用户 id）；查询恒按当前会话用户过滤（self-scope，不走 dataScope）
+  readonly kind: NotificationKind;
+  readonly title: string; // 文案快照
+  readonly refType?: string; // 关联对象类型（po/so/mo/eco/wo/user）——通知中心跳转用（S4 消费）
+  readonly refId?: string; // 关联对象 id
+  readonly createdAt: number;
+  read: boolean;
+}
+
 /** 单据审计字段（领域文档 §2 前言）：各单据默认携带，操作人 = 登录用户（D12） */
 export interface AuditFields {
   createdAt: number;
@@ -261,7 +279,7 @@ export interface SessionUser {
   readonly level: number; // 账户层级 = 所挂角色最高 level（无角色 0），管理范围的判定依据（D32）
 }
 
-export type SeqKind = "po" | "so" | "mo" | "wo" | "eco" | "mv" | "log" | "u" | "role";
+export type SeqKind = "po" | "so" | "mo" | "wo" | "eco" | "mv" | "log" | "nt" | "u" | "role";
 
 /** 全库形状（架构文档 §5）：core 持有的唯一事实源，整体序列化进 localStorage */
 export interface FactoryDb {
@@ -274,6 +292,7 @@ export interface FactoryDb {
   inventoryItems: InventoryItem[];
   movements: InventoryMovement[];
   operationLogs: OperationLog[]; // 操作日志（S1）：transport 后置勾点追加，append-only 不删不改
+  notifications: Notification[]; // 站内通知（S3）：规则表写命令成功后派生，read 唯一可变
   purchaseOrders: PurchaseOrder[];
   salesOrders: SalesOrder[];
   productionOrders: ProductionOrder[];

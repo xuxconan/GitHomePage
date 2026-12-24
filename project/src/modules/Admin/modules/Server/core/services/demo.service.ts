@@ -7,7 +7,8 @@
 //   后流程时间恒不早于前流程（单调递增）、全部数据落在近一个月、最后一条距离现在最近。
 // 生成失败（理论上命令面下不会发生）仅 console.error，不阻断登录。
 import { buildSeedDb } from "../data/seed";
-import type { FactoryDb, SessionUser } from "../domain/types";
+import type { FactoryDb, NotificationKind, SessionUser } from "../domain/types";
+import type { createNotificationService } from "./notification.service";
 import type { CommandContext, CommandType } from "../dtos";
 import type { createEngineService } from "./engine.service";
 
@@ -30,6 +31,8 @@ export function createDemoService(deps: {
   /** 生成成功后立即落盘（W1 连带）：此前生成数据只在内存，login 免权限不触发 persistDb——刷新即丢、
    *  重登重复生成；且写事务锁内 reloadDb 会把这种"内存领先于盘"的状态冲掉。落盘后内存与盘一致，锁内取最新无损。 */
   persistGenerated: () => void;
+  /** 站内通知服务（S3）：生成尾部补代表性演示通知（直走 append——demo 直调引擎不经 transport 勾点） */
+  notifications: ReturnType<typeof createNotificationService>;
 }) {
   /** 全部单据/流水中最新的时间戳（无单据返回 null） */
   function latestDocTime(db: FactoryDb): number | null {
@@ -119,6 +122,19 @@ export function createDemoService(deps: {
     run("wo.pick", { id: wo2 }); // 按 v2 领料（出库 4A+2B）——L3 演示
     run("wo.start", { id: wo2 });
     run("wo.report", { id: wo2, qualified: 2, defective: 0 });
+
+    // S3 演示通知（2026-12-25）：从生成结果派生 4 条（3 未读 + 1 已读）——演示账号通知中心/工作台非空。
+    // demo 直调引擎不经 transport 勾点、规则表不触发，此处显式 append 的是"有意的展示数据"，
+    // 与"demo 生成不灌通知/审计"的事件语义不冲突（规则事件只来自真实命令）。
+    const notify = (title: string, kind: NotificationKind, refType: string, refId: string, read = false): void => {
+      const entry = deps.notifications.append(db, { recipientId: ctx.user.id, kind, title, refType, refId });
+      entry.read = read;
+    };
+    notify(`生产订单 ${mo1} 已下达，可开工工单`, "state", "mo", mo1);
+    notify(`变更单 ${eco1} 已发布，新 BOM 版本生效`, "state", "eco", eco1);
+    notify(`采购单 ${po2} 已发运，运货单运输中`, "state", "po", po2);
+    notify(`销售单 ${so1} 审核通过`, "audit", "so", so1, true); // 1 条已读：演示已读/未读对比
+
     deps.setClock(null); // 生成结束恢复真时钟
   }
 

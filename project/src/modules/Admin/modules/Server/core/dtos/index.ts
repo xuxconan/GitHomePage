@@ -26,7 +26,8 @@ export type CommandType =
   | "user.create" | "user.update" | "user.resetPassword" | "user.delete" | "user.revealPassword"
   | "role.create" | "role.update" | "role.delete";
 
-/** 传输层方法：业务命令 + 免权限命令（三级清单见架构文档 §4.7） */
+/** 传输层方法：业务命令 + 免权限命令（三级清单见架构文档 §4.7）；
+ *  notif.*（S3）：self-scope 免权限点、需登录态（沿 auth.changePassword 先例） */
 export type TransportMethod =
   | CommandType
   | "auth.login"
@@ -35,7 +36,9 @@ export type TransportMethod =
   | "auth.currentUser"
   | "auth.changePassword"
   | "sms.send"
-  | "query.list";
+  | "query.list"
+  | "notif.markRead"
+  | "notif.markAllRead";
 
 /** 统一业务返回（C1）：不用异常做控制流。0 = 成功 data 为结果；业务失败 data 可选携带补充数据
  *  （v2.8/D42 契约放宽：如 9001 冷却失败的 { cooldownSeconds: 剩余秒 }），提示词仍只按 code 取 */

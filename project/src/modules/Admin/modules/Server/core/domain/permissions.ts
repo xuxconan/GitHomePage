@@ -133,6 +133,14 @@ const CATALOG_ROWS = [
   { code: "menu:hrm", name: "HRM 系统", parent: null, kind: "menu", management: true, dependsOn: ["hr:view"] },
   { code: "menu:hrm-home", name: "人力资源", parent: "menu:hrm", kind: "menu", management: true, dependsOn: ["hr:view"] },
   { code: "hr:view", name: "规划中（占位页）", parent: "menu:hrm-home", kind: "page", management: true },
+  // ── ESS · 个人工作台（S3，2026-12-25）：全员可见（同 DTWIN/GIS 能力展示先例，种子经 subtreeOf 全员授予）——
+  //    工作台/通知中心是个人视图，页面权限点只把守菜单可见性；通知数据接口（query notifications）与
+  //    notif.* 自助命令免权限点（self-scope 恒按会话身份收窄，见 notification.service/query.service）
+  { code: "menu:portal", name: "ESS 系统", parent: null, kind: "menu", dependsOn: ["workbench:view", "notif:view"] },
+  { code: "menu:portal-workbench", name: "工作台", parent: "menu:portal", kind: "menu", dependsOn: ["workbench:view"] },
+  { code: "workbench:view", name: "个人工作台", parent: "menu:portal-workbench", kind: "page" },
+  { code: "menu:portal-notif", name: "消息通知", parent: "menu:portal", kind: "menu", dependsOn: ["notif:view"] },
+  { code: "notif:view", name: "通知中心", parent: "menu:portal-notif", kind: "page" },
 ] as const;
 
 export type Permission = (typeof CATALOG_ROWS)[number]["code"];

@@ -100,7 +100,7 @@ describe("seed 种子数据", () => {
   });
 
   it("序列与单据：从零起步，首单号 -0001 起", () => {
-    expect(db.seq).toEqual({ po: 0, so: 0, mo: 0, wo: 0, eco: 0, mv: 0, log: 0, u: 9, role: 0 });
+    expect(db.seq).toEqual({ po: 0, so: 0, mo: 0, wo: 0, eco: 0, mv: 0, log: 0, nt: 0, u: 9, role: 0 });
     expect(db.purchaseOrders).toEqual([]);
     expect(db.salesOrders).toEqual([]);
     expect(db.productionOrders).toEqual([]);
@@ -121,6 +121,14 @@ describe("种子角色矩阵（D32 全覆盖规则 / D34 权限目录）", () =>
     const superOnly = PERMISSION_CATALOG.filter((p) => p.superadminOnly).map((p) => p.code);
     expect(superOnly).toEqual(["user:reveal", "menu:sys-permission", "sys:reset", "menu:sys-log", "log:list"]); // 目录顺序；user:reveal 查看密码（D39）；menu:sys-log/log:list 操作日志仅超管（S1 用户裁决）
     for (const r of staff) for (const p of superOnly) expect(perms(r.id)).not.toContain(p);
+  });
+
+  it("ESS 全员（S3）：8 个非超管角色各持 menu:portal 子树（工作台/消息通知，用户裁决同 DTWIN/GIS 先例）", () => {
+    for (const r of staff) {
+      for (const p of ["menu:portal", "menu:portal-workbench", "workbench:view", "menu:portal-notif", "notif:view"]) {
+        expect(perms(r.id)).toContain(p);
+      }
+    }
   });
 
   it("管理类权限点只出现在层级 ≥ 2 的角色上；管理层都持有全部管理类权限点与权限目录查询（I17）", () => {
