@@ -68,6 +68,11 @@ const filteredRows = computed(() => {
 });
 const filterStatus = ref("");
 
+/** 排序接通服务端（白名单 createdAt）：DataTableSort.key = 列定义 sortField 映射，null = 取消排序 */
+function onSortChange(sort: { key: string; order: "asc" | "desc" } | null): void {
+  void controller.LoadShipments(sort ? { field: sort.key as "createdAt" | "approvedAt", order: sort.order } : undefined);
+}
+
 const stats = computed(() => [
   { label: "运货单总数", value: controller.Shipments.length },
   { label: "运输中", value: controller.Shipments.filter((s) => s.status === "in_transit").length },
@@ -100,7 +105,7 @@ let pollTimer: number | null = null;
 onMounted(() => {
   void controller.LoadShipments();
   pollTimer = window.setInterval(() => {
-    void controller.LoadShipments();
+    void controller.Refresh(); // 轮询保持用户所选排序（重查走 lastSort，不重置记账）
   }, POLL_MS);
 });
 
@@ -124,9 +129,10 @@ onBeforeUnmount(() => {
       :loading="controller.Loading"
       empty-text="暂无运货单——采购单审核通过后自动生成"
       @row-click="openDrawer"
+      @sort-change="onSortChange"
     >
       <template #actions>
-        <button class="doc-list__new" type="button" @click="controller.LoadShipments()">刷新</button>
+        <button class="doc-list__new" type="button" @click="controller.Refresh()">刷新</button>
       </template>
       <template #cell-status="{ value }">
         <StatusBadge :status="String(value)" :map="STATUS_META" />

@@ -111,11 +111,14 @@ class Controller {
   Loading = Model.Inst.Loading;
   Error = Model.Inst.Error;
 
+  /** 最近一次服务端排序（对齐 Purchase v1.2-r20 惯例）：5s 轮询重查保持用户所选排序；私有记账不入 Model */
+  private lastSort?: { field: "createdAt" | "approvedAt"; order: "asc" | "desc" };
+
   constructor() {
     const self: any = this;
     const model: any = Model.Inst;
     Object.getOwnPropertyNames(this).forEach((key) => {
-      if (!key) return;
+      if (!key || key === "lastSort") return; // 私有记账字段不转发 Model
       const descriptor: PropertyDescriptor = {};
       descriptor.get = () => {
         return model[key];
@@ -132,6 +135,7 @@ class Controller {
     this.Shipments = [];
     this.Loading = false;
     this.Error = "";
+    this.lastSort = undefined; // 排序记账一并归零（对齐 Purchase）
   }
 
   /** 业务结果 → 用户文案（0 = 无错误） */
@@ -144,12 +148,23 @@ class Controller {
     );
   }
 
-  /** 运货单列表重查（服务端排序白名单 createdAt = 发运时刻降序最有用） */
+  /** 列表查询入口：记录最近排序后重查（undefined = 清除排序）；服务端排序白名单 createdAt = 发运时刻降序最有用 */
   async LoadShipments(sort?: { field: "createdAt" | "approvedAt"; order: "asc" | "desc" }): Promise<void> {
+    this.lastSort = sort;
+    await this.reload();
+  }
+
+  /** 保持排序的重查（5s 轮询/刷新按钮）：用户选过排序后轮询不丢排序 */
+  async Refresh(): Promise<void> {
+    await this.reload();
+  }
+
+  /** 内部重查（查询入口/轮询共用）：带最近排序 */
+  private async reload(): Promise<void> {
     this.Loading = true;
     this.Error = "";
     try {
-      const result = await QueryShipments(sort);
+      const result = await QueryShipments(this.lastSort);
       if (result.code === 0) {
         this.Shipments = result.data as Shipment[];
       } else {

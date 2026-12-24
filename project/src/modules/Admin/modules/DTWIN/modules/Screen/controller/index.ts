@@ -445,6 +445,7 @@ class Controller {
       // root init_func(顶层专属,读取配置后立即执行):加载整个模型
       if (this.setting.init_func) {
         const ok = await this.RunExpr(this.setting.init_func, this.baseVars(), "init_func");
+        if (!this.world) return; // 装载期间被卸载(路由切走):world 已销毁,中止后续流程
         if (!ok || !this.factoryLoaded) {
           ModelState.error = "场景加载失败(详见控制台)";
           return;
@@ -453,8 +454,10 @@ class Controller {
       // root 帧 + root.enter(顶层在加载完模型后立即触发)
       this.stack = [{ group: this.setting, node: null }];
       if (this.setting.callbacks?.enter) await this.RunExpr(this.setting.callbacks.enter, this.baseVars(), "root.enter");
+      if (!this.world) return; // 卸载竞态守卫(同上)
       // root orbit(v3 补应用):自动取景落位(填满屏幕)后取初始快照——返回链 position/target 兜底(3-5)
       await this.ApplyOrbitEnter(this.setting, null);
+      if (!this.world) return; // 卸载竞态守卫(下方 initialSnapshot 要解引用 camera/rig)
       this.initialSnapshot = {
         position: this.world.camera.position.clone(),
         target: this.world.rig.controls.target.clone(),

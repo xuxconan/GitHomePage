@@ -114,8 +114,11 @@ export function createTransportService(deps: {
           throw e; // 基础设施级意外 → 500
         }
       }
-      // 业务命令成功才持久化（查询/会话工具不触发写库）
-      if (result.code === ERROR_CODE.OK && request.method in COMMAND_PERMISSION) {
+      // 业务命令成功才持久化（查询/会话工具不触发写库）；auth.changePassword 虽免权限点但改写 users，同样落库
+      if (
+        result.code === ERROR_CODE.OK
+        && (request.method in COMMAND_PERMISSION || request.method === "auth.changePassword")
+      ) {
         deps.persistDb();
       }
       return {
