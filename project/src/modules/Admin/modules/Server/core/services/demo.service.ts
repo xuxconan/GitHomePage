@@ -27,6 +27,9 @@ export function createDemoService(deps: {
   random: () => number;
   /** core 内部虚拟时钟开关（生成期间覆盖 now()，结束恢复真时钟） */
   setClock: (t: number | null) => void;
+  /** 生成成功后立即落盘（W1 连带）：此前生成数据只在内存，login 免权限不触发 persistDb——刷新即丢、
+   *  重登重复生成；且写事务锁内 reloadDb 会把这种"内存领先于盘"的状态冲掉。落盘后内存与盘一致，锁内取最新无损。 */
+  persistGenerated: () => void;
 }) {
   /** 全部单据/流水中最新的时间戳（无单据返回 null） */
   function latestDocTime(db: FactoryDb): number | null {
@@ -129,6 +132,7 @@ export function createDemoService(deps: {
       if (latest !== null) Object.assign(db, buildSeedDb()); // ② 过旧：清除后重新生成
       // ① 无数据：直接生成
       generate({ user }, deps.random);
+      deps.persistGenerated(); // 生成成功立即落盘（W1 连带，见 deps 注释）
     } catch (e) {
       console.error("[demo] 演示数据生成失败（登录不受影响）", e);
       deps.setClock(null); // 确保时钟复位

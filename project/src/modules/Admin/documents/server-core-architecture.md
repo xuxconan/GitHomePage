@@ -274,7 +274,7 @@ interface MemoryKv { set(key, value, ttlMs?): void; get(key): unknown | undefine
 
 **页面权限点只把守菜单与按钮，不把守查询接口**（C6 成文契约，2026-12-24 裁决）：`po:list` 等 11 个页面权限点的边界是**菜单可见性 + 按钮显隐（v-perm）**；接口层 `query.list` 对 12 类资源仅要求**登录态**，配合 `dataScope=own` 按 `createdBy` 收窄单据数据（materials/suppliers 等主数据不受限）。这是有意设计而非遗漏——跨模块查询依赖"任意登录账户可查"（例：GIS 地图 controller 拉 `purchaseOrders` 作计划线数据源，无 `po:list` 的用户也可见计划线，信息卡采购单分区才按权限分流，d9 G3 裁决）。已知例外：`movements` 无 `createdBy` 字段，own 数据范围对收发存台账不生效（own 用户可见全局流水）。若未来要收紧接口面，须先逐资源梳理跨模块查询依赖。
 
-**多标签页跟随**（C2，2026-12-24）：每个标签页持有独立内存 db，写入落盘后**他页经 `storage` 事件感知并立即 `reloadDb()` 对齐**（浏览器保证该事件只在本页以外的标签页写入时触发；数据键被清除时 reload 即回种子，与启动自愈同语义）。已知边界：重载只对齐内存 db，**UI 快照不自动刷新**（GIS 1s/5s 轮询自然恢复，普通列表页重查/导航后一致）。**推荐单标签页使用**；跨标签页写事务的根治方案（Web Locks API 命令级"取最新-改-写回"持锁事务，替代手写 localStorage 锁——后者存在检查/获取两步间的 TOCTOU 竞态）规划中。
+**多标签页跟随与跨标签页写事务**（C2 + W1，2026-12-24）：每个标签页持有独立内存 db，两层机制：①**写事务锁（W1）**——写命令（persistDb 条件全集：COMMAND_PERMISSION + auth.changePassword）经 `deps.locks.write` 持独占锁（Web Locks API `navigator.locks`，锁名 `factory-sim:data`，`core/locks.ts` 可注入）执行"**检测他页改写 → 取最新 → 执行 → 成功才落盘**"事务：锁由浏览器保证同源跨标签页互斥、持有者关闭自动释放。锁内重载用 `lastPersistedJson` 判据（盘上内容 ≠ 本页最近落盘 = 他页写过）**仅在必要时 reload**——无条件 reload 是错的：会冲掉本页内存领先态（ticker 节流的运货单进度等重算期数据），单标签页下进度每条命令都打回旧态。`navigator.locks` 不可用（极旧浏览器/非安全上下文）降级直通 + warn。手写 localStorage 锁已评估否决：检查/获取两步间 TOCTOU 竞态（两标签页同毫秒各自 getItem 均见"无锁"）、持有者死亡无恢复、读写锁在本场景无收益。②**storage 事件跟随（C2 兜底）**——他页落盘触发本页 `reloadDb()` 对齐查询面（数据键被清除时 reload 即回种子，与启动自愈同语义）；W1 落地后写命令自带他页改写检测，此通道主要服务查询感知与降级模式。连带决策：**demo 生成成功立即落盘**（此前只在内存：login 免权限不触发 persistDb——刷新即丢、重登重复生成，且与锁内取最新语义冲突）。已知边界：重载只对齐内存 db，**UI 快照不自动刷新**（GIS 1s/5s 轮询自然恢复，普通列表页重查/导航后一致）。
 
 ## 5. 数据与持久化
 

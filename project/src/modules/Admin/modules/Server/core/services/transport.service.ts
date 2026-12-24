@@ -2,9 +2,12 @@
 // 401：密钥不识别/过期/解密失败（密文篡改）→ 明文信封，客户端桩重握手并重放一次（重放安全：
 // 失败发生在 dispatch 之前，服务端零副作用；重放仍 401 则原样返回错误防死循环）。
 // 500：基础设施级未知错误 → 回滚到最近持久化态（丢弃可能的半变更）。
+// 跨标签页写事务（W1）：写命令全程持独占锁执行"取最新 → 执行 → 落盘"，跨标签页串行化——
+// 锁的原子性由浏览器 Web Locks API 保证（deps.locks 可注入；不可用降级直通，见 core LockAdapter）。
 import { ERROR_CODE, fail, isDomainError } from "../domain/error-codes";
 import { COMMAND_PERMISSION, UNAUTHENTICATED_METHODS } from "../domain/permissions";
 import { ok, type BusinessResult, type Envelope, type ExchangeResponse, type QueryListArgs, type TransportMethod } from "../dtos";
+import { TRANSACTION_LOCK, type LockAdapter } from "../locks";
 import type { StorageAdapter } from "../data/storage";
 import type { CryptoAlgorithm } from "../security/algorithm";
 import type { FactoryDb } from "../domain/types";
@@ -19,6 +22,8 @@ export function createTransportService(deps: {
   getDb: () => FactoryDb;
   persistDb: () => void;
   reloadDb: () => void;
+  /** 仅当他页改写过盘上数据时重载内存（W1：锁内"取最新"的判据版，见 core reloadIfExternalChange） */
+  reloadIfExternalChange: () => void;
   storage: StorageAdapter;
   algorithm: CryptoAlgorithm;
   random: () => number;
@@ -27,6 +32,8 @@ export function createTransportService(deps: {
   auth: ReturnType<typeof createAuthController>;
   sms: ReturnType<typeof createSmsService>;
   query: ReturnType<typeof createQueryService>;
+  /** 跨标签页写锁（W1）：写命令持独占锁执行事务；测试注入 fake 验证串行化语义 */
+  locks: LockAdapter;
 }) {
   const keys = new Map<string, { material: string; expiresAt: number }>();
   let keySeq = 0;
@@ -104,22 +111,29 @@ export function createTransportService(deps: {
       } catch {
         return { status: 401 }; // 报文结构损坏视同传输失败
       }
+      // 写命令判定（与 persistDb 条件严格一致）：业务命令全集 + auth.changePassword（免权限点但改写 users）
+      const isWrite = request.method in COMMAND_PERMISSION || request.method === "auth.changePassword";
       let result: BusinessResult<unknown>;
       try {
-        result = await route(request.method, request.args, request.token);
+        if (isWrite) {
+          // 跨标签页写事务（W1）：全程持独占锁执行"取最新 → 执行 → 成功才落盘"——
+          // 锁内仅在他页改写过盘上数据时重载（无条件 reload 会冲掉本页内存领先态：ticker 节流的运货单进度）；
+          // 锁由浏览器保证跨标签页互斥，本页其他写命令与他页写命令在此串行。
+          result = await deps.locks.write(TRANSACTION_LOCK, async () => {
+            deps.reloadIfExternalChange();
+            const r = await route(request.method, request.args, request.token);
+            if (r.code === ERROR_CODE.OK) deps.persistDb(); // 业务命令成功才持久化（查询/会话工具不触发写库）
+            return r;
+          });
+        } else {
+          result = await route(request.method, request.args, request.token); // 查询不锁：读到的是最近一致快照
+        }
       } catch (e) {
         if (isDomainError(e)) {
           result = { code: e.code, data: e.data }; // 业务失败的补充数据（v2.8/D42，如 9001 冷却剩余秒）随响应出边界
         } else {
-          throw e; // 基础设施级意外 → 500
+          throw e; // 基础设施级意外 → 500（锁随异常释放，外层回滚 reloadDb）
         }
-      }
-      // 业务命令成功才持久化（查询/会话工具不触发写库）；auth.changePassword 虽免权限点但改写 users，同样落库
-      if (
-        result.code === ERROR_CODE.OK
-        && (request.method in COMMAND_PERMISSION || request.method === "auth.changePassword")
-      ) {
-        deps.persistDb();
       }
       return {
         status: 200,

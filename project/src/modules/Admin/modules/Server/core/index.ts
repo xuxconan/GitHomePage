@@ -16,6 +16,7 @@ import { advanceShipments, SHIPMENT_TICK_MS, SHIPMENT_TICK_PERSIST_EVERY } from 
 import { buildRoadGraph, type RoadGraph, type RoadNetPayload } from "./services/roadnet";
 import { createSmsService } from "./services/sms.service";
 import { createTransportService } from "./services/transport.service";
+import { webLocksAdapter, type LockAdapter } from "./locks";
 import { aesGcmAlgorithm, type CryptoAlgorithm } from "./security/algorithm";
 import { sha256Hash, type HashAlgorithm } from "./security/hash";
 import { createPasswordVault, type PasswordVault } from "./security/vault";
@@ -30,6 +31,8 @@ export interface CoreDeps {
   now?: () => number; // 默认 Date.now；全部 TTL/时间戳的注入时钟（D9）
   /** 运货单模拟时钟适配器（d9 G4b）：默认 window.setInterval(SHIPMENT_TICK_MS)；测试注入手动 tick（不自动走表） */
   ticker?: { set(cb: () => void): () => void };
+  /** 跨标签页写锁适配器（W1）：默认 Web Locks API（不可用降级直通）；测试注入 fake 验证串行化语义 */
+  locks?: LockAdapter;
 }
 
 export interface Core {
@@ -104,6 +107,7 @@ export function createCore(deps: CoreDeps = {}): Core {
         return () => window.clearInterval(handle);
       },
     },
+    locks: deps.locks ?? webLocksAdapter(),
   };
 
   const loaded = loadDb(d.storage);
@@ -134,8 +138,12 @@ export function createCore(deps: CoreDeps = {}): Core {
     setClock: (t) => {
       clockOverride = t;
     },
+    persistGenerated: persistDb, // 生成成功立即落盘（W1 连带：内存与盘一致，锁内取最新无损）
   });
   const auth = createAuthController({ getDb: () => db, storage: d.storage, hash: d.hash, vault: d.vault, sms, kv, random: d.random, now, demo, engine });
+
+  /** 本页最近一次落盘的内容快照：锁内"取最新"的判据（W1）——盘上内容与之不一致 = 他页改写过 */
+  let lastPersistedJson: string | null = null;
 
   /** 写入管线：序列化 → 超阈值压缩 → 再序列化 → 保存（D18）。
    *  写入灾难（配额满/存储被禁用）上抛：transport 管线内 → 500 + reloadDb 回滚（§4.7）；
@@ -146,7 +154,17 @@ export function createCore(deps: CoreDeps = {}): Core {
       db = d.eviction.evict(db);
       json = JSON.stringify(db);
     }
+    lastPersistedJson = json;
     d.storage.set(STORAGE_KEYS.data, json);
+  }
+
+  /** 仅当他页改写了盘上数据时重载内存（W1 锁内"取最新"）：盘上内容 ≠ 本页最近落盘 = 他页写过 → reload；
+   *  一致（含本页内存领先于盘的 ticker 节流进度等重算期数据）则保留内存态——无条件 reload 会冲掉未落盘进度，
+   *  单标签页下运货单进度几乎不前进（每条写命令都打回盘上旧态）。丢失的进度本质是"重算可恢复"的
+   *  （advanceShipments 按 updatedAt 绝对式补偿），真并发冲突时取他页最新优先。 */
+  function reloadIfExternalChange(): void {
+    const raw = d.storage.get(STORAGE_KEYS.data);
+    if (raw !== null && raw !== lastPersistedJson) reloadDb();
   }
 
   function reloadDb(): void {
@@ -168,12 +186,15 @@ export function createCore(deps: CoreDeps = {}): Core {
   // 首次加载（空 key 或损坏自愈）都把种子落盘（领域文档 §6；架构文档 §4.7 自愈语义）
   if (loaded === null) {
     persistDb();
+  } else {
+    lastPersistedJson = d.storage.get(STORAGE_KEYS.data); // 正常启动：当前盘上内容即内存来源（W1 判据基线）
   }
 
   const transport = createTransportService({
     getDb: () => db,
     persistDb,
     reloadDb,
+    reloadIfExternalChange,
     storage: d.storage,
     algorithm: d.algorithm,
     random: d.random,
@@ -182,6 +203,7 @@ export function createCore(deps: CoreDeps = {}): Core {
     auth,
     sms,
     query,
+    locks: d.locks,
   });
 
   const session = {
@@ -237,6 +259,7 @@ export function createCore(deps: CoreDeps = {}): Core {
 export type { SessionPayload };
 export { FACTORY_ADDRESS } from "./domain/geo"; // 工厂收货点常量（d9 GIS 动线终点，客户端地图直接消费）
 export { SHIPMENT_TICK_MS, SHIPMENT_TIME_SCALE, SHIPMENT_STATUS_LABEL } from "./services/shipment.service"; // 运货单模拟时钟常量与状态文案（G4b 动画消费）
+export type { LockAdapter } from "./locks"; // 跨标签页写锁适配器（W1，测试注入 fake 用）
 export type { RoadGraph, RoadNetPayload, RoutePolylineResult } from "./services/roadnet"; // 路网算法类型（G4a/G4b）
 export type { MenuNode } from "./data/menus";
 export type { PermissionDef, PermissionKind } from "./domain/permissions";
