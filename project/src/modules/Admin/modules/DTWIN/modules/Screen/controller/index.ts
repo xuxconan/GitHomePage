@@ -668,8 +668,8 @@ class Controller {
     if (!childGroup) return;
     const vars = this.hitVars(hit.node);
     if (childGroup.callbacks?.click) {
-      const ok = await runExpression(childGroup.callbacks.click, this.GetCallback, vars);
-      if (!ok) {
+      const r = await runExpression(childGroup.callbacks.click, this.GetCallback, vars);
+      if (!r.ok) {
         console.error(`[DTWIN] click 回调失败,不进入下一层: ${hit.id}`);
         return;
       }

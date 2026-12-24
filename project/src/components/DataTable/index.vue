@@ -27,7 +27,6 @@ const props = withDefaults(
     rowKey?: string;
     loading?: boolean;
     emptyText?: string;
-    stripe?: boolean;
     /** 行 class 注入（返回空串 = 无额外类） */
     rowClass?: (row: Record<string, unknown>) => string;
     /** 当前排序（受控，v1.2-r14） */
@@ -55,7 +54,7 @@ const alignClass = (col: DataTableColumn) => (col.align ? `is-${col.align}` : ""
 </script>
 
 <template>
-  <div :id="containerId" class="data-table" :class="{ 'is-stripe': stripe }">
+  <div :id="containerId" class="data-table">
     <table class="data-table__table">
       <thead>
         <tr>

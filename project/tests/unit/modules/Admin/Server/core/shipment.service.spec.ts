@@ -73,6 +73,25 @@ describe("运货单服务 shipment.service（d9 G4b）", () => {
     expect(route.totalKm).toBeCloseTo(straight * SHIPMENT_STRAIGHT_DETOUR_FACTOR, 6);
   });
 
+  it("buildShipmentRouteFromGraph：图非空但两端不连通（两个孤立分量）→ routePolyline null → 直线 × 1.2 兜底", () => {
+    // 两端各自 snap 到不同连通分量（0-1 与 2-3），Dijkstra 不可达返回 null → 与图缺失同一兜底路径
+    const disconnected = buildRoadGraph({
+      meta: ROADS.meta,
+      nodes: [
+        [0, 0],
+        [0.1, 0],
+        [0.5, 0],
+        [0.6, 0],
+      ],
+      edges: [[0, 1], [2, 3]],
+    });
+    const from: GeoAddress = { text: "分量 A 仓库", lat: 0.001, lng: 0.001 };
+    const to: GeoAddress = { text: "分量 B 工厂", lat: 0.599, lng: 0.599 };
+    const route = buildShipmentRouteFromGraph(disconnected, from, to);
+    expect(route.points).toEqual([[0.001, 0.001], [0.599, 0.599]]); // 直线两点（不走半截路网）
+    expect(route.totalKm).toBe(buildShipmentRouteFromGraph(null, from, to).totalKm); // 与图缺失完全同值（×1.2）
+  });
+
   it("upsertShipmentForPo：随审批生成（id 含时刻与单号）；重复 upsert 重置而非叠加（编辑重审语义）", () => {
     const db = buildSeedDb();
     const po = makePo("PO-0001");

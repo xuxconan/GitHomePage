@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import { MENU_TREE, filterMenus, type MenuNode } from "@/modules/Admin/modules/Server/core/data/menus";
-import { PERMISSIONS } from "@/modules/Admin/modules/Server/core/domain/permissions";
+import { PERMISSION_CATALOG } from "@/modules/Admin/modules/Server/core/domain/permissions";
 import { call, createTestCore, loginAdmin, type TestHarness } from "./harness";
 
 const pageNames = (nodes: readonly MenuNode[]): string[] =>
@@ -44,10 +44,10 @@ describe("filterMenus 权限过滤（纯函数）", () => {
     expect(out).toHaveLength(0);
   });
 
-  it("菜单表完整性：22 页面、组权限点均在 PERMISSIONS 清单（三类零遗漏）", () => {
+  it("菜单表完整性：22 页面、组权限点均在权限目录清单（三类零遗漏）", () => {
     const pages = pageNames(MENU_TREE);
     expect(pages).toHaveLength(22);
-    const perms = new Set<string>(PERMISSIONS);
+    const perms = new Set<string>(PERMISSION_CATALOG.map((p) => p.code));
     const walk = (nodes: readonly MenuNode[]): void => {
       for (const n of nodes) {
         expect(perms.has(n.permission)).toBe(true); // 每项权限字符串都在清单

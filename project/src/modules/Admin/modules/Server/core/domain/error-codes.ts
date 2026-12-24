@@ -15,7 +15,6 @@ export const ERROR_CODE = {
   VALIDATION: 1005, // 通用参数校验兜底
   UNKNOWN_COMMAND: 1006, // 未登记命令（防御性兜底，正常不可达）
   NOT_IMPLEMENTED: 1007, // 命令已登记未实现（引擎行为阶段交付前）
-  INVALID_KEY: 1008, // 传输密钥无效——实际以明文 401 信封返回（§4.5），不经业务码通道
   // ── 2xxx 采购 ──
   PO_SUPPLIER_REQUIRED: 2001, // 供应商必填
   PO_LINES_EMPTY: 2002, // 采购单至少一行明细
@@ -63,7 +62,7 @@ export const ERROR_CODE = {
   AUTH_FAILED: 8001, // 登录信息不匹配（账号/密码/手机号，统一文案防枚举）
   LOGIN_FIELDS_INCOMPLETE: 8002, // 登录四要素字段不完整（服务端兜底）
   PHONE_FORMAT_INVALID: 8003, // 手机号格式不正确（服务端兜底）
-  NO_SESSION: 8004, // 免权限点但需登录态的方法无会话（query.list 等）
+  NO_SESSION: 8004, // 【已退役】v1.2-r8 起无会话统一 1001 FORBIDDEN；码位保留防复用（禁止复用他码纪律）
   UNKNOWN_RESOURCE: 8005, // query.list 未知资源名
   USER_FIELDS_INVALID: 8006, // 账户字段不合法（账号 3~20 位字母/数字/下划线、姓名必填，D33）
   USER_USERNAME_TAKEN: 8007, // 账号已被未删除账户占用
@@ -105,7 +104,6 @@ export const ERROR_MESSAGES: Readonly<Record<ErrorCodeValue, string>> = {
   [ERROR_CODE.VALIDATION]: "输入信息有误，请检查后重试",
   [ERROR_CODE.UNKNOWN_COMMAND]: "不支持的请求类型",
   [ERROR_CODE.NOT_IMPLEMENTED]: "功能暂未开放",
-  [ERROR_CODE.INVALID_KEY]: "安全连接已失效",
   [ERROR_CODE.PO_SUPPLIER_REQUIRED]: "请填写供应商",
   [ERROR_CODE.PO_LINES_EMPTY]: "采购单至少一行明细",
   [ERROR_CODE.PO_LINE_INVALID]: "采购行数量不合法",

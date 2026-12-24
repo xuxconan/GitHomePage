@@ -175,11 +175,6 @@ class Controller {
     }
   }
 
-  /** 状态 → 徽标映射（受控 StatusBadge 契约：映射由使用方传入） */
-  StatusMetaOf(status: string): { label: string; type: "info" | "primary" | "success" } {
-    return SHIPMENT_STATUS_META[status as ShipmentStatus] ?? { label: status, type: "info" };
-  }
-
   /** 状态 → 中文文案（SHIPMENT_STATUS_LABEL 单一映射处） */
   StatusLabelOf(status: string): string {
     return SHIPMENT_STATUS_LABEL[status as ShipmentStatus] ?? status;

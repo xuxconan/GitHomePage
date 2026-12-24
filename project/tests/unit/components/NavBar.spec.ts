@@ -1,7 +1,7 @@
 // NavBar（面包屑 + 返回）：面包屑按路由匹配链 meta.label 渲染，可达页面层级可点击；
 // 返回（v1.2-r10/r11）沿面包屑向上跳过非页面框架层级（isPage）与不可达页面
 // （可达 = isPage &&（公共页 || 已登录）——未登录时登录页返回跳过管理后台落首页）。
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createMemoryHistory, createRouter } from "vue-router";
 
@@ -223,5 +223,65 @@ describe("App", () => {
     await router.push("/admin/erp");
     await flushPromises();
     expect(wrapper.findComponent(NavBar).exists()).toBe(true);
+  });
+});
+
+// ── B6.3：子系统整页换肤（v1.2-r10）──
+// App 的 watchEffect 把 route.meta.sysPath 映射为 body 上的 theme-{sysPath} class（CSS 变量级联覆盖）：
+// 挂载即按当前路由挂主题；子系统间切换旧主题清除、新主题挂载；非子系统路由（登录页/首页）全清回落主界面绿。
+describe("App 子系统换肤（B6.3）", () => {
+  async function createThemeRouter() {
+    return createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: "/", name: "home", component: { template: "<div>home</div>" } },
+        { path: "/admin/login", name: "login", component: { template: "<div>login</div>" } },
+        { path: "/admin/erp", name: "erp", component: { template: "<div>erp</div>" }, meta: { sysPath: "erp" } },
+        { path: "/admin/mes", name: "mes", component: { template: "<div>mes</div>" }, meta: { sysPath: "mes" } },
+      ],
+    });
+  }
+
+  /** body 上当前挂着的主题 class（与 App.watchEffect 同一提取逻辑） */
+  const themeClasses = (): string[] =>
+    document.body.className.split(/\s+/).filter((c) => c.startsWith("theme-"));
+
+  beforeEach(() => {
+    document.body.className = ""; // 防其它用例残留主题 class
+  });
+
+  afterEach(() => {
+    document.body.className = "";
+  });
+
+  it("挂载即按当前路由挂 theme-{sysPath}；子系统间切换旧主题清除、新主题挂载（不叠加）", async () => {
+    const router = await createThemeRouter();
+    await router.push("/admin/erp");
+    await router.isReady();
+    const wrapper = mount(App, { global: { plugins: [router] } });
+    expect(themeClasses()).toEqual(["theme-erp"]);
+
+    await router.push("/admin/mes");
+    await flushPromises();
+    expect(themeClasses()).toEqual(["theme-mes"]); // theme-erp 已清，仅剩新主题
+    wrapper.unmount();
+    expect(themeClasses()).toEqual(["theme-mes"]); // 主题挂 body 不随组件卸载残留清除（由下次导航收敛）
+  });
+
+  it("导航至非子系统路由（登录页）→ theme class 全部清除（回落主界面绿），再回子系统重新挂载", async () => {
+    const router = await createThemeRouter();
+    await router.push("/admin/mes");
+    await router.isReady();
+    const wrapper = mount(App, { global: { plugins: [router] } });
+    expect(themeClasses()).toEqual(["theme-mes"]);
+
+    await router.push("/admin/login");
+    await flushPromises();
+    expect(themeClasses()).toEqual([]);
+
+    await router.push("/admin/erp");
+    await flushPromises();
+    expect(themeClasses()).toEqual(["theme-erp"]);
+    wrapper.unmount();
   });
 });

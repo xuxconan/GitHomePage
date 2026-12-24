@@ -97,7 +97,7 @@ export function completeShipmentsForPo(db: FactoryDb, poId: string, at: number):
   }
 }
 
-export interface AdvanceResult {
+interface AdvanceResult {
   /** 本次推进跨越到 arrived 的运货单数（core ticker 据此立即落盘） */
   arrivedCount: number;
   /** 是否有任何推进发生（节流落盘判断） */

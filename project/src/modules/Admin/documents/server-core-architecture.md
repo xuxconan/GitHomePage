@@ -244,13 +244,12 @@ interface MemoryKv { set(key, value, ttlMs?): void; get(key): unknown | undefine
 | 1005 | VALIDATION | 1 通用引擎 | 通用参数校验兜底 |
 | 1006 | UNKNOWN_COMMAND | 1 通用引擎 | 未登记命令（防御性兜底，正常不可达） |
 | 1007 | NOT_IMPLEMENTED | 1 通用引擎 | 命令已登记未实现（引擎行为阶段交付前） |
-| 1008 | INVALID_KEY | 1 通用引擎 | 传输密钥无效——实际以**明文 401 信封**返回（§4.5），不经业务码通道 |
 | 2001~2005 | PO_* | 2 采购 | D2 采购命令落地时分配（供应商/行/物料校验等） |
 | 3xxx / 4xxx / 5xxx / 6xxx / 7xxx | — | 销售/生产/工单/变更/设备 | 各域预留，命令落地时按域分配新码 |
 | 8001 | AUTH_FAILED | 8 认证会话 | 登录信息不匹配（账号/密码/手机号，统一文案防枚举） |
 | 8002 | LOGIN_FIELDS_INCOMPLETE | 8 认证会话 | 登录四要素字段不完整（服务端兜底） |
 | 8003 | PHONE_FORMAT_INVALID | 8 认证会话 | 手机号格式不正确（服务端兜底） |
-| 8004 | NO_SESSION | 8 认证会话 | 免权限点但需登录态的方法无会话（query.list 等） |
+| 8004 | NO_SESSION | 8 认证会话 | 【已退役】v1.2-r8 起无会话统一 1001 FORBIDDEN；码位保留防复用 |
 | 8005 | UNKNOWN_RESOURCE | 8 认证会话 | query.list 未知资源名 |
 | 8006~8022 | USER_* / ROLE_* / PASSWORD_POLICY / PERMISSION_UNKNOWN | 8 认证与权限 | v1.2-r23 账户与角色管理（领域文档 §3.9，逐项见 `error-codes.ts`） |
 | 8023 | PASSWORD_CIPHER_UNREADABLE | 8 认证与权限 | 查看密码时密码密文无法解读（密钥或密文损坏，v1.2-r24 / 领域文档 D39） |

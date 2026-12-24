@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createMemoryHistory, createRouter } from "vue-router";
+import type { Directive, DirectiveBinding } from "vue";
 
 import List from "@/modules/Admin/modules/ERP/modules/Purchase/views/List.vue";
 import Create from "@/modules/Admin/modules/ERP/modules/Purchase/views/Create.vue";
@@ -132,6 +133,27 @@ async function mountCreate(query = "") {
   return { wrapper, router };
 }
 
+/** 按授权清单显隐的 v-perm 指令桩（同 HRM/Account.spec 惯例；指令本体由 perm.spec 专测） */
+function permOf(granted: readonly string[]): Directive<HTMLElement, string> {
+  return {
+    mounted(el: HTMLElement, binding: DirectiveBinding<string>): void {
+      if (!granted.includes("*") && !granted.includes(binding.value)) el.parentNode?.removeChild(el);
+    },
+  };
+}
+
+/** v-perm 组合分流用：挂列表页 + 授权清单指令桩（验证页面把正确的权限串绑到了按钮上） */
+async function mountListWithPerms(perms: readonly string[]) {
+  const router = freshRouter();
+  await router.push("/admin/erp/purchase/list");
+  await router.isReady();
+  const wrapper = mount(List, {
+    global: { plugins: [router], directives: { perm: permOf(perms) }, stubs: { teleport: true } },
+  });
+  await flushPromises();
+  return { wrapper, router };
+}
+
 describe("采购单列表页", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -235,6 +257,39 @@ describe("采购单列表页", () => {
     await flushPromises();
     expect(vi.mocked(apis.ArchivePo)).toHaveBeenCalledWith("PO-0002");
     expect(useToasts().items.some((t) => t.message.includes("已归档"))).toBe(true);
+    wrapper.unmount();
+  });
+});
+
+// ── B6.4：v-perm 组合分流（pending 抽屉操作区 + 工具条新建，授权清单指令桩）──
+describe("采购单列表页 v-perm 组合分流（B6.4）", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    restubApis();
+    resetModel();
+  });
+
+  it("无 po:audit / po:edit / po:delete / po:create：pending 抽屉无任何操作按钮，工具条无「新建采购单」", async () => {
+    const { wrapper } = await mountListWithPerms(["po:list"]);
+    await wrapper.findAll(".data-table__row")[0]!.trigger("click"); // PO-0001 pending
+    expect(wrapper.findAll(".doc-list__op")).toHaveLength(0); // 审核/编辑/删除全部不渲染
+    expect(wrapper.find(".doc-list__new").exists()).toBe(false); // 新建采购单绑 po:create
+    wrapper.unmount();
+  });
+
+  it("仅持 po:audit：只渲染审核通过/审核驳回（编辑/删除仍隐藏，权限串与按钮一一对应）", async () => {
+    const { wrapper } = await mountListWithPerms(["po:list", "po:audit"]);
+    await wrapper.findAll(".data-table__row")[0]!.trigger("click");
+    expect(wrapper.findAll(".doc-list__op").map((b) => b.text())).toEqual(["审核通过", "审核驳回"]);
+    expect(wrapper.find(".doc-list__new").exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("持全量操作权限（po:audit/po:edit/po:delete/po:create）：四按钮齐备 + 新建采购单可见（对照渲染）", async () => {
+    const { wrapper } = await mountListWithPerms(["po:list", "po:audit", "po:edit", "po:delete", "po:create"]);
+    await wrapper.findAll(".data-table__row")[0]!.trigger("click");
+    expect(wrapper.findAll(".doc-list__op").map((b) => b.text())).toEqual(["审核通过", "审核驳回", "编辑", "删除"]);
+    expect(wrapper.find(".doc-list__new").exists()).toBe(true);
     wrapper.unmount();
   });
 });

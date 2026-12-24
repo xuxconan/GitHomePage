@@ -66,10 +66,6 @@
     }
   }
 
-  &.is-stripe &__row:nth-child(even) {
-    background: var(--color-card);
-  }
-
   &__empty {
     text-align: center;
     color: var(--color-text-dim);

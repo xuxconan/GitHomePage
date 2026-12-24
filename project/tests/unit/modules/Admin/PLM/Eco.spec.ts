@@ -17,11 +17,11 @@ const MOCK_USERS: UserName[] = [
 ];
 
 const MOCK_MATERIALS: Material[] = [
-  { code: "A", name: "原料 A", type: "raw", unit: "件", safetyStock: 50, price: 10 },
-  { code: "B", name: "原料 B", type: "raw", unit: "件", safetyStock: 50, price: 20 },
-  { code: "AA", name: "成品 AA", type: "finished", unit: "件", safetyStock: 0, price: 80 },
-  { code: "AB", name: "成品 AB", type: "finished", unit: "件", safetyStock: 0, price: 70 },
-  { code: "BB", name: "成品 BB", type: "finished", unit: "件", safetyStock: 0, price: 60 }, // 无 BOM（基线警示用例）
+  { code: "A", name: "原料 A", type: "raw", safetyStock: 50, price: 10 },
+  { code: "B", name: "原料 B", type: "raw", safetyStock: 50, price: 20 },
+  { code: "AA", name: "成品 AA", type: "finished", safetyStock: 0, price: 80 },
+  { code: "AB", name: "成品 AB", type: "finished", safetyStock: 0, price: 70 },
+  { code: "BB", name: "成品 BB", type: "finished", safetyStock: 0, price: 60 }, // 无 BOM（基线警示用例）
 ];
 
 const MOCK_BOMS: Bom[] = [

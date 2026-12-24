@@ -7,7 +7,6 @@ export interface Material {
   readonly code: string; // 主键即编码：原料 A/B，成品 AA/AB/BB
   name: string;
   readonly type: MaterialType;
-  readonly unit: string; // 统一"件"，不做换算
   readonly safetyStock: number; // 仅 Dashboard 展示级告警（低于标红）
   readonly price: number; // 原料=基准价 / 成品=固定售价（D16）
 }

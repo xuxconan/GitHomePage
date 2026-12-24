@@ -4,7 +4,7 @@
 // auth.menus 按登录用户角色的权限字符串列表过滤（超管 ["*"] 直通全部）；
 // 组节点自底向上推导：子页面全不可见则组不返回（filterMenus 纯函数）。
 
-export interface MenuRouteInfo {
+interface MenuRouteInfo {
   /** 路由 path（相对 /admin 的子路径，如 erp/purchase/list） */
   path: string;
   /** 路由 name（动态注册/移除的锚点，全局唯一） */

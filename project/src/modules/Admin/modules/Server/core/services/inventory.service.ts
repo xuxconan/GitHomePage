@@ -4,7 +4,7 @@
 import { ERROR_CODE, fail } from "../domain/error-codes";
 import type { FactoryDb, MovementRefType } from "../domain/types";
 
-export interface StockLine {
+interface StockLine {
   readonly materialCode: string;
   readonly qty: number;
 }

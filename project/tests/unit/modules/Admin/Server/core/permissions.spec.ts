@@ -9,7 +9,6 @@ import {
   hasPermission,
   PERMISSION_CATALOG,
   PERMISSION_MAP,
-  PERMISSIONS,
   rootOf,
   subtreeOf,
   widestDataScope,
@@ -35,8 +34,9 @@ describe("permissions 权限映射", () => {
     for (const cmd of ALL_COMMANDS) expect(keys).toContain(cmd);
   });
 
-  it("每个映射的权限点都在 PERMISSIONS 主清单中", () => {
-    for (const p of Object.values(COMMAND_PERMISSION)) expect(PERMISSIONS).toContain(p);
+  it("每个映射的权限点都在权限目录主清单中", () => {
+    const catalogCodes = PERMISSION_CATALOG.map((p) => p.code);
+    for (const p of Object.values(COMMAND_PERMISSION)) expect(catalogCodes).toContain(p);
   });
 
   it('["*"] 通配恒通过；缺权拒绝；无用户拒绝（I13）', () => {
@@ -82,9 +82,8 @@ describe("permissions 权限映射", () => {
 describe("权限目录（D34：扁平数组 + parent + dependsOn）", () => {
   const indexOf = new Map(PERMISSION_CATALOG.map((p, i) => [p.code, i]));
 
-  it("编码唯一；清单由目录派生；每个权限点的上级都在目录内且排在它之前（树的先序，不交叉）", () => {
-    expect(new Set(PERMISSIONS).size).toBe(PERMISSION_CATALOG.length);
-    expect(PERMISSIONS).toHaveLength(PERMISSION_CATALOG.length);
+  it("编码唯一；每个权限点的上级都在目录内且排在它之前（树的先序，不交叉）", () => {
+    expect(new Set(PERMISSION_CATALOG.map((p) => p.code)).size).toBe(PERMISSION_CATALOG.length);
     for (const p of PERMISSION_CATALOG) {
       if (p.parent === null) continue;
       expect(indexOf.has(p.parent)).toBe(true);

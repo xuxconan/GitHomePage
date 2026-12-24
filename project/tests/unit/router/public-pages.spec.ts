@@ -38,6 +38,21 @@ describe("免权限页面（PUBLIC_PATHS）", () => {
     expect(router.currentRoute.value.name).toBe("403");
   });
 
+  it("顶层错误页未登录可直接访问 /401 与 /500（B6.7 补：push 可达 + 组件渲染断言）", async () => {
+    const app = mount(App, { attachTo: document.body, global: { plugins: [createPinia(), router] } }); // 先挂载（初始路由保持当前页）
+    for (const name of ["401", "500"] as const) {
+      await router.push(`/${name}`); // 后导航：懒 chunk 完成后 RouterView 正常渲染
+      const deadline = Date.now() + 15000;
+      while (!app.text().includes(name) && Date.now() < deadline) { // 错误页本体 = 纯文本（"401"/"500"）
+        await new Promise((resolve) => setTimeout(resolve, 25));
+        await flushPromises();
+      }
+      expect(router.currentRoute.value.name).toBe(name);
+      expect(app.text()).toContain(name); // 组件存在且已渲染（App 内含面包屑，取 contains 断言页面本体）
+    }
+    app.unmount();
+  });
+
   it("未登录访问业务页 → 100% 重定向登录页（守卫兜底不失效）", async () => {
     window.localStorage.clear();
     await router.push("/admin/erp/purchase/list");

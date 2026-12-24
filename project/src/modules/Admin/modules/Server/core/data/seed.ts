@@ -49,11 +49,11 @@ export function buildSeedDb(): FactoryDb {
     version: DB_VERSION,
     seq: { po: 0, so: 0, mo: 0, wo: 0, eco: 0, mv: 0, u: 9, role: 0 }, // u=9：U-001~U-009 已被种子账户占用
     materials: [
-      { code: "A", name: "原材料 A", type: "raw", unit: "件", safetyStock: 50, price: 10 },
-      { code: "B", name: "原材料 B", type: "raw", unit: "件", safetyStock: 50, price: 25 },
-      { code: "AA", name: "成品 AA", type: "finished", unit: "件", safetyStock: 0, price: 80 },
-      { code: "AB", name: "成品 AB", type: "finished", unit: "件", safetyStock: 0, price: 70 },
-      { code: "BB", name: "成品 BB", type: "finished", unit: "件", safetyStock: 0, price: 60 },
+      { code: "A", name: "原材料 A", type: "raw", safetyStock: 50, price: 10 },
+      { code: "B", name: "原材料 B", type: "raw", safetyStock: 50, price: 25 },
+      { code: "AA", name: "成品 AA", type: "finished", safetyStock: 0, price: 80 },
+      { code: "AB", name: "成品 AB", type: "finished", safetyStock: 0, price: 70 },
+      { code: "BB", name: "成品 BB", type: "finished", safetyStock: 0, price: 60 },
     ],
     // 虚拟供应商字典（d9 GIS 物流数据基座，2026-12-22）：虚构企业名/路名 + 江浙沪一带真实经纬度散布
     //（庐州 = 虚构市名取合肥古称，坐标沿合肥市区，与 FACTORY_ADDRESS 同城）；只读，无 CRUD 命令。

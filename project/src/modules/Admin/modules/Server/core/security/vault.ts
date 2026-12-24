@@ -6,8 +6,8 @@
 // 本就不可保密——该密文的真实强度同样不构成安全边界（同传输加密口径）。
 import { aesGcmAlgorithm, type CryptoAlgorithm, type CryptoKeyMaterial } from "./algorithm";
 
-/** 保险库密钥（base64 的 32 字节）：更换它必须用新密钥重算种子的密文常量（单测把守一致性，I19） */
-export const PASSWORD_VAULT_KEY: CryptoKeyMaterial = { material: "2l3g5j8EF+oRL4Aj2XPvgBH0VFolaQgXYO+awPuN7d4=" };
+/** 保险库密钥（base64 的 32 字节）：更换它必须用新密钥重算种子的密文常量（单测经 createVault 默认参数把守一致性，I19） */
+const PASSWORD_VAULT_KEY: CryptoKeyMaterial = { material: "2l3g5j8EF+oRL4Aj2XPvgBH0VFolaQgXYO+awPuN7d4=" };
 
 export interface PasswordVault {
   readonly name: string;

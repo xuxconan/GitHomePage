@@ -1,12 +1,13 @@
 // 顶层路由集成（v1.2-r8 动态菜单）：静态仅 login/admin 壳；子系统路由由菜单表驱动动态注册；
 // 登录 → 拉菜单注册 → 业务页可达；登出 → 移除动态路由 → 业务页不可达。
 // 运行真实 stub 单例（localStorage + 服务端内存 token），含真实网络波动延迟。
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia } from "pinia";
 
 import App from "@/App.vue";
 import router, { initRoutes } from "@/router";
+import homeRouter from "@/modules/Home/router";
 import LoginController from "@/modules/Admin/modules/Login/controller";
 import { setRouter, unregisterAll } from "@/modules/Admin/router/registry";
 
@@ -92,5 +93,27 @@ describe("router 动态菜单路由（v1.2-r8）", () => {
   it("registry：登出后 unregisterAll 幂等", async () => {
     unregisterAll(); // 空注册重复调用不抛错
     expect(router.hasRoute("erp-purchase-list")).toBe(false);
+  });
+});
+
+// ── B6.2：顶层守卫抛错拦截（src/router/index.ts 的 catch → return false 分支）──
+// fake 子路由的守卫经 spyOn(homeRouter) 注入抛错——顶层守卫串行链捕获后必须拦截导航，
+// 避免带错误状态进入页面（导航产生 aborted failure，currentRoute 保持原位）。
+describe("顶层守卫抛错拦截（B6.2）", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("子模块守卫抛错 → 顶层 catch 拦截导航（aborted failure，currentRoute 不变，错误已上报）", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    await router.push("/"); // 先离开当前落点（/ 为免权限页，真实守卫放行）——同路由 push 会触发 duplicated 跳过守卫
+    const guardSpy = vi.spyOn(homeRouter, "beforeEach").mockRejectedValue(new Error("home 守卫故障"));
+    const from = router.currentRoute.value.fullPath;
+
+    const failure = await router.push("/admin/login");
+    expect(failure).not.toBeNull(); // 被拦 = aborted failure（而非异常外抛或放行）
+    expect(router.currentRoute.value.fullPath).toBe(from); // 未进入目标页
+    expect(guardSpy).toHaveBeenCalledTimes(1); // 首个模块抛错即短路（串行链，不继续问后续模块）
+    expect(errorSpy.mock.calls.some((args) => args.includes("路由守卫出现错误！"))).toBe(true);
   });
 });

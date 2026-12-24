@@ -10,8 +10,8 @@ import { useToasts } from "@/modules/Admin/components/Toast/toast";
 import type { Bom, Material } from "@/modules/Admin/modules/Server/core";
 
 const MOCK_MATERIALS: Material[] = [
-  { code: "A", name: "原料 A", type: "raw", unit: "件", safetyStock: 50, price: 10 },
-  { code: "B", name: "原料 B", type: "raw", unit: "件", safetyStock: 50, price: 20 },
+  { code: "A", name: "原料 A", type: "raw", safetyStock: 50, price: 10 },
+  { code: "B", name: "原料 B", type: "raw", safetyStock: 50, price: 20 },
 ];
 
 const MOCK_BOMS: Bom[] = [

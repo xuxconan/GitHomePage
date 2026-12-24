@@ -127,9 +127,6 @@ export const PERMISSION_CATALOG: readonly PermissionDef[] = CATALOG_ROWS.map((ro
   ...row,
 }));
 
-/** 权限编码清单（由目录派生）：菜单表权限字符串与 COMMAND_PERMISSION 的取值范围 */
-export const PERMISSIONS: readonly Permission[] = PERMISSION_CATALOG.map((p) => p.code as Permission);
-
 /** 权限编码 → 目录行 */
 export const PERMISSION_MAP: ReadonlyMap<string, PermissionDef> = new Map(PERMISSION_CATALOG.map((p) => [p.code, p]));
 

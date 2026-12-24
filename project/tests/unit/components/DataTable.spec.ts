@@ -39,12 +39,11 @@ describe("DataTable", () => {
     expect(wrapper.emitted("row-click")![0]![0]).toMatchObject({ code: "PO-0002" });
   });
 
-  it("空数据渲染 emptyText；stripe 类生效", () => {
+  it("空数据渲染 emptyText", () => {
     const wrapper = mount(DataTable, {
-      props: { columns, rows: [], emptyText: "暂无单据", stripe: true },
+      props: { columns, rows: [], emptyText: "暂无单据" },
     });
     expect(wrapper.find(".data-table__empty").text()).toBe("暂无单据");
-    expect(wrapper.classes()).toContain("is-stripe");
   });
 });
 

@@ -12,8 +12,8 @@ const MOCK_ITEMS: InventoryItem[] = [
   { materialCode: "AA", qty: 5, openingBalance: 0 }, // 低于安全库存
 ];
 const MOCK_MATERIALS: Material[] = [
-  { code: "A", name: "原料A", type: "raw", unit: "件", safetyStock: 100, price: 40 },
-  { code: "AA", name: "成品AA", type: "finished", unit: "件", safetyStock: 20, price: 100 },
+  { code: "A", name: "原料A", type: "raw", safetyStock: 100, price: 40 },
+  { code: "AA", name: "成品AA", type: "finished", safetyStock: 20, price: 100 },
 ];
 const MOCK_MOVEMENTS: InventoryMovement[] = [
   { id: "MV-0001", at: 1700000000000, materialCode: "A", qty: 100, direction: "in", refType: "init", refId: "SEED" },

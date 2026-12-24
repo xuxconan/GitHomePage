@@ -45,7 +45,6 @@ describe("error-codes 错误码体系（分段制）", () => {
     expect(ERROR_CODE.VALIDATION).toBe(1005);
     expect(ERROR_CODE.UNKNOWN_COMMAND).toBe(1006);
     expect(ERROR_CODE.NOT_IMPLEMENTED).toBe(1007);
-    expect(ERROR_CODE.INVALID_KEY).toBe(1008);
     // 2xxx 采购
     expect(ERROR_CODE.PO_SUPPLIER_REQUIRED).toBe(2001);
     expect(ERROR_CODE.PO_MATERIAL_NOT_RAW).toBe(2005);

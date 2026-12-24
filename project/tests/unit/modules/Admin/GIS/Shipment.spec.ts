@@ -60,13 +60,12 @@ describe("运货单列表 controller（d9 G4b）", () => {
     expect(c.Shipments).toEqual(shipments); // 失败保留上次快照（不闪空列表）
   });
 
-  it("StatusMetaOf/StatusLabelOf：三态受控映射（SHIPMENT_STATUS_META 单一映射处）", () => {
+  it("StatusLabelOf：三态受控映射（SHIPMENT_STATUS_META/SHIPMENT_STATUS_LABEL 单一映射处，视图直接展开常量）", () => {
     const c = ShipmentController.Inst;
-    expect(c.StatusMetaOf("in_transit")).toEqual({ label: "运输中", type: "primary" });
-    expect(c.StatusMetaOf("arrived")).toEqual({ label: "已到达", type: "success" });
-    expect(c.StatusMetaOf("completed")).toEqual({ label: "已完成", type: "info" });
     expect(c.StatusLabelOf("in_transit")).toBe("运输中");
-    expect(SHIPMENT_STATUS_META.in_transit.label).toBe("运输中");
+    expect(SHIPMENT_STATUS_META.in_transit).toEqual({ label: "运输中", type: "primary" });
+    expect(SHIPMENT_STATUS_META.arrived.label).toBe("已到达");
+    expect(SHIPMENT_STATUS_META.completed.label).toBe("已完成");
   });
 
   it("Reset：全量归零（会话清理链登记项）", () => {
