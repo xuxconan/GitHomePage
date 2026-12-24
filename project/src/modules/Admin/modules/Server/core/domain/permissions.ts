@@ -98,6 +98,7 @@ const CATALOG_ROWS = [
   // 权限查询页只对超管可见：靠它所在的菜单组超管专属；permission:list 本身不是——角色权限的显示与选择都要查目录
   { code: "menu:hrm-permission", name: "权限管理", parent: "menu:hrm", kind: "menu", superadminOnly: true, dependsOn: ["permission:list"] },
   { code: "permission:list", name: "权限查询", parent: "menu:hrm-permission", kind: "page" },
+  // sys:reset：预留权限点（前端暂无调用方）——规划中的服务端 GUI（模拟终端）的重置入口，勿因"零引用"删除
   { code: "sys:reset", name: "重置演示数据", parent: "menu:hrm", kind: "api", superadminOnly: true },
   // ── DTWIN / GIS（d8 数字孪生大屏，2026-12-13）：能力展示大屏，全员可见——
   //    权限点正式登记，8 个非超管种子角色各持两系统子树（seed.ts）；无新增命令，COMMAND_PERMISSION 不动

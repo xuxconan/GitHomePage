@@ -189,7 +189,7 @@ watch(selected, (value) => {
               </tr>
             </tbody>
           </table>
-          <p v-if="needLines.length === 0" class="doc-list__hint">BOM 快照缺失（异常态，请重置演示数据）</p>
+          <p v-if="needLines.length === 0" class="doc-list__hint">BOM 快照缺失（异常态）</p>
 
           <p class="wo-execute__label">占用设备</p>
           <p class="wo-execute__meta">{{ selected.equipmentId ?? "—（开工后自动分配，D8）" }}</p>

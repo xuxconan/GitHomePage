@@ -145,6 +145,18 @@ export function createCore(deps: CoreDeps = {}): Core {
     db = loadDb(d.storage) ?? buildSeedDb();
   }
 
+  // ── 多标签页跟随（C2）：他页写 localStorage 时本页内存 db 立即重载——杜绝"陈旧全量盲写"静默覆盖他页新数据。
+  // storage 事件由浏览器保证只在本页以外的标签页写入时触发（本页 persistDb 不会自触发）；
+  // key 过滤本项目数据键；清除（newValue=null）时 reload 即回种子，与启动自愈同语义。
+  // 已知边界：重载只对齐内存 db，UI 快照不自动刷新（GIS 轮询自然恢复，普通列表页重查/导航后一致）；
+  // 跨标签页写事务根治方案（Web Locks + 命令级"取最新-改-写回"持锁）见架构文档 §4.7，规划中。
+  if (typeof window !== "undefined") {
+    window.addEventListener("storage", (e) => {
+      if (e.key !== STORAGE_KEYS.data) return;
+      reloadDb();
+    });
+  }
+
   // 首次加载（空 key 或损坏自愈）都把种子落盘（领域文档 §6；架构文档 §4.7 自愈语义）
   if (loaded === null) {
     persistDb();

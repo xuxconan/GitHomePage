@@ -272,6 +272,10 @@ interface MemoryKv { set(key, value, ttlMs?): void; get(key): unknown | undefine
 
 **免权限三级清单**（与领域文档 §2.11 对应）：①免登录——handshake、auth.login（四要素：账号+密码+手机号+验证码）、sms.send；②免权限点但需登录态——auth.logout、auth.currentUser、query.list（无会话时 auth.currentUser 幂等返回 `code 0, data: null`）；③业务命令（CommandType 全集）——功能权限 + 数据权限全查。
 
+**页面权限点只把守菜单与按钮，不把守查询接口**（C6 成文契约，2026-12-24 裁决）：`po:list` 等 11 个页面权限点的边界是**菜单可见性 + 按钮显隐（v-perm）**；接口层 `query.list` 对 12 类资源仅要求**登录态**，配合 `dataScope=own` 按 `createdBy` 收窄单据数据（materials/suppliers 等主数据不受限）。这是有意设计而非遗漏——跨模块查询依赖"任意登录账户可查"（例：GIS 地图 controller 拉 `purchaseOrders` 作计划线数据源，无 `po:list` 的用户也可见计划线，信息卡采购单分区才按权限分流，d9 G3 裁决）。已知例外：`movements` 无 `createdBy` 字段，own 数据范围对收发存台账不生效（own 用户可见全局流水）。若未来要收紧接口面，须先逐资源梳理跨模块查询依赖。
+
+**多标签页跟随**（C2，2026-12-24）：每个标签页持有独立内存 db，写入落盘后**他页经 `storage` 事件感知并立即 `reloadDb()` 对齐**（浏览器保证该事件只在本页以外的标签页写入时触发；数据键被清除时 reload 即回种子，与启动自愈同语义）。已知边界：重载只对齐内存 db，**UI 快照不自动刷新**（GIS 1s/5s 轮询自然恢复，普通列表页重查/导航后一致）。**推荐单标签页使用**；跨标签页写事务的根治方案（Web Locks API 命令级"取最新-改-写回"持锁事务，替代手写 localStorage 锁——后者存在检查/获取两步间的 TOCTOU 竞态）规划中。
+
 ## 5. 数据与持久化
 
 - **DB 形状**（`domain/types.ts`）：`FactoryDb = { version, seq, materials, boms, inventoryItems, movements, purchaseOrders, salesOrders, productionOrders, workOrders, equipments, ecos, users, roles }`；`seq` 为 PO/SO/MO/WO/ECO/MV/U 七序列发号器；`inventoryItems[].openingBalance` 默认 0（D18 压缩折算用）。

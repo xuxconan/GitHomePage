@@ -80,6 +80,14 @@ describe("router 动态菜单路由（v1.2-r8）", () => {
     expect(router.currentRoute.value.name).toBe("erp-purchase-list"); // 修复前此处渲染 not-found
   }, 20000);
 
+  it("已登录访问 /admin 无效路径 → 守卫分流 /403（C3：403 获得真实场景；404 兜底保留给未登录态与 /admin 之外）", async () => {
+    // 承接上一用例：已登录且动态路由已注册——此时 catch-all 命中即为真无效路径
+    await router.push("/admin/nonexistent-path");
+    await settleFor(() => router.currentRoute.value.name === "403");
+    expect(router.currentRoute.value.name).toBe("403");
+    expect(router.currentRoute.value.path).toBe("/403");
+  }, 10000);
+
   it("登出吊销 + 清会话后访问业务页 → 守卫重定向登录页（守卫先于 404 兜底；token 失效路径由 menus.spec 覆盖）", async () => {
     await LoginController.Inst.Logout(); // 吊销 token + 清会话 + 移除动态路由
     expect(router.hasRoute("erp-purchase-list")).toBe(false);

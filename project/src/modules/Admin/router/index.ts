@@ -48,6 +48,9 @@ const beforeEach: SubRouter["beforeEach"] = async (to) => {
     // 目标已被解析为 not-found；注册完成后必须重新解析目标，否则渲染 404
     return to.fullPath;
   }
+  // 已注册仍命中 catch-all = 真无效路径 → 403（有登录身份但无权访问/路径不存在；403 页由此获得真实场景，
+  // 404 保留给未登录态与 /admin 子树之外）。注意分流必须在重放之后：注册前有效路径也暂呈 not-found。
+  if (to.name === "not-found") return "/403";
   return undefined;
 };
 

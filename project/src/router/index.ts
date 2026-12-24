@@ -18,6 +18,7 @@ const routes: Array<RouteRecordRaw> = [
     path: "/401",
     name: "401",
     component: () => import("../views/401/index.vue"),
+    // 【demo 预留页】守卫对未登录态一律回登录页，/401 无自动分流入口；为演示/手工导航保留——勿删。
     // NavBar面包屑展示名
     meta: { label: "未授权", isPage: true },
   },
@@ -37,6 +38,7 @@ const routes: Array<RouteRecordRaw> = [
     path: "/500",
     name: "500",
     component: () => import("../views/500/index.vue"),
+    // 【demo 预留页】纯前端 stub 架构无服务端错误场景，守卫无自动分流入口；为演示/手工导航保留——勿删。
     meta: { label: "服务器错误", isPage: true },
   },
   // 兜底：未匹配任何路由的路径渲染404（vue-router按特异性匹配，通配路由永远最后命中）

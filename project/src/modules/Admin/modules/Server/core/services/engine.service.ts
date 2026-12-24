@@ -930,6 +930,7 @@ export function createEngineService(
 
     // ── 系统 ──
     "sys.reset": (ctx, args, db) => {
+      // 【预留命令】规划中的服务端 GUI（模拟终端）专用入口，前端暂无调用方（勿因"零引用"删除）。
       // 就地重建种子（保持引用稳定：engine/transport 闭包持有的 db 不失效）
       Object.assign(db, buildSeedDb());
       return { ok: true };

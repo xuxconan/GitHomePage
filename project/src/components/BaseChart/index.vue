@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // BaseChart —— ECharts 容器（受控组件）：图表配置 option 完整由使用方传入，
 // 本组件不组装任何业务数据、不含默认图表类型；仅负责生命周期（初始化/更新/自适应/销毁）与 loading。
+// 【预留组件】当前无业务调用方（生产构建不含本文件与 echarts），为后续工作台子系统（Dashboard 数据图表）保留——勿删。
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import * as echarts from "echarts";
 import type { EChartsOption } from "echarts";

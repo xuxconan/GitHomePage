@@ -174,7 +174,7 @@ export const ERROR_MESSAGES: Readonly<Record<ErrorCodeValue, string>> = {
 /** 网络状态层提示词（基础设施级，正常不可见；语义见架构文档 §4.7） */
 export const STATUS_MESSAGES: Readonly<Record<number, string>> = {
   401: "安全连接已失效，正在重新建立……",
-  500: "模拟服务端未知错误，请尝试重置演示数据",
+  500: "模拟服务端未知错误，请刷新页面重试", // 不引导"重置演示数据"：UI 暂无重置入口（sys.reset 预留服务端 GUI，见 engine.service）
 };
 
 /**

@@ -85,7 +85,7 @@ onMounted(() => {
       row-key="id"
       :filters="FILTERS"
       :loading="controller.Loading"
-      empty-text="暂无设备数据（种子应含 3 台，可重置演示数据恢复）"
+      empty-text="暂无设备数据（异常态：种子应含 3 台）"
     >
       <template #actions>
         <!-- D27：维护请求审批列规划中（CMMS 分级审批惯例——低影响操作免审，领域文档 §8） -->
