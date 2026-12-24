@@ -91,6 +91,24 @@ class Controller {
     }
   }
 
+  /** 静默重查（S5 NavBar 铃铛轮询/路由切换刷新共用；A7 对齐 Shipment.Refresh）——不动 Loading 交互态，
+   *  页内命令后走 MarkRead/MarkAllRead 的 reload；铃铛与通知中心共用同一单例快照（badge 自动随页内已读操作更新） */
+  async Refresh(): Promise<void> {
+    const seq = ++this.reqSeq;
+    this.Error = "";
+    try {
+      const result = await QueryNotifications();
+      if (seq !== this.reqSeq) return;
+      if (result.code === 0) {
+        this.Notifications = result.data as Notification[];
+      } else {
+        this.Error = this.MessageOf(result);
+      }
+    } finally {
+      void seq;
+    }
+  }
+
   /** 标记已读：成功后整体重查（pull 同步）；失败返回文案 */
   async MarkRead(id: string): Promise<string> {
     const error = await this.act(MarkNotificationRead(id));

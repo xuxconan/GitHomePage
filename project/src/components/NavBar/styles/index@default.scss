@@ -85,6 +85,9 @@
   position: relative;
   margin-left: auto;
   flex: 0 0 auto;
+  display: flex; // S5：铃铛 + 昵称两按钮并排
+  align-items: center;
+  gap: 4px;
 }
 
 .navbar__user-name {
@@ -137,4 +140,35 @@
     background: var(--color-accent-soft);
     color: var(--color-accent);
   }
+}
+
+// 通知铃铛（S5）：用户区昵称左侧；徽标绝对定位右上角，主题色药丸（99+ 封顶）
+.navbar__bell {
+  position: relative;
+  border: none;
+  background: transparent;
+  font-size: 16px;
+  line-height: 1;
+  padding: 4px 6px;
+  cursor: pointer;
+  border-radius: 4px;
+
+  &:hover {
+    background: var(--color-accent-soft);
+  }
+}
+
+.navbar__bell-badge {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: #fff;
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
 }

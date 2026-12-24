@@ -8,8 +8,27 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import App from "@/App.vue";
 import NavBar from "@/components/NavBar/index.vue";
 import LoginController from "@/modules/Admin/modules/Login/controller";
+import NotifController from "@/modules/Admin/modules/ESS/modules/Notif/controller";
+
+import type { Notification } from "@/modules/Admin/modules/Server/core";
+
+// S5 铃铛轮询依赖通知查询——apis 层整体 mock（stub 传输层带随机延迟，组件挂载测试不依赖真实时序）
+vi.mock("@/modules/Admin/modules/ESS/modules/Notif/apis", () => ({
+  QueryNotifications: vi.fn(),
+  MarkNotificationRead: vi.fn(),
+  MarkAllNotificationsRead: vi.fn(),
+}));
+import * as notifApis from "@/modules/Admin/modules/ESS/modules/Notif/apis";
+
+const MOCK_NOTIFICATIONS: Notification[] = [
+  { id: "NT-0001", recipientId: "U-001", kind: "state", title: "通知一", refId: "MO-0001", refType: "mo", createdAt: 1, read: false },
+  { id: "NT-0002", recipientId: "U-001", kind: "audit", title: "通知二", refId: "PO-0001", refType: "po", createdAt: 2, read: false },
+  { id: "NT-0003", recipientId: "U-001", kind: "audit", title: "通知三", refId: "SO-0001", refType: "so", createdAt: 3, read: true },
+];
 
 afterEach(() => {
+  vi.useRealTimers(); // 铃铛轮询用例 fake timers 兜底还原
+  NotifController.Inst.Reset();
   vi.restoreAllMocks();
 });
 
@@ -57,6 +76,12 @@ async function createTestRouter() {
             name: "password",
             component: { template: "<div>password</div>" },
             meta: { label: "修改密码", isPage: true },
+          },
+          {
+            path: "ess/notif/center",
+            name: "ess-notif-center",
+            component: { template: "<div>notif</div>" },
+            meta: { label: "通知中心", isPage: true },
           },
           {
             path: "sys",
@@ -282,6 +307,98 @@ describe("App 子系统换肤（B6.3）", () => {
     await router.push("/admin/erp");
     await flushPromises();
     expect(themeClasses()).toEqual(["theme-erp"]);
+    wrapper.unmount();
+  });
+});
+
+describe("NavBar 通知铃铛（S5）", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(notifApis.QueryNotifications).mockResolvedValue({ code: 0, data: MOCK_NOTIFICATIONS });
+    NotifController.Inst.Reset();
+    LoginController.Inst.Permissions = ["*"];
+  });
+
+  it("会话 + notif:view 权限：铃铛渲染并挂载即拉取一次；未读徽标 = 2", async () => {
+    mockSession(true);
+    const router = await createTestRouter();
+    await router.push("/admin/erp");
+    await router.isReady();
+    const wrapper = mount(NavBar, { global: { plugins: [router] } });
+    await flushPromises();
+    expect(vi.mocked(notifApis.QueryNotifications)).toHaveBeenCalled(); // 挂载即拉
+    const badge = wrapper.find(".navbar__bell-badge");
+    expect(badge.text()).toBe("2"); // 3 条中 2 条未读
+    expect(wrapper.find(".navbar__bell").attributes("aria-label")).toBe("通知中心");
+    wrapper.unmount();
+  });
+
+  it("点击铃铛 → 跳通知中心 /admin/ess/notif/center", async () => {
+    mockSession(true);
+    const router = await createTestRouter();
+    await router.push("/admin/erp");
+    await router.isReady();
+    const wrapper = mount(NavBar, { global: { plugins: [router] } });
+    await flushPromises();
+    await wrapper.find(".navbar__bell").trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.path).toBe("/admin/ess/notif/center");
+    wrapper.unmount();
+  });
+
+  it("无 notif:view 权限：铃铛不渲染（会话有效也不出）", async () => {
+    mockSession(true);
+    LoginController.Inst.Permissions = ["workbench:view"];
+    const router = await createTestRouter();
+    await router.push("/admin/erp");
+    await router.isReady();
+    const wrapper = mount(NavBar, { global: { plugins: [router] } });
+    await flushPromises();
+    expect(wrapper.find(".navbar__bell").exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("30s 轮询：推进时钟触发静默重查；路由切换同样触发（通知中心页路径豁免防双拉）", async () => {
+    vi.useFakeTimers();
+    mockSession(true);
+    const router = await createTestRouter();
+    await router.push("/admin/erp");
+    await router.isReady();
+    const wrapper = mount(NavBar, { global: { plugins: [router] } });
+    await flushPromises();
+    const callsAtMount = vi.mocked(notifApis.QueryNotifications).mock.calls.length;
+    expect(callsAtMount).toBeGreaterThan(0);
+
+    vi.advanceTimersByTime(30_000); // 一拍
+    expect(vi.mocked(notifApis.QueryNotifications).mock.calls.length).toBe(callsAtMount + 1);
+
+    await router.push("/admin/password"); // 路由切换 → 刷新（非通知中心路径）
+    await flushPromises();
+    expect(vi.mocked(notifApis.QueryNotifications).mock.calls.length).toBe(callsAtMount + 2);
+
+    await router.push("/admin/ess/notif/center"); // 通知中心页 → 豁免（页面自身装载查询）
+    await flushPromises();
+    expect(vi.mocked(notifApis.QueryNotifications).mock.calls.length).toBe(callsAtMount + 2);
+    wrapper.unmount();
+  });
+
+  it("登出后：badge 随快照清空消失，轮询停表", async () => {
+    vi.useFakeTimers();
+    mockSession(true);
+    const router = await createTestRouter();
+    await router.push("/admin/erp");
+    await router.isReady();
+    const wrapper = mount(NavBar, { global: { plugins: [router] } });
+    await flushPromises();
+    expect(wrapper.find(".navbar__bell-badge").exists()).toBe(true);
+
+    mockSession(false);
+    NotifController.Inst.Reset(); // ResetAll 链语义：登出清快照
+    await flushPromises();
+    expect(wrapper.find(".navbar__bell-badge").exists()).toBe(false);
+    const calls = vi.mocked(notifApis.QueryNotifications).mock.calls.length;
+    vi.advanceTimersByTime(120_000); // 4 拍无会话：不再拉取
+    expect(vi.mocked(notifApis.QueryNotifications).mock.calls.length).toBe(calls);
     wrapper.unmount();
   });
 });

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import type { RouteRecordName } from "vue-router";
 
+import NotifController from "@/modules/Admin/modules/ESS/modules/Notif/controller";
 import LoginController from "@/modules/Admin/modules/Login/controller";
 import { PUBLIC_PATHS } from "@/modules/Admin/router";
 
@@ -77,8 +78,58 @@ async function logout() {
   router.push("/admin/login");
 }
 
-onMounted(() => document.addEventListener("click", closeMenu));
-onUnmounted(() => document.removeEventListener("click", closeMenu));
+// ── 通知铃铛（S5，用户裁决要做）：未读数徽标 + 30s 轮询 + 路由切换即刷新 + 点击跳通知中心。
+//  与通知中心共用 NotifController 单例——页内标已读/全部已读后 badge 自动跟上（同一快照）；
+//  轮询仅在会话有效期间拉取（静默 Refresh，不动页内 Loading）；无 notif:view 权限的会话不渲染。
+const notif = NotifController.Inst;
+const NOTIF_POLL_MS = 30_000;
+const unreadCount = computed(() => notif.Notifications.filter((n) => !n.read).length);
+const badgeText = computed(() => (unreadCount.value <= 0 ? "" : unreadCount.value > 99 ? "99+" : String(unreadCount.value)));
+const showBell = computed(
+  () => showUser.value && (LoginController.Inst.Permissions.includes("*") || LoginController.Inst.Permissions.includes("notif:view")),
+);
+
+function goNotifCenter(): void {
+  void router.push({ name: "ess-notif-center" });
+}
+
+let pollTimer: number | null = null;
+
+function setupPoll(): void {
+  if (pollTimer !== null) return;
+  void notif.Refresh(); // 会话建立即拉一次（badge 立即可见，不等第一拍）
+  pollTimer = window.setInterval(() => {
+    if (LoginController.Inst.HasSession()) void notif.Refresh();
+  }, NOTIF_POLL_MS);
+}
+
+function teardownPoll(): void {
+  if (pollTimer !== null) {
+    window.clearInterval(pollTimer);
+    pollTimer = null;
+  }
+}
+
+watch(showUser, (show) => {
+  if (show) setupPoll();
+  else teardownPoll(); // 登出/失效：ResetAll 已清快照，停表即可
+});
+// 路由切换即刷新：通知页标已读后返回其他页面 badge 立即跟上；通知中心页自身有装载查询，跳过防双拉
+watch(
+  () => route.path,
+  () => {
+    if (showUser.value && route.path !== "/admin/ess/notif/center") void notif.Refresh();
+  },
+);
+
+onMounted(() => {
+  document.addEventListener("click", closeMenu);
+  if (showUser.value) setupPoll();
+});
+onUnmounted(() => {
+  document.removeEventListener("click", closeMenu);
+  teardownPoll();
+});
 </script>
 
 <template>
@@ -106,6 +157,10 @@ onUnmounted(() => document.removeEventListener("click", closeMenu));
          菜单 Teleport 到 body + fixed 定位——navbar 有 overflow-x: auto（面包屑滚动），
          overflow 非 visible 会裁掉溢出导航栏高度的菜单（用户报：下拉被内容挡住） -->
     <div v-if="showUser" class="navbar__user">
+      <button v-if="showBell" class="navbar__bell" type="button" aria-label="通知中心" @click="goNotifCenter">
+        <span class="navbar__bell-icon" aria-hidden="true">🔔</span>
+        <span v-if="badgeText" class="navbar__bell-badge">{{ badgeText }}</span>
+      </button>
       <button class="navbar__user-name" type="button" aria-label="用户菜单" @click.stop="toggleMenu">
         {{ displayName }}
       </button>
