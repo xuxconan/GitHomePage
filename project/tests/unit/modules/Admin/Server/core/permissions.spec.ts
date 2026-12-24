@@ -116,6 +116,8 @@ describe("权限目录（D34：扁平数组 + parent + dependsOn）", () => {
       }
     }
     expect(PERMISSION_MAP.get("menu:sys-role")?.dependsOn).toEqual(["role:list", "permission:list"]);
+    expect(PERMISSION_MAP.get("menu:sys-tx")?.dependsOn).toEqual(["tx:view"]); // S1：授予交易监控必须同时授页面
+    expect(PERMISSION_MAP.get("menu:sys-log")?.dependsOn).toEqual(["log:list"]); // S1：操作日志组依赖页面点
     expect(PERMISSION_MAP.get("menu:hrm")?.dependsOn).toEqual(["hr:view"]); // S0 占位：授予 HRM 菜单必须同时授占位页（依赖封闭同 menu:dtwin）
     expect(PERMISSION_MAP.get("menu:erp-purchase")?.dependsOn).toEqual(["po:list"]);
     expect(PERMISSION_MAP.get("menu:gis")?.dependsOn).toEqual(["gis:view", "shipment:list"]); // d9 G4b：GIS 与运货单强关联（用户裁决）
@@ -135,14 +137,21 @@ describe("权限目录（D34：扁平数组 + parent + dependsOn）", () => {
 
   it("超管专属与管理类由目录的数据标出：permission:list 不超管专属，它所在的菜单组才是", () => {
     const superOnly = PERMISSION_CATALOG.filter((p) => p.superadminOnly).map((p) => p.code).sort();
-    expect(superOnly).toEqual(["menu:sys-permission", "sys:reset", "user:reveal"]);
+    expect(superOnly).toEqual(["log:list", "menu:sys-log", "menu:sys-permission", "sys:reset", "user:reveal"]);
     expect(PERMISSION_MAP.get("permission:list")).toMatchObject({ superadminOnly: false, management: false, parent: "menu:sys-permission" });
     expect(PERMISSION_MAP.get("user:reveal")).toMatchObject({ superadminOnly: true, management: false, kind: "api", parent: "menu:sys-account" }); // 查看密码（D39）：超管专属、不标管理类
+    // S1（2026-12-24 用户裁决）：操作日志仅超管——菜单组与页面点双双超管专属（审计数据无非超管消费方）
+    expect(PERMISSION_MAP.get("menu:sys-log")).toMatchObject({ superadminOnly: true, management: false, kind: "menu", parent: "menu:sys" });
+    expect(PERMISSION_MAP.get("log:list")).toMatchObject({ superadminOnly: true, management: false, kind: "page", parent: "menu:sys-log" });
+    // S1：交易监控 = 管理员以上（管理类，可授予层级 ≥ 2 角色）
+    expect(PERMISSION_MAP.get("menu:sys-tx")).toMatchObject({ superadminOnly: false, management: true, kind: "menu", parent: "menu:sys" });
+    expect(PERMISSION_MAP.get("tx:view")).toMatchObject({ superadminOnly: false, management: true, kind: "page", parent: "menu:sys-tx" });
     const management = PERMISSION_CATALOG.filter((p) => p.management).map((p) => p.code).sort();
     expect(management).toEqual([
       "hr:view", "menu:hrm", "menu:hrm-home", // S0 占位：整支管理类——可见群体与更名前一致，角色编辑器与管理点同进退
-      "menu:sys", "menu:sys-account", "menu:sys-role",
+      "menu:sys", "menu:sys-account", "menu:sys-role", "menu:sys-tx",
       "role:create", "role:delete", "role:edit", "role:list",
+      "tx:view",
       "user:create", "user:delete", "user:edit", "user:list",
     ]);
   });

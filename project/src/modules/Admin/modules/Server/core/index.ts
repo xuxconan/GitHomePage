@@ -7,6 +7,7 @@ import { buildSeedDb } from "./data/seed";
 import { DB_VERSION, localStorageAdapter, STORAGE_KEYS, type StorageAdapter } from "./data/storage";
 import type { FactoryDb } from "./domain/types";
 import { createAuthController, type SessionPayload } from "./controllers/auth.controller";
+import { createAuditService } from "./services/audit.service";
 import { createDemoService } from "./services/demo.service";
 import { createEngineService } from "./services/engine.service";
 import { createInventoryService } from "./services/inventory.service";
@@ -68,7 +69,7 @@ function loadDb(storage: StorageAdapter): FactoryDb | null {
       console.warn(`[core] 持久化数据版本 ${String(parsed.version)} 与当前版本 ${DB_VERSION} 不一致，已重建种子数据`);
       return null;
     }
-    // 形状校验覆盖 FactoryDb 全部 16 字段（A16）：此前只查 8 项——缺 shipments 时 advanceShipments 迭代
+    // 形状校验覆盖 FactoryDb 全部 17 字段（A16）：此前只查 8 项——缺 shipments 时 advanceShipments 迭代
     // undefined 每秒抛错、缺 seq 时单号变 "PO-NaN"，均不走种子重建自愈
     const okShape =
       parsed !== null && typeof parsed === "object" &&
@@ -78,6 +79,7 @@ function loadDb(storage: StorageAdapter): FactoryDb | null {
       Array.isArray(parsed.suppliers) && Array.isArray(parsed.equipments) &&
       Array.isArray(parsed.boms) && Array.isArray(parsed.ecos) &&
       Array.isArray(parsed.inventoryItems) && Array.isArray(parsed.movements) &&
+      Array.isArray(parsed.operationLogs) &&
       Array.isArray(parsed.shipments) &&
       Array.isArray(parsed.purchaseOrders) && Array.isArray(parsed.salesOrders) &&
       Array.isArray(parsed.productionOrders) && Array.isArray(parsed.workOrders);
@@ -129,6 +131,7 @@ export function createCore(deps: CoreDeps = {}): Core {
   });
   const sms = createSmsService(kv, d.random, now);
   const query = createQueryService();
+  const audit = createAuditService({ now });
   const demo = createDemoService({
     getDb: () => db,
     engine,
@@ -203,6 +206,7 @@ export function createCore(deps: CoreDeps = {}): Core {
     auth,
     sms,
     query,
+    audit,
     locks: d.locks,
   });
 
@@ -276,6 +280,7 @@ export type {
   InventoryMovement,
   Material,
   EmployeeProfile,
+  OperationLog,
   ProductionOrder,
   PurchaseOrder,
   Role,

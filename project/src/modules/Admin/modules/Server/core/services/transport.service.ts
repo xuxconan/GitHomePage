@@ -10,8 +10,9 @@ import { ok, type BusinessResult, type Envelope, type ExchangeResponse, type Que
 import { TRANSACTION_LOCK, type LockAdapter } from "../locks";
 import type { StorageAdapter } from "../data/storage";
 import type { CryptoAlgorithm } from "../security/algorithm";
-import type { FactoryDb } from "../domain/types";
+import type { FactoryDb, SessionUser } from "../domain/types";
 import type { createAuthController } from "../controllers/auth.controller";
+import type { createAuditService } from "./audit.service";
 import type { createEngineService } from "./engine.service";
 import type { createQueryService } from "./query.service";
 import type { createSmsService } from "./sms.service";
@@ -32,6 +33,8 @@ export function createTransportService(deps: {
   auth: ReturnType<typeof createAuthController>;
   sms: ReturnType<typeof createSmsService>;
   query: ReturnType<typeof createQueryService>;
+  /** 操作日志审计（S1）：route 后置勾点落账，记录即落盘语义见 send 内注释 */
+  audit: ReturnType<typeof createAuditService>;
   /** 跨标签页写锁（W1）：写命令持独占锁执行事务；测试注入 fake 验证串行化语义 */
   locks: LockAdapter;
 }) {
@@ -48,10 +51,10 @@ export function createTransportService(deps: {
   }
 
   /** 按方法路由（三级清单 §4.7）：①免登录 ②免权限点需登录态（token） ③业务命令全查（token + 权限）。
-   *  token 先验（v1.2-r8）：非免登录方法一律先校验 token → 会话用户；无效/过期 → 业务码 1001（会话失效） */
-  async function route(method: TransportMethod, args: unknown, token: string | undefined): Promise<BusinessResult<unknown>> {
+   *  会话用户与原始 token 均由 send 前置解析后传入（S1：审计勾点同样需要操作者，避免二次 verify）；
+   *  无效/过期 → 业务码 1001（会话失效） */
+  async function route(method: TransportMethod, args: unknown, user: SessionUser | undefined, token: string | undefined): Promise<BusinessResult<unknown>> {
     const unauthenticated = (UNAUTHENTICATED_METHODS as readonly string[]).includes(method);
-    const user = unauthenticated ? undefined : deps.auth.verifyToken(token);
     if (!unauthenticated && !user) {
       fail(ERROR_CODE.FORBIDDEN, "session token invalid"); // 1001：登录已失效（UI 清会话回登录页）
     }
@@ -113,24 +116,45 @@ export function createTransportService(deps: {
       }
       // 写命令判定（与 persistDb 条件严格一致）：业务命令全集 + auth.changePassword（免权限点但改写 users）
       const isWrite = request.method in COMMAND_PERMISSION || request.method === "auth.changePassword";
+      // 会话用户统一前置解析（S1）：审计勾点需要操作者，route 不再二次 verify；无效/过期由 route 内守卫拒（1001）
+      const unauthenticated = (UNAUTHENTICATED_METHODS as readonly string[]).includes(request.method);
+      const user = unauthenticated ? undefined : deps.auth.verifyToken(request.token) ?? undefined;
       let result: BusinessResult<unknown>;
       try {
+        // 业务失败转结果下沉到分支内（S1）：route 内业务失败以 DomainError 抛出（fail()），勾点必须拿到
+        // 转换后的结果才能"失败也记"（驳回/越权/校验失败/登录失败正是审计价值）；基础设施级意外仍上抛 500
+        const runRoute = async (): Promise<BusinessResult<unknown>> => {
+          try {
+            return await route(request.method, request.args, user, request.token);
+          } catch (e) {
+            if (isDomainError(e)) return { code: e.code, data: e.data }; // 补充数据（v2.8/D42，如 9001 冷却剩余秒）随响应出边界
+            throw e;
+          }
+        };
         if (isWrite) {
-          // 跨标签页写事务（W1）：全程持独占锁执行"取最新 → 执行 → 成功才落盘"——
+          // 跨标签页写事务（W1）：全程持独占锁执行"取最新 → 执行 → 落盘"——
           // 锁内仅在他页改写过盘上数据时重载（无条件 reload 会冲掉本页内存领先态：ticker 节流的运货单进度）；
           // 锁由浏览器保证跨标签页互斥，本页其他写命令与他页写命令在此串行。
           result = await deps.locks.write(TRANSACTION_LOCK, async () => {
             deps.reloadIfExternalChange();
-            const r = await route(request.method, request.args, request.token);
-            if (r.code === ERROR_CODE.OK) deps.persistDb(); // 业务命令成功才持久化（查询/会话工具不触发写库）
+            const r = await runRoute();
+            // S1 审计后置勾点：写命令与审计追加同锁同落盘（原子，零副作用失败命令落盘只多日志行）；
+            // 记录即落盘——落盘条件由"成功"放宽为"成功或已落账"
+            const logged = deps.audit.record(deps.getDb(), { method: request.method, args: request.args, user, result: r });
+            if (r.code === ERROR_CODE.OK || logged) deps.persistDb();
             return r;
           });
         } else {
-          result = await route(request.method, request.args, request.token); // 查询不锁：读到的是最近一致快照
+          result = await runRoute(); // 查询不锁：读到的是最近一致快照
+          // S1 身份事件审计（登录/登出）：非写路径但改库（追加日志）——记录即落盘；
+          // 查询/短信不命中审计清单不落账不落盘。登录成功的 demo 落盘仍由 route 内 persist 承担（C1）。
+          if (deps.audit.record(deps.getDb(), { method: request.method, args: request.args, user, result })) {
+            deps.persistDb();
+          }
         }
       } catch (e) {
         if (isDomainError(e)) {
-          result = { code: e.code, data: e.data }; // 业务失败的补充数据（v2.8/D42，如 9001 冷却剩余秒）随响应出边界
+          result = { code: e.code, data: e.data }; // 兜底（业务失败已在 runRoute 内转换；防御未来未包裹的路径）
         } else {
           throw e; // 基础设施级意外 → 500（锁随异常释放，外层回滚 reloadDb）
         }

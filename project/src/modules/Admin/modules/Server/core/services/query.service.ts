@@ -20,6 +20,7 @@ const QUERY_RESOURCES = [
   "boms",
   "inventoryItems",
   "movements",
+  "operationLogs", // 操作日志（S1，仅超管：log:list 超管专属，无任何非超管消费方）
   "purchaseOrders",
   "shipments",
   "salesOrders",
@@ -42,14 +43,16 @@ type DbResource = Exclude<QueryResource, "users" | "accounts" | "roles" | "permi
  *  employees 的权限点 employee:list 独立于 user:list（d8 数字孪生宿舍展示的数据接口，2026-12-16） */
 const RESOURCE_PERMISSION: Partial<Record<QueryResource, Permission>> = {
   shipments: "shipment:list", // d9 G4b（2026-12-23 用户裁决）：运货单与 GIS 菜单强关联，接口同样把守
+  operationLogs: "log:list", // S1（2026-12-24 用户裁决）：操作日志仅超管——log:list 超管专属，角色授予面根本拿不到
   accounts: "user:list",
   roles: "role:list",
   permissions: "permission:list",
   employees: "employee:list",
 };
 
-/** 排序字段白名单（D24）：仅业务时间维度；order ∈ asc/desc 在调用处校验 */
-const SORT_FIELDS = ["createdAt", "approvedAt"] as const;
+/** 排序字段白名单（D24）：仅业务时间维度；order ∈ asc/desc 在调用处校验。
+ *  at（S1）：操作日志的时间维度（流水类实体用 at 非 createdAt） */
+const SORT_FIELDS = ["createdAt", "approvedAt", "at"] as const;
 
 export function createQueryService() {
   function list(

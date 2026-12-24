@@ -21,13 +21,15 @@ const NOW = 0; // 种子统一时间戳 0：真实时间只在运行期命令里
 /** 能力展示大屏（d8，2026-12-13）：DTWIN / GIS 全员可见（用户裁决）——非超管角色各持两系统权限子树 */
 const SHOWCASE = [...subtreeOf("menu:dtwin"), ...subtreeOf("menu:gis")];
 
-/** 系统管理（S0 更名，2026-12-24：原 HRM_MANAGEMENT，D32/D40）：SYS 系统菜单点 + 10 个管理类权限点 +
- *  角色管理菜单所依赖的权限目录查询（dependsOn）；资源权限点 user:* / role:* 编码不变 */
+/** 系统管理（S0 更名，2026-12-24：原 HRM_MANAGEMENT，D32/D40）：SYS 系统菜单点 + 管理类权限点 +
+ *  角色管理菜单所依赖的权限目录查询（dependsOn）+ 交易监控（S1 用户裁决：管理员以上可见）；
+ *  资源权限点 user:* / role:* 编码不变。操作日志不在此列——超管专属（S1），角色授予面拿不到 */
 const SYS_MANAGEMENT = [
   "menu:sys",
   "menu:sys-account", "user:list", "user:create", "user:edit", "user:delete",
   "menu:sys-role", "role:list", "role:create", "role:edit", "role:delete",
   "permission:list",
+  "menu:sys-tx", "tx:view",
 ] as const;
 
 /** HRM 占位（S0，2026-12-24）：真人力资源系统规划中——占位入口的可见群体与更名前 HRM 完全一致
@@ -52,7 +54,7 @@ function user(
 export function buildSeedDb(): FactoryDb {
   return {
     version: DB_VERSION,
-    seq: { po: 0, so: 0, mo: 0, wo: 0, eco: 0, mv: 0, u: 9, role: 0 }, // u=9：U-001~U-009 已被种子账户占用
+    seq: { po: 0, so: 0, mo: 0, wo: 0, eco: 0, mv: 0, log: 0, u: 9, role: 0 }, // u=9：U-001~U-009 已被种子账户占用
     materials: [
       { code: "A", name: "原材料 A", type: "raw", safetyStock: 50, price: 10 },
       { code: "B", name: "原材料 B", type: "raw", safetyStock: 50, price: 25 },
@@ -101,6 +103,7 @@ export function buildSeedDb(): FactoryDb {
       { materialCode: "BB", qty: 0, openingBalance: 0 },
     ],
     movements: [],
+    operationLogs: [], // 操作日志（S1）：transport 后置勾点追加，种子恒空
     shipments: [], // 运货单由 po.audit(pass) 命令面生成（G4b），种子恒空
     purchaseOrders: [],
     salesOrders: [],

@@ -276,9 +276,17 @@ interface MemoryKv { set(key, value, ttlMs?): void; get(key): unknown | undefine
 
 **多标签页跟随与跨标签页写事务**（C2 + W1，2026-12-24）：每个标签页持有独立内存 db，两层机制：①**写事务锁（W1）**——写命令（persistDb 条件全集：COMMAND_PERMISSION + auth.changePassword）经 `deps.locks.write` 持独占锁（Web Locks API `navigator.locks`，锁名 `factory-sim:data`，`core/locks.ts` 可注入）执行"**检测他页改写 → 取最新 → 执行 → 成功才落盘**"事务：锁由浏览器保证同源跨标签页互斥、持有者关闭自动释放。锁内重载用 `lastPersistedJson` 判据（盘上内容 ≠ 本页最近落盘 = 他页写过）**仅在必要时 reload**——无条件 reload 是错的：会冲掉本页内存领先态（ticker 节流的运货单进度等重算期数据），单标签页下进度每条命令都打回旧态。`navigator.locks` 不可用（极旧浏览器/非安全上下文）降级直通 + warn。手写 localStorage 锁已评估否决：检查/获取两步间 TOCTOU 竞态（两标签页同毫秒各自 getItem 均见"无锁"）、持有者死亡无恢复、读写锁在本场景无收益。②**storage 事件跟随（C2 兜底）**——他页落盘触发本页 `reloadDb()` 对齐查询面（数据键被清除时 reload 即回种子，与启动自愈同语义）；W1 落地后写命令自带他页改写检测，此通道主要服务查询感知与降级模式。连带决策：**demo 生成成功立即落盘**（此前只在内存：login 免权限不触发 persistDb——刷新即丢、重登重复生成，且与锁内取最新语义冲突）。已知边界：重载只对齐内存 db，**UI 快照不自动刷新**（GIS 1s/5s 轮询自然恢复，普通列表页重查/导航后一致）。
 
+### 4.8 操作日志审计勾点（S1，2026-12-24）
+
+**审计面**：`services/audit.service.ts` 的 `record` 由 transport 在 route 之后统一调用（唯一勾点，engine 命令面零感知）——命中清单才落账：业务命令全集（COMMAND_PERMISSION 键，含 user.create/resetPassword/revealPassword 等经认证控制器前置处理的命令）+ 身份事件（auth.login / auth.logout / auth.changePassword）。不记：query.list 与 sms.send（噪音）、demo 生成（demo.service 直调 engine 不经勾点，月度重建不灌合成日志——设计意图，勿"修复"）。
+
+**记录即落盘**：业务失败在 route 内以 DomainError 抛出（fail()），send 的 `runRoute` 先把它转为 `{ code, data }` 结果再交勾点——**失败也记**（驳回/越权/校验失败/登录失败正是审计价值）。落盘条件由"成功"放宽为"**成功或已落账**"：写命令在 W1 锁内"执行 → 记日志 → 落盘"原子完成（失败命令零副作用，落盘只多日志行）；登录/登出在非写路径补落盘（登录成功的 demo 落盘仍由 route 内 persist 承担）。无效 token（1001）与登录失败记匿名（userId 空）。
+
+**条目与查询**：`OperationLog { id LOG-xxxx, at, userId, displayName(快照), method, targetId(args.id 优先，缺省取成功结果 id), code }`——append-only 不删不改。查询资源 `operationLogs` 由 `log:list` 把守（**仅超管**：组点 `menu:sys-log` 与页面点双双超管专属，角色授予面拿不到——用户裁决）；排序白名单增 `at`。
+
 ## 5. 数据与持久化
 
-- **DB 形状**（`domain/types.ts`）：`FactoryDb = { version, seq, materials, boms, inventoryItems, movements, purchaseOrders, salesOrders, productionOrders, workOrders, equipments, ecos, users, roles }`；`seq` 为 PO/SO/MO/WO/ECO/MV/U 七序列发号器；`inventoryItems[].openingBalance` 默认 0（D18 压缩折算用）。
+- **DB 形状**（`domain/types.ts`）：`FactoryDb = { version, seq, materials, suppliers, shipments, boms, inventoryItems, movements, operationLogs, purchaseOrders, salesOrders, productionOrders, workOrders, equipments, ecos, users, roles }`；`seq` 为 PO/SO/MO/WO/ECO/MV/LOG/U/ROLE 九序列发号器；`inventoryItems[].openingBalance` 默认 0（D18 压缩折算用）。
 - **双 key**（领域文档 §2.11）：数据 `factory-sim:data:v1`、会话 `factory-sim:session:v1`；`version` 字段预留迁移。
 - **写入管线**：命令事务尾部 → 序列化 → 超阈值触发压缩 → 再序列化 → 保存。
 - **容量越界压缩**（D18，`data/eviction.ts`）：
@@ -296,7 +304,7 @@ interface EvictionPolicy {
 ## 6. Admin/controller 层约定与登录页接线
 
 ```
-Admin/controller/<Module>/{controller.ts, model.ts}    # ERP/MES/PLM/HRM 同构
+Admin/controller/<Module>/{controller.ts, model.ts}    # ERP/MES/PLM/SYS 同构
 Admin/stub/index.ts                                    # 客户端桩（唯一持有 core 实例的模块）
 Admin/views/login/...                                  # 登录页（Phase B）
 ```
@@ -382,6 +390,7 @@ MQ/领域事件流（pull 同步替代，列为可选后续）、HTTPS/真实证
 
 | 日期 | 版本 | 说明 |
 |---|---|---|
+| 2026-12-24 | v1.2-r32 | **HRM 更名 SYS + 占位 HRM + 操作日志审计**（S0/S1 批，用户裁决）：①**S0 更名**——原 HRM（账户/角色/权限，本质系统管理）整系统更名 SYS 移入口末位：目录 `modules/HRM`→`modules/SYS`、菜单点 `menu:hrm*`→`menu:sys*`（资源点 user:*/role:*/permission:list 编码不变）、路由 `sys/*`、主题键 hrm→sys（玫红 335° 由 SYS 继承）；原位留占位 HRM 单页"规划中"（路由/菜单/权限全登记——空系统无页面时 registry 不注册路由、入口点击落 403；`menu:hrm` 维持管理类，种子 `HRM_PLACEHOLDER=subtreeOf("menu:hrm")` 续授同批 4 管理角色，可见群体不变）；`sys:reset`/`employee:list` parent 归位 menu:sys ②**S1 操作日志**——`OperationLog` 实体 + `operationLogs` 集合 + `seq.log`（DB_VERSION 6→7）；新增 `services/audit.service.ts`：transport 后置勾点（审计面=COMMAND_PERMISSION 全集+auth.login/logout/changePassword；查询/短信/demo 生成不记）；**记录即落盘**——业务失败经 DomainError 转结果后勾点可见（失败也记），落盘条件由"成功"放宽为"成功或已落账"，写命令日志与命令同锁同盘（W1 原子），无效 token 记匿名；query 资源 `operationLogs` 由 `log:list` 把守、排序白名单增 `at` ③**S1 权限**——交易监控 `menu:sys-tx`/`tx:view` 管理类（管理员以上，种子经 SYS_MANAGEMENT）；操作日志 `menu:sys-log`/`log:list` 双双超管专属（仅超管可见，用户裁决）；菜单树两新组随 S2 页面同批登记（保持"菜单表声明的页面必须存在"不变量） |
 | 2026-12-20 | v1.2-r31 | **账号工号与工作状态**(领域 v2.9/D43,用户裁决):①`User` 增 `employeeNo`(工号,`user.create` 时生成:`EMP{yyyymmdd(createdAt)}{id 序号 4 位}`,随 id 唯一、不可修改、不参与登录)与 `workStatus`(`"on_duty" | "rest"`,默认 `on_duty`,本期无修改命令入口仅展示);权限清单与 COMMAND_PERMISSION 不变 ②`query.list` 的 `employees` 投影(r30)扩为 `{id, displayName, employeeNo, workStatus}`(数字孪生宿舍情况窗口显示姓名+工作状态、雇员详情卡显示姓名+工号);`accounts` 投影剔除清单不含新字段自然携带(HRM 账号管理列表加工号/工作状态列) ③种子 9 账户按同规则生成工号(`createdAt = 0` → `EMP197001010001` 起,规则一致性优先,1970 观感与创建时间列同批处理) + 全部 `on_duty` ④存储版本 `DB_VERSION` 3 → 4(版本不等即重建种子,沿用自愈语义) |
 | 2026-12-16 | v1.2-r30 | **employees 查询资源 + employee:list 权限点**(d8 数字孪生宿舍展示的数据接口，用户裁决：暂用账户数据，将来会有真正的雇员实体，接口与权限随迁)：①**权限目录**——`employee:list`（api 类，parent `menu:hrm`，独立于 `user:list`；不标管理类，清单 73 → 74）②**查询服务**——`QUERY_RESOURCES` 增 `employees`（需 `employee:list`）：投影**未删除账户**的 `{ id, displayName }`（雇员 = 在职账户），**不做管理范围过滤**（宿舍展示公司全员，区别于 accounts 的 D32 全覆盖过滤）③**第三批要求页面访问点的资源**：accounts/roles/permissions/employees——employee:list 当前无人持有（超管通配除外），普通角色经孪生大屏访问报 1003，由前端 click 守卫"报错不进层"承接（见 d8-twin-pages.md §6.1） |
 | 2026-12-13 | v1.2-r29 | **数字孪生大屏落地**(d8-twin-pages.md 步骤②~⑤,Server/core 零变更):①**引擎分层**——`DTWIN/modules/Screen/engine/` 纯 TS(不 import vue/pinia):types(配置校验+归一化)/scene-locator(BFS 按名查找)/focus(关注状态机+三态可见性)/camera-rig(OrbitControls 缓动+滑轨限制)/picker(raycast+名单注册表)/highlight(背面壳膨胀描边 shader)/callback-expr(回调表达式 `|` 并行 `&` 顺序 括号组)/bindings(状态→材质决策)/animator(履带方块循环+维护慢闪)/loader(prefab 分发+实例材质独立克隆)/world(装配单例,WebGL 不可用降级 null)——引擎经 `getCallback` 注册表与 controller 解耦(依赖倒置)②**配置驱动**——assets/setting(关注梯度配置)+assets/prefabs(模型文件,演示资产由 scripts/gen-twin-prefabs.mjs 生成 ObjectLoader JSON)③**动态装载**——车间/设备 init_func 经配置回调调 controller(loadFactory/loadEquipments/loadMaterials),读服务端 query.list 实例化并**运行期注册动态名单**(零配置即可关注);状态联动 10s 轮询 + 手动刷新 + 装载即同步④**清理链接线**——TwinController.Reset() 入 ResetAll 链(r26):Unmount 销毁引擎/清轮询/场景态归零(重进重载),快照数据态归零⑤测试——engine 纯逻辑 vitest 裸测(callback-expr/focus 三态/scene-locator/types/bindings+animator),Screen.vue 依赖 WebGL 降级路径保障 jsdom 安全;页面设计详见 `documents/d8-twin-pages.md` v1.1 |

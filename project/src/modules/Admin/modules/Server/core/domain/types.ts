@@ -90,6 +90,20 @@ export interface InventoryMovement {
   readonly refId: string; // 来源单据 id
 }
 
+/** 操作日志（S1，2026-12-24 用户裁决：仅超管可见）：写命令与登录态身份事件的审计轨迹。
+ *  append-only——engine 命令面零感知，由 transport 后置勾点统一落账（audit.service）：
+ *  查询/短信不记（噪音）、demo 生成不记（直调 engine 不经勾点，月度重建不灌合成日志）；
+ *  失败也记（驳回/越权/校验失败/登录失败正是审计价值），且记录即落盘（否则随"失败不落盘"语义丢失）。 */
+export interface OperationLog {
+  readonly id: string; // LOG-0001 递增
+  readonly at: number;
+  readonly userId: string; // 操作者 id；无身份场景（登录失败/无效 token 调用）为空串
+  readonly displayName: string; // 操作者姓名快照（账户后续删除，历史日志仍可读人）
+  readonly method: string; // 传输层方法名（CommandType | auth.*）；string 避免 domain → dtos 反向依赖
+  readonly targetId: string; // 目标单据/账户 id（args.id 优先，缺省取成功结果 id；无目标空串）
+  readonly code: number; // 业务返回码：0=成功，非 0=失败原因码
+}
+
 /** 单据审计字段（领域文档 §2 前言）：各单据默认携带，操作人 = 登录用户（D12） */
 export interface AuditFields {
   createdAt: number;
@@ -247,7 +261,7 @@ export interface SessionUser {
   readonly level: number; // 账户层级 = 所挂角色最高 level（无角色 0），管理范围的判定依据（D32）
 }
 
-export type SeqKind = "po" | "so" | "mo" | "wo" | "eco" | "mv" | "u" | "role";
+export type SeqKind = "po" | "so" | "mo" | "wo" | "eco" | "mv" | "log" | "u" | "role";
 
 /** 全库形状（架构文档 §5）：core 持有的唯一事实源，整体序列化进 localStorage */
 export interface FactoryDb {
@@ -259,6 +273,7 @@ export interface FactoryDb {
   boms: Bom[];
   inventoryItems: InventoryItem[];
   movements: InventoryMovement[];
+  operationLogs: OperationLog[]; // 操作日志（S1）：transport 后置勾点追加，append-only 不删不改
   purchaseOrders: PurchaseOrder[];
   salesOrders: SalesOrder[];
   productionOrders: ProductionOrder[];

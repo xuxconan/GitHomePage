@@ -100,7 +100,7 @@ describe("seed 种子数据", () => {
   });
 
   it("序列与单据：从零起步，首单号 -0001 起", () => {
-    expect(db.seq).toEqual({ po: 0, so: 0, mo: 0, wo: 0, eco: 0, mv: 0, u: 9, role: 0 });
+    expect(db.seq).toEqual({ po: 0, so: 0, mo: 0, wo: 0, eco: 0, mv: 0, log: 0, u: 9, role: 0 });
     expect(db.purchaseOrders).toEqual([]);
     expect(db.salesOrders).toEqual([]);
     expect(db.productionOrders).toEqual([]);
@@ -119,7 +119,7 @@ describe("种子角色矩阵（D32 全覆盖规则 / D34 权限目录）", () =>
   it("种子权限点都在目录内；超管专属只被通配持有（I16）", () => {
     for (const r of staff) for (const p of perms(r.id)) expect(PERMISSION_MAP.has(p)).toBe(true);
     const superOnly = PERMISSION_CATALOG.filter((p) => p.superadminOnly).map((p) => p.code);
-    expect(superOnly).toEqual(["user:reveal", "menu:sys-permission", "sys:reset"]); // 目录顺序；user:reveal 为查看密码（D39 演示例外）
+    expect(superOnly).toEqual(["user:reveal", "menu:sys-permission", "sys:reset", "menu:sys-log", "log:list"]); // 目录顺序；user:reveal 查看密码（D39）；menu:sys-log/log:list 操作日志仅超管（S1 用户裁决）
     for (const r of staff) for (const p of superOnly) expect(perms(r.id)).not.toContain(p);
   });
 

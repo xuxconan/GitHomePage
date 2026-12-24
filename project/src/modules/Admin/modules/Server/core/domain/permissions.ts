@@ -102,6 +102,13 @@ const CATALOG_ROWS = [
   { code: "permission:list", name: "权限查询", parent: "menu:sys-permission", kind: "page" },
   // sys:reset：预留权限点（前端暂无调用方）——规划中的服务端 GUI（模拟终端）的重置入口，勿因"零引用"删除；系统级命令随更名归位 menu:sys
   { code: "sys:reset", name: "重置演示数据", parent: "menu:sys", kind: "api", superadminOnly: true },
+  // ── SYS 监控审计（S1，2026-12-24 用户裁决）：可见性分野——
+  //    交易监控 = 管理员以上（管理类，可授予层级 ≥ 2 角色；种子经 SYS_MANAGEMENT 授予同批管理角色）；
+  //    操作日志 = 仅超管（比权限管理组更严：菜单组与页面点双双超管专属——审计数据无任何非超管消费方）
+  { code: "menu:sys-tx", name: "交易监控", parent: "menu:sys", kind: "menu", management: true, dependsOn: ["tx:view"] },
+  { code: "tx:view", name: "交易总览", parent: "menu:sys-tx", kind: "page", management: true },
+  { code: "menu:sys-log", name: "操作日志", parent: "menu:sys", kind: "menu", superadminOnly: true, dependsOn: ["log:list"] },
+  { code: "log:list", name: "日志查询", parent: "menu:sys-log", kind: "page", superadminOnly: true },
   // ── DTWIN / GIS（d8 数字孪生大屏，2026-12-13）：能力展示大屏，全员可见——
   //    权限点正式登记，8 个非超管种子角色各持两系统子树（seed.ts）；无新增命令，COMMAND_PERMISSION 不动
   { code: "menu:dtwin", name: "数字孪生系统", parent: null, kind: "menu", dependsOn: ["dtwin:view"] },
