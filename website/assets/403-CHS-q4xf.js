@@ -1,1 +1,0 @@
-import{T as e}from"./index-Cg---GKr.js";var t={};function n(e,t){return`403`}var r=e(t,[[`render`,n]]);export{r as default};

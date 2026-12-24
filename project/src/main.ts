@@ -12,6 +12,18 @@ import "./styles/index.scss";
 
 // PWA的service worker注册，说明 https://vite-pwa-org.netlify.sh/guide/auto-update.html
 import { registerSW } from "virtual:pwa-register";
+
+// 新 SW 接管控制权后自动重载一次页面（autoUpdate 模式的"两次刷新"终结方案）：
+// 旧访客打开页面 → 后台下载新 SW（autoUpdate 自动 skipWaiting + clientsClaim）→ controllerchange →
+// 自动 reload → 用户直接看到最新版，无需手动刷两次。防护：仅在页面本由旧 SW 控制时重载
+//（首次注册无旧 controller，不触发）；swRefreshing 防重入（reload 前可能收到多次事件）。
+let swRefreshing = false;
+const hadController = Boolean(navigator.serviceWorker?.controller);
+navigator.serviceWorker?.addEventListener("controllerchange", () => {
+  if (swRefreshing || !hadController) return;
+  swRefreshing = true;
+  window.location.reload();
+});
 registerSW({ immediate: true });
 
 // 模块路由初始化失败时上报错误但仍挂载（静态路由+404兜底仍可用）
