@@ -6,9 +6,21 @@ import router, { initRoutes } from "./router";
 import { setRouter } from "./modules/Admin/router/registry";
 import { createPermDirective } from "./directives";
 import LoginController from "./modules/Admin/modules/Login/controller";
+import { transportStub } from "./modules/Admin/stub";
 
 // 全局基础样式
 import "./styles/index.scss";
+
+// 路网数据注入（d9 G4b）：应用启动即加载 public/gis/roads.json 喂给"模拟服务端"。
+// 时序关键（2026-12-24 修复）：此前挂在 Admin 壳的 onMounted——但 demo 运货单在 auth.login 命令内
+// 生成，早于跳转 /admin（壳未挂载、路网未注入）→ 全部直线兜底；W1 后 demo 生成即落盘，直线被固化。
+// 启动即加载保证登录前路网就绪；失败仅告警（服务端直线×1.2 兜底，GIS 不阻断）。
+fetch(`${import.meta.env.BASE_URL}gis/roads.json`)
+  .then(async (res) => {
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    transportStub.setRoadNet((await res.json()) as Parameters<typeof transportStub.setRoadNet>[0]);
+  })
+  .catch((e) => console.warn("[admin] 路网加载失败，运货单路线回退直线兜底", e));
 
 // PWA的service worker注册，说明 https://vite-pwa-org.netlify.sh/guide/auto-update.html
 import { registerSW } from "virtual:pwa-register";
