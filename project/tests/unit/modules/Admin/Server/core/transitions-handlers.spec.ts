@@ -104,9 +104,9 @@ describe("so.update / so.delete（B1：编辑重归待审核 D21 + 软删除专�
     const row = soRow(h, id);
     expect(row.status).toBe("pending"); // 编辑后重归待审核（D21，handler 须自行落状态）
     expect(row.approvedAt).toBeNull(); // 重归待审核：审核通过时间清空（D24）
+    expect(row.reviewedBy).toBeNull(); // 重归待审核：审核人一并清空（A9 字段契约——types.ts 待审核期两字段均 null）
     expect(row.customer).toBe("北方电子");
     expect(row.lines).toEqual([{ productCode: "AA", qty: 3, shippedQty: 0, price: 0 }]); // 发货量/价格清零（D21）
-    // 注：reviewedBy 不会被清（handler 未处理，已知未修缺陷，不在本次范围）——按任务要求不断言、仅在报告注明
   });
 
   it("so.update 反向：approved 态编辑 → 1002 INVALID_TRANSITION（转移表白名单拦截，approved 无 update 出边）", async () => {
@@ -150,7 +150,7 @@ describe("mo.update / mo.delete（B1：与 so 同构，completedQty 清零防脏
     expect(row.qty).toBe(20);
     expect(row.completedQty).toBe(0); // 全量替换清零（D21：pending/rejected 阶段防脏账）
     expect(row.scrappedQty).toBe(0);
-    // 注：reviewedBy 同 so.update 不会被清（已知未修缺陷）——不断言
+    expect(row.reviewedBy).toBeNull(); // 重归待审核：审核人一并清空（A9 字段契约）
   });
 
   it("mo.update 反向：approved 态编辑 → 1002；mo.delete：pending 删除成功、approved → 4006 专用码", async () => {
@@ -333,6 +333,33 @@ describe("po.receive 收货守卫（B5.3）", () => {
     expect(po.lines[0]!.receivedQty).toBe(0); // 零副作用
     expect((readDataDb(h.storage).inventoryItems as { materialCode: string; qty: number }[]).find((i) => i.materialCode === "A")!.qty).toBe(0);
     expect(readDataDb(h.storage).movements).toEqual([]); // 无流水（I2：余量 = openingBalance + Σ流水）
+  });
+});
+
+describe("收货/发货数量类型防线（A8：数值字符串此前可绕过 > 比较并在落账处损坏库存）", () => {
+  it("po.receive qty='5'（字符串）→ 1005 VALIDATION 且零收货零流水", async () => {
+    const h = await openSeedCore();
+    const id = await createApprovedPo(h, "华东原料", [{ materialCode: "A", qty: 10 }]);
+
+    const r = await call(h.core, "po.receive", { id, materialCode: "A", qty: "5" as unknown as number });
+    expect(r.body?.code).toBe(ERROR_CODE.VALIDATION); // 类型防线（修复前 "5" > 0 为 true 可通过）
+
+    const po = poRow(h, id) as unknown as { lines: { receivedQty: number }[] };
+    expect(po.lines[0]!.receivedQty).toBe(0); // 零副作用（修复前 receivedQty += "5" 变字符串拼接）
+    expect(readDataDb(h.storage).movements).toEqual([]); // 零流水
+  });
+
+  it("so.ship qty='2'（字符串）→ 3007 SO_SHIP_QTY_INVALID 且零出库", async () => {
+    const h = await openSeedCore();
+    const id = await createSo(h, true, "华东整机", [{ productCode: "AA", qty: 6 }]);
+    topUpStock(h, "AA", 10); // 成品库存补足，隔离库存不足守卫（本用例只验证类型防线）
+    const stockBefore = (readDataDb(h.storage).inventoryItems as { materialCode: string; qty: number }[]).find((i) => i.materialCode === "AA")!.qty;
+
+    const r = await call(h.core, "so.ship", { id, productCode: "AA", qty: "2" as unknown as number });
+    expect(r.body?.code).toBe(ERROR_CODE.SO_SHIP_QTY_INVALID);
+
+    const stockAfter = (readDataDb(h.storage).inventoryItems as { materialCode: string; qty: number }[]).find((i) => i.materialCode === "AA")!.qty;
+    expect(stockAfter).toBe(stockBefore); // 零出库
   });
 });
 

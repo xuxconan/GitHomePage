@@ -19,6 +19,11 @@ initRoutes()
   .catch((err) => console.error("模块路由初始化失败", err))
   .finally(() => {
     setRouter(router); // 注入动态路由注册表（菜单驱动 addRoute/removeRoute，v1.2-r8）
+    // 会话失效出口拦截（A10）：transportStub 收到 1001 已清凭证并广播 → 统一回登录页。
+    // duplicated 导航无害；登录页发起的登录失败是 8001 不经此路径，无循环风险。
+    window.addEventListener("stub:unauthorized", () => {
+      void router.push("/admin/login");
+    });
     createApp(App)
       .use(createPinia())
       .use(router)

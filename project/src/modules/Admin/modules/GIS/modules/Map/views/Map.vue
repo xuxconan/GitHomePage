@@ -215,10 +215,19 @@ function renderStatic(): void {
   staticLayer = L.layerGroup([factoryMarker(), ...supplierMarkers(), ...hubMarkers(), ...planLines()]).addTo(map);
 }
 
-/** 动画节拍：重查运货单快照（服务端模拟时钟已推进）→ 重画运货单图层 */
+/** 动画节拍：重查运货单快照（服务端模拟时钟已推进）→ 重画运货单图层。
+ *  in-flight 守卫（A4）：传输层往返 200~1500ms（5% 尖峰）> 1s 节拍时两拍并发重叠，旧拍晚到会把
+ *  过期快照回写 Shipments（货车/进度线偶发倒退一拍）——上一拍未返回则跳过本拍，快照永不回退。 */
+let ticking = false;
 async function tick(): Promise<void> {
-  await controller.LoadShipments();
-  renderShipments();
+  if (ticking) return;
+  ticking = true;
+  try {
+    await controller.LoadShipments();
+    renderShipments();
+  } finally {
+    ticking = false;
+  }
 }
 
 onMounted(async () => {

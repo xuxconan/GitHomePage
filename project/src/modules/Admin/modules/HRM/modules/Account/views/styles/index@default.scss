@@ -43,6 +43,17 @@
     color: var(--color-text-dim);
   }
 
+  // 提示行（A11）：编辑目标 = 当前登录者（user.update 保存即吊销自己会话 = 登出），对齐 Role 页 notice 惯例
+  &__notice {
+    margin: 0;
+    padding: 8px 12px;
+    border: 1px solid var(--color-border-accent);
+    border-radius: 4px;
+    background: var(--color-accent-soft);
+    color: var(--color-accent);
+    font-size: 13px;
+  }
+
   // ── 列表"角色"列（唯一的弹性列）：内容最小宽度，保证加入密码列后不被挤到逐字换行 ──
   &__roles {
     display: inline-block;

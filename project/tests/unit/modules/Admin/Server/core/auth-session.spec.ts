@@ -1,11 +1,13 @@
 // 会话生命周期与数据范围端到端（B2/B5）：auth.logout 全链路（吊销 token → 旧凭证 1001 → 会话存储清空）、
-// auth.login 手机号格式兜底 8003（B5.5）、query.list own 数据范围（B5.7，D14：单据按 createdBy 过滤、主数据不受限）。
+// auth.login 手机号格式兜底 8003（B5.5）、query.list own 数据范围（B5.7，D14：单据按 createdBy 过滤、主数据不受限）、
+// demo 重建与登录交互（A14：自建账户遇②重建分支诚实失败，不再产生幽灵会话）。
 // 每条用例独立建台架，不依赖用例间顺序。
 import { describe, expect, it } from "vitest";
 
+import { createCore } from "@/modules/Admin/modules/Server/core";
 import { STORAGE_KEYS } from "@/modules/Admin/modules/Server/core/data/storage";
 import { ERROR_CODE } from "@/modules/Admin/modules/Server/core/domain/error-codes";
-import { call, callAs, createTestCore, loginAs, readDataDb, SEED_ACCOUNTS, type TestHarness } from "./harness";
+import { call, callAs, createClock, createTestCore, loginAdmin, loginAs, readDataDb, SEED_ACCOUNTS, seqRandom, type TestHarness } from "./harness";
 
 describe("auth.logout 全链路（B2：签发 → 吊销 → 旧凭证失效 → 会话存储清空）", () => {
   it("登录拿 token → auth.logout → 旧 token 调 auth.currentUser / query.list 均 1001；session 存储（STORAGE_KEYS.session）已清", async () => {
@@ -76,5 +78,38 @@ describe("query.list own 数据范围（B5.7，D14）", () => {
     expect(materials.map((m) => m.code)).toEqual(["A", "B", "AA", "AB", "BB"]);
     // 种子态自建：此时库中恰好两张采购单（无演示数据残留）
     expect(readDataDb(h.storage).purchaseOrders).toHaveLength(2);
+  });
+});
+
+describe("demo 重建与登录交互（A14）", () => {
+  it("自建账户遇②重建分支 → 8001 诚实失败（此前先建会话再重建 = 幽灵账户：登录成功但下一请求即 1001 且永远 AUTH_FAILED）", async () => {
+    const h: TestHarness = createTestCore();
+    await loginAdmin(h.core); // 首登生成演示数据
+    const created = await call(h.core, "user.create", {
+      username: "newbie", password: "123456", displayName: "新人", phone: "13900000001", roleIds: ["role-erp-clerk"],
+    });
+    expect(created.body?.code).toBe(0); // 自建账户 U-010（种子重建后不存在）
+
+    // 手工把全部单据/流水改老 40 天 → 下一次登录命中 ensure 分支②（就地重建种子）
+    const age = 40 * 24 * 3600 * 1000;
+    const raw = JSON.parse(h.storage.get(STORAGE_KEYS.data)!) as Record<string, unknown>;
+    for (const key of ["purchaseOrders", "salesOrders", "productionOrders", "workOrders", "ecos"] as const) {
+      for (const doc of raw[key] as Array<{ createdAt: number; updatedAt: number }>) {
+        doc.createdAt -= age;
+        doc.updatedAt -= age;
+      }
+    }
+    for (const m of raw.movements as Array<{ at: number }>) m.at -= age;
+    h.storage.set(STORAGE_KEYS.data, JSON.stringify(raw));
+
+    // 重建 core（模拟重启，内存 KV 清空）→ 冷却后自建账户登录：ensure ②重建清除 U-010 → 8001（验证码不消费）
+    h.clock.advance(61_000);
+    const clock = createClock(h.clock.now());
+    const core2 = createCore({ storage: h.storage, random: seqRandom(), now: clock.now, ticker: { set: () => () => {} } });
+    await expect(loginAs(core2, { username: "newbie", password: "123456", phone: "13900000001" }))
+      .rejects.toThrow(/登录失败/); // 修复前：登录成功返回 token，但账户已不存在 = 幽灵会话
+
+    // 对照：种子账户在重建后正常登录（从新 db 重新解析引用，A14 主路径）
+    await expect(loginAs(core2, SEED_ACCOUNTS.admin)).resolves.toBeTruthy();
   });
 });

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 生产订单新建页（D4，v1.2-r12）：单产品单数量（D6）——成品下拉 + 数量。
 // 下达时需产品有 active BOM（服务端守卫 MO_NO_ACTIVE_BOM）。
-import { onMounted } from "vue";
+import { computed, onMounted, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { showToast } from "../../../../../components/Toast/toast";
@@ -11,31 +11,37 @@ const router = useRouter();
 const route = useRoute();
 const controller = ProductionController.Inst;
 
-/** 编辑单号（query.id）：非空 = 编辑模式（D21） */
-const editId = typeof route.query.id === "string" && route.query.id ? route.query.id : null;
-const isEdit = editId !== null;
+/** 编辑单号（query.id）：非空 = 编辑模式（D21）——响应式（A12）：同路由 query 变化组件复用不重跑 setup，watch 重装载 */
+const editId = computed(() => (typeof route.query.id === "string" && route.query.id ? route.query.id : null));
+const isEdit = computed(() => editId.value !== null);
 
-async function submit(): Promise<void> {
-  const result = await controller.Submit(editId);
-  if ("error" in result) {
-    controller.CreateError = result.error;
-    return;
-  }
-  showToast(isEdit ? `生产订单 ${result.id} 已修改，重新提交审核` : `生产订单 ${result.id} 创建成功`);
-  await router.push({ name: "erp-production-list" });
-}
-
-onMounted(async () => {
+async function loadForm(): Promise<void> {
   controller.ResetForm();
   const tasks: Promise<void>[] = [controller.LoadMaterials(), controller.LoadUsers()];
-  if (isEdit) {
+  const id = editId.value;
+  if (id !== null) {
     tasks.push(controller.LoadOrders().then(() => {
-      if (!controller.FillFrom(editId!)) {
-        controller.CreateError = `未找到生产订单 ${editId}（可能已删除或已归档）`;
+      if (!controller.FillFrom(id)) {
+        controller.CreateError = `未找到生产订单 ${id}（可能已删除或已归档）`;
       }
     }));
   }
   await Promise.all(tasks);
+}
+
+async function submit(): Promise<void> {
+  const result = await controller.Submit(editId.value);
+  if ("error" in result) {
+    controller.CreateError = result.error;
+    return;
+  }
+  showToast(isEdit.value ? `生产订单 ${result.id} 已修改，重新提交审核` : `生产订单 ${result.id} 创建成功`);
+  await router.push({ name: "erp-production-list" });
+}
+
+onMounted(loadForm);
+watch(editId, (id, prev) => {
+  if (id !== prev) void loadForm(); // A12：query 变化重装载（修复同路由跳转时旧单残留）
 });
 </script>
 

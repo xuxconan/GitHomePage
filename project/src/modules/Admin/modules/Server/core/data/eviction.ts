@@ -69,6 +69,9 @@ function evictOneOldest(db: FactoryDb): { next: FactoryDb; removed: boolean } {
     salesOrders: db.salesOrders.filter((o) => !removedDocIds.has(o.id)),
     productionOrders: db.productionOrders.filter((o) => !removedDocIds.has(o.id)),
     workOrders: db.workOrders.filter((w) => !removedWorkOrderIds.has(w.id)),
+    // 运货单随单淘汰（A15）：此前不在闭包内，archived 单的运货单（已结单）永久滞留且总体积压不到阈值下，
+    // 长期运行最终走到"放弃压缩照常保存"→ setItem 溢出 → 每秒未捕获异常
+    shipments: db.shipments.filter((s) => !removedDocIds.has(s.poId)),
     movements,
     inventoryItems: db.inventoryItems.map((item) => {
       const folded = fold.get(item.materialCode);

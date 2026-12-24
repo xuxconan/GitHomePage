@@ -61,48 +61,61 @@ export function createDemoService(deps: {
       step();
     };
 
+    // 当前 seq 尾号 → 单号（A13：不再硬编码 PO-0001 等——create 即发号，取创建后的 seq 尾号；
+    // 长期运行若全部单据被淘汰，①分支"无单据"不重建种子、seq 留在高位，硬编码单号会 NOT_FOUND 断链）
+    const curId = (kind: "po" | "so" | "mo" | "wo" | "eco"): string =>
+      `${kind.toUpperCase()}-${String(db.seq[kind]).padStart(4, "0")}`;
+
     run("po.create", { supplier: "华东原料", lines: [{ materialCode: "A", qty: 100 }, { materialCode: "B", qty: 100 }] });
-    run("po.audit", { id: "PO-0001", pass: true }); // v1.8 审核流
-    run("po.receive", { id: "PO-0001", materialCode: "A", qty: 50 });
-    run("po.receive", { id: "PO-0001", materialCode: "A", qty: 50 });
-    run("po.receive", { id: "PO-0001", materialCode: "B", qty: 100 });
+    const po1 = curId("po");
+    run("po.audit", { id: po1, pass: true }); // v1.8 审核流
+    run("po.receive", { id: po1, materialCode: "A", qty: 50 });
+    run("po.receive", { id: po1, materialCode: "A", qty: 50 });
+    run("po.receive", { id: po1, materialCode: "B", qty: 100 });
     // 第二张跨城采购单（d9 GIS，2026-12-22）：吴淞冶金（上海）→ 庐州工厂 长动线。**不收货**——保持 approved
     // 在途（po.receive 会把运货单结单），GIS 地图初始即有一条真实路网在途动画（G4b）。
     run("po.create", { supplier: "吴淞冶金", lines: [{ materialCode: "A", qty: 60 }] });
-    run("po.audit", { id: "PO-0002", pass: true });
+    const po2 = curId("po");
+    run("po.audit", { id: po2, pass: true });
     // G4b 特调：PO-0002 运货单 departedAt 改挂真实时钟（5 分钟前）——否则挂在虚拟时钟（一个月前）会被
     // 登录补偿推进瞬间送到终点。真实 -5min × 倍率 10 = 50 分钟模拟 ≈ 50km，登录即见在途中途。
-    const po2Shipment = db.shipments.find((s) => s.poId === "PO-0002");
+    const po2Shipment = db.shipments.find((s) => s.poId === po2);
     if (po2Shipment) {
       const departed = deps.realNow() - 5 * 60 * 1000;
       po2Shipment.departedAt = departed;
       po2Shipment.updatedAt = departed;
     }
     run("mo.create", { productCode: "AA", qty: 10 });
-    run("mo.audit", { id: "MO-0001", pass: true });
-    run("mo.release", { id: "MO-0001" });
-    run("wo.create", { productionOrderId: "MO-0001", qty: 10 });
-    run("wo.pick", { id: "WO-0001" });
-    run("wo.start", { id: "WO-0001" });
-    run("wo.report", { id: "WO-0001", qualified: 10, defective: 0 });
+    const mo1 = curId("mo");
+    run("mo.audit", { id: mo1, pass: true });
+    run("mo.release", { id: mo1 });
+    run("wo.create", { productionOrderId: mo1, qty: 10 });
+    const wo1 = curId("wo");
+    run("wo.pick", { id: wo1 });
+    run("wo.start", { id: wo1 });
+    run("wo.report", { id: wo1, qualified: 10, defective: 0 });
     run("so.create", { customer: "南方电子", lines: [{ productCode: "AA", qty: 6 }] });
-    run("so.audit", { id: "SO-0001", pass: true });
-    run("so.ship", { id: "SO-0001", productCode: "AA", qty: 6 });
+    const so1 = curId("so");
+    run("so.audit", { id: so1, pass: true });
+    run("so.ship", { id: so1, productCode: "AA", qty: 6 });
     run("eco.create", {
       productCode: "AB",
       newLines: [{ materialCode: "A", qty: 2 }, { materialCode: "B", qty: 1 }],
       reason: "AB 产品工艺升级，A 用量提升",
     });
-    run("eco.submit", { id: "ECO-0001" });
-    run("eco.approve", { id: "ECO-0001" });
-    run("eco.release", { id: "ECO-0001" });
+    const eco1 = curId("eco");
+    run("eco.submit", { id: eco1 });
+    run("eco.approve", { id: eco1 });
+    run("eco.release", { id: eco1 });
     run("mo.create", { productCode: "AB", qty: 2 });
-    run("mo.audit", { id: "MO-0002", pass: true });
-    run("mo.release", { id: "MO-0002" });
-    run("wo.create", { productionOrderId: "MO-0002", qty: 2 });
-    run("wo.pick", { id: "WO-0002" }); // 按 v2 领料（出库 4A+2B）——L3 演示
-    run("wo.start", { id: "WO-0002" });
-    run("wo.report", { id: "WO-0002", qualified: 2, defective: 0 });
+    const mo2 = curId("mo");
+    run("mo.audit", { id: mo2, pass: true });
+    run("mo.release", { id: mo2 });
+    run("wo.create", { productionOrderId: mo2, qty: 2 });
+    const wo2 = curId("wo");
+    run("wo.pick", { id: wo2 }); // 按 v2 领料（出库 4A+2B）——L3 演示
+    run("wo.start", { id: wo2 });
+    run("wo.report", { id: wo2, qualified: 2, defective: 0 });
     deps.setClock(null); // 生成结束恢复真时钟
   }
 

@@ -313,6 +313,7 @@ export function createEngineService(
       po.lines = lines.map((l) => ({ materialCode: l.code, qty: l.qty, receivedQty: 0, price: 0 })); // 收发/价格清零（D21）
       po.status = "pending"; // 编辑（含 rejected）重归待审核（D21）——转移表只是守卫，handler 须自行落状态
       po.approvedAt = null; // 重归待审核：审核通过时间清空（D24）
+      po.reviewedBy = null; // 重归待审核：审核人一并清空（A9 字段契约——types.ts 待审核期两字段均 null）
       bump(po);
       return { id: po.id };
     },
@@ -358,9 +359,11 @@ export function createEngineService(
       const line = po.lines.find((l) => l.materialCode === a.materialCode)
         ?? fail(ERROR_CODE.PO_LINE_NOT_FOUND, `line not found: ${a.materialCode}`, po.id);
       const remaining = line.qty - line.receivedQty;
-      if (!(a.qty > 0) || a.qty > remaining) {
-        fail(ERROR_CODE.PO_RECEIVE_EXCEEDS, `receive ${a.qty} > remaining ${remaining}`, po.id);
+      // 类型防线（A8）：与 mo.create/wo.report 同款 typeof 校验——数值字符串可绕过 > 比较并损坏库存（qty += "5"）
+      if (typeof a.qty !== "number" || !Number.isFinite(a.qty) || a.qty <= 0) {
+        fail(ERROR_CODE.VALIDATION, `receive qty invalid: ${String(a.qty)}`, po.id);
       }
+      if (a.qty > remaining) fail(ERROR_CODE.PO_RECEIVE_EXCEEDS, `receive ${a.qty} > remaining ${remaining}`, po.id);
       inventory.receive(db, a.materialCode, a.qty, "po_receiving", po.id);
       line.receivedQty += a.qty;
       bump(po);
@@ -415,6 +418,7 @@ export function createEngineService(
       so.lines = lines.map((l) => ({ productCode: l.code, qty: l.qty, shippedQty: 0, price: 0 })); // 清零（D21）
       so.status = "pending"; // 编辑重归待审核（D21）
       so.approvedAt = null;
+      so.reviewedBy = null; // 重归待审核：审核人一并清空（A9 字段契约）
       bump(so);
       return { id: so.id };
     },
@@ -454,7 +458,9 @@ export function createEngineService(
       const so = findOr404(db.salesOrders, a.id, "so");
       const line = so.lines.find((l) => l.productCode === a.productCode)
         ?? fail(ERROR_CODE.SO_LINE_NOT_FOUND, `line not found: ${a.productCode}`, so.id);
-      if (!(a.qty > 0)) fail(ERROR_CODE.SO_SHIP_QTY_INVALID, `qty ${a.qty}`, so.id);
+      if (typeof a.qty !== "number" || !Number.isFinite(a.qty) || a.qty <= 0) {
+        fail(ERROR_CODE.SO_SHIP_QTY_INVALID, `qty ${String(a.qty)}`, so.id); // 类型防线（A8）：数值字符串可绕过 > 比较
+      }
       const remaining = line.qty - line.shippedQty;
       if (a.qty > remaining) fail(ERROR_CODE.SO_SHIP_EXCEEDS, `ship ${a.qty} > remaining ${remaining}`, so.id);
       // 不做预留（D4）：发货时按当时库存守卫
@@ -510,6 +516,7 @@ export function createEngineService(
       mo.scrappedQty = 0;
       mo.status = "pending"; // 编辑重归待审核（D21）
       mo.approvedAt = null;
+      mo.reviewedBy = null; // 重归待审核：审核人一并清空（A9 字段契约）
       bump(mo);
       return { id: mo.id };
     },
@@ -600,17 +607,23 @@ export function createEngineService(
     "wo.pick": (ctx, args, db) => {
       const wo = findOr404(db.workOrders, targetIdOf(args), "wo");
       const bom = findOr404(db.boms, wo.bomId, "bom"); // D1：领料校验永远用快照版本
-      const need = bom.lines.map((l) => ({ materialCode: l.materialCode, qty: l.qty * wo.qty }));
+      // 领料需求按物料汇总（A6 防御）：BOM 含重复物料行时逐行独立比对会破坏"守卫先行零副作用"——
+      // 单行 ≤ 库存 < Σ各行 时首行已扣库存、后行才抛 5006（工单停 created 但库存已动，重试恒 5006）。
+      // 汇总后一次比对：要么全部满足、要么完全不动。历史脏数据（重复行 BOM）在 eco.create 已拒新产生。
+      const needTotal = new Map<string, number>();
+      for (const l of bom.lines) {
+        needTotal.set(l.materialCode, (needTotal.get(l.materialCode) ?? 0) + l.qty * wo.qty);
+      }
       // 域级守卫先行（5006，detail 带物料明细），inventory.issue 内另有通用出库守卫（I1）双保险
-      for (const n of need) {
-        const stock = db.inventoryItems.find((i) => i.materialCode === n.materialCode)?.qty ?? 0;
-        if (stock < n.qty) {
-          fail(ERROR_CODE.WO_PICK_STOCK_SHORT, `${n.materialCode}: need ${n.qty}, have ${stock}`, wo.id);
+      for (const [materialCode, qty] of needTotal) {
+        const stock = db.inventoryItems.find((i) => i.materialCode === materialCode)?.qty ?? 0;
+        if (stock < qty) {
+          fail(ERROR_CODE.WO_PICK_STOCK_SHORT, `${materialCode}: need ${qty}, have ${stock}`, wo.id);
         }
       }
-      for (const n of need) {
-        inventory.issue(db, n.materialCode, n.qty, "wo_picking", wo.id);
-        wo.pickedQty[n.materialCode] = (wo.pickedQty[n.materialCode] ?? 0) + n.qty;
+      for (const [materialCode, qty] of needTotal) {
+        inventory.issue(db, materialCode, qty, "wo_picking", wo.id);
+        wo.pickedQty[materialCode] = (wo.pickedQty[materialCode] ?? 0) + qty;
       }
       wo.status = "picked";
       bump(wo);
@@ -714,6 +727,13 @@ export function createEngineService(
         invalidCode: ERROR_CODE.ECO_LINE_INVALID,
         notFoundCode: ERROR_CODE.ECO_LINE_INVALID,
       }).map((l) => ({ materialCode: l.code, qty: l.qty })) as BomLine[];
+      // 跨行重复拒绝（A6 根因）：重复 materialCode 的 BOM 明细会让 wo.pick 的"守卫先行零副作用"失效
+      // （逐行独立比对时单行满足、合计不足），创建时即拒（6002 语义含"行合法"）；PO/SO 行可重复不在此列
+      const seenCodes = new Set<string>();
+      for (const l of newLines) {
+        if (seenCodes.has(l.materialCode)) fail(ERROR_CODE.ECO_LINE_INVALID, `duplicate line: ${l.materialCode}`);
+        seenCodes.add(l.materialCode);
+      }
       // 无实质变更即拦在创建（D31）：与该产品当前 active 版本明细完全相同 → 6003（无 active BOM 跳过，无从比对）；
       // submit 的同名守卫保留为基线漂移后巧合相同的兜底
       const activeAtCreate = activeBomOf(db, a.productCode);

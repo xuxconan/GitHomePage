@@ -186,9 +186,10 @@ describe("dispatch 命令总线（po:create 端到端）", () => {
       lines: [{ materialCode: "A", qty: 80 }],
     });
     expect(r2.body?.code).toBe(0);
-    const afterUpdate = (readDataDb(h.storage).purchaseOrders as { id: string; status: string; supplier: string }[]).find((o) => o.id === "PO-0001");
+    const afterUpdate = (readDataDb(h.storage).purchaseOrders as { id: string; status: string; supplier: string; reviewedBy: string | null }[]).find((o) => o.id === "PO-0001");
     expect(afterUpdate?.status).toBe("pending"); // v1.2-r13 回归：编辑后重归待审核（handler 须自行落状态）
     expect(afterUpdate?.supplier).toBe("姑苏化工");
+    expect(afterUpdate?.reviewedBy).toBeNull(); // 重归待审核：审核人一并清空（A9 字段契约——此前只清 approvedAt）
   });
 
   it("po.delete（D22 修订/D25 软删除）：pending 置 deleted 标记且查询不可见；approved → 2008 专用码（不走转移表）", async () => {

@@ -113,12 +113,14 @@ class Controller {
 
   /** 最近一次服务端排序（对齐 Purchase v1.2-r20 惯例）：5s 轮询重查保持用户所选排序；私有记账不入 Model */
   private lastSort?: { field: "createdAt" | "approvedAt"; order: "asc" | "desc" };
+  /** 请求序号（A5）：stub 波动下排序点击/轮询交错，旧响应晚到不得覆盖新排序 */
+  private reqSeq = 0;
 
   constructor() {
     const self: any = this;
     const model: any = Model.Inst;
     Object.getOwnPropertyNames(this).forEach((key) => {
-      if (!key || key === "lastSort") return; // 私有记账字段不转发 Model
+      if (!key || key === "lastSort" || key === "reqSeq") return; // 私有记账字段不转发 Model
       const descriptor: PropertyDescriptor = {};
       descriptor.get = () => {
         return model[key];
@@ -154,24 +156,26 @@ class Controller {
     await this.reload();
   }
 
-  /** 保持排序的重查（5s 轮询/刷新按钮）：用户选过排序后轮询不丢排序 */
+  /** 保持排序的重查（5s 轮询）：静默刷新（A7）——不动 Loading 交互态，筛选/刷新按钮不被轮询窗口误禁 */
   async Refresh(): Promise<void> {
-    await this.reload();
+    await this.reload({ silent: true });
   }
 
-  /** 内部重查（查询入口/轮询共用）：带最近排序 */
-  private async reload(): Promise<void> {
-    this.Loading = true;
+  /** 内部重查（查询入口/轮询共用）：带最近排序；过期响应丢弃（A5） */
+  private async reload(opts?: { silent?: boolean }): Promise<void> {
+    const seq = ++this.reqSeq;
+    if (!opts?.silent) this.Loading = true;
     this.Error = "";
     try {
       const result = await QueryShipments(this.lastSort);
+      if (seq !== this.reqSeq) return; // 已有更新请求在途：本次结果整体丢弃
       if (result.code === 0) {
         this.Shipments = result.data as Shipment[];
       } else {
         this.Error = this.MessageOf(result);
       }
     } finally {
-      this.Loading = false;
+      if (seq === this.reqSeq && !opts?.silent) this.Loading = false;
     }
   }
 

@@ -68,6 +68,18 @@ describe("eviction 容量越界压缩（OldestHistoryPolicy）", () => {
     assertI2(out); // I2 压缩后仍成立
   });
 
+  it("运货单随单淘汰（A15）：被淘汰单据的运货单一并清出，不悬空滞留压不下去量", () => {
+    const db = dbWithHistory();
+    db.shipments.push({
+      id: "SH-20991231-PO-0001", poId: "PO-0001", createdBy: "U-001", supplier: "华东原料",
+      shipFrom: { text: "庐州", lng: 117.25, lat: 31.89 },
+      route: { points: [[31.89, 117.25], [31.86, 117.28]], totalKm: 4 },
+      status: "completed", departedAt: 1, progressKm: 4, createdAt: 1, updatedAt: 2,
+    });
+    const out = policy.evict(db);
+    expect(out.shipments).toHaveLength(0); // PO-0001 淘汰 → 其运货单随单清出（修复前永久滞留）
+  });
+
   it("进行中单据永不删：只剩 MO（released）+created 工单时无可淘汰，原样返回（边界①）", () => {
     const db = dbWithHistory();
     db.purchaseOrders = [];

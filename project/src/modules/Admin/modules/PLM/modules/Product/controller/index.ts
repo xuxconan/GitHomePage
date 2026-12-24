@@ -19,12 +19,14 @@ class Controller {
 
   /** 最近一次服务端排序（v1.2-r20）：无命令场景重查仅经本入口；私有记账不入 Model（defineProperty 转发循环跳过） */
   private lastSort?: { field: "createdAt"; order: "asc" | "desc" };
+  /** 请求序号（A5）：stub 波动下快速连点排序，旧响应晚到不得覆盖新排序 */
+  private reqSeq = 0;
 
   constructor() {
     const self: any = this;
     const model: any = Model.Inst;
     Object.getOwnPropertyNames(this).forEach((key) => {
-      if (!key || key === "lastSort") return; // 私有记账字段不转发 Model
+      if (!key || key === "lastSort" || key === "reqSeq") return; // 私有记账字段不转发 Model
       const descriptor: PropertyDescriptor = {};
       descriptor.get = () => { return model[key]; };
       descriptor.set = (val) => { model[key] = val; };
@@ -51,20 +53,22 @@ class Controller {
     );
   }
 
-  /** 列表查询入口：记录最近排序后重查（undefined = 清除排序，取消排序场景） */
+  /** 列表查询入口：记录最近排序后重查（undefined = 清除排序，取消排序场景）；过期响应丢弃（A5） */
   async LoadBoms(sort?: { field: "createdAt"; order: "asc" | "desc" }): Promise<void> {
+    const seq = ++this.reqSeq;
     this.lastSort = sort;
     this.Loading = true;
     this.Error = "";
     try {
       const result = await QueryBoms(this.lastSort);
+      if (seq !== this.reqSeq) return; // 已有更新请求在途：本次结果整体丢弃
       if (result.code === 0) {
         this.Boms = result.data as Bom[];
       } else {
         this.Error = this.MessageOf(result);
       }
     } finally {
-      this.Loading = false;
+      if (seq === this.reqSeq) this.Loading = false;
     }
   }
 

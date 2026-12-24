@@ -73,12 +73,14 @@ class Controller {
 
   /** 最近一次服务端排序（v1.2-r20）：命令后重查保持排序；私有记账不入 Model（defineProperty 转发循环跳过） */
   private lastSort?: { field: "createdAt"; order: "asc" | "desc" };
+  /** 请求序号（A5）：stub 波动下快速连点排序，旧响应晚到不得覆盖新排序 */
+  private reqSeq = 0;
 
   constructor() {
     const self: any = this;
     const model: any = Model.Inst;
     Object.getOwnPropertyNames(this).forEach((key) => {
-      if (!key || key === "lastSort") return; // 私有记账字段不转发 Model
+      if (!key || key === "lastSort" || key === "reqSeq") return; // 私有记账字段不转发 Model
       const descriptor: PropertyDescriptor = {};
       descriptor.get = () => { return model[key]; };
       descriptor.set = (val) => { model[key] = val; };
@@ -122,19 +124,21 @@ class Controller {
     await this.reload();
   }
 
-  /** 内部重查（命令成功后）：带最近排序（v1.2-r20 修复） */
+  /** 内部重查（命令成功后）：带最近排序（v1.2-r20 修复）；过期响应丢弃（A5） */
   private async reload(): Promise<void> {
+    const seq = ++this.reqSeq;
     this.Loading = true;
     this.Error = "";
     try {
       const result = await QueryWorkOrders(this.lastSort);
+      if (seq !== this.reqSeq) return; // 已有更新请求在途：本次结果整体丢弃
       if (result.code === 0) {
         this.Orders = result.data as WorkOrder[];
       } else {
         this.Error = this.MessageOf(result);
       }
     } finally {
-      this.Loading = false;
+      if (seq === this.reqSeq) this.Loading = false;
     }
   }
 

@@ -65,15 +65,21 @@ function loadDb(storage: StorageAdapter): FactoryDb | null {
       console.warn(`[core] 持久化数据版本 ${String(parsed.version)} 与当前版本 ${DB_VERSION} 不一致，已重建种子数据`);
       return null;
     }
+    // 形状校验覆盖 FactoryDb 全部 16 字段（A16）：此前只查 8 项——缺 shipments 时 advanceShipments 迭代
+    // undefined 每秒抛错、缺 seq 时单号变 "PO-NaN"，均不走种子重建自愈
     const okShape =
       parsed !== null && typeof parsed === "object" &&
       typeof parsed.version === "number" &&
       typeof parsed.seq === "object" && parsed.seq !== null &&
-      Array.isArray(parsed.materials) && Array.isArray(parsed.users) &&
+      Array.isArray(parsed.materials) && Array.isArray(parsed.users) && Array.isArray(parsed.roles) &&
+      Array.isArray(parsed.suppliers) && Array.isArray(parsed.equipments) &&
+      Array.isArray(parsed.boms) && Array.isArray(parsed.ecos) &&
+      Array.isArray(parsed.inventoryItems) && Array.isArray(parsed.movements) &&
+      Array.isArray(parsed.shipments) &&
       Array.isArray(parsed.purchaseOrders) && Array.isArray(parsed.salesOrders) &&
       Array.isArray(parsed.productionOrders) && Array.isArray(parsed.workOrders);
     if (!okShape) {
-      console.warn("[core] 持久化数据形状非法（version/关键集合缺失），已重建种子数据");
+      console.warn("[core] 持久化数据形状非法（version/字段集缺失），已重建种子数据");
       return null;
     }
     return parsed as FactoryDb;
@@ -131,7 +137,9 @@ export function createCore(deps: CoreDeps = {}): Core {
   });
   const auth = createAuthController({ getDb: () => db, storage: d.storage, hash: d.hash, vault: d.vault, sms, kv, random: d.random, now, demo, engine });
 
-  /** 写入管线：序列化 → 超阈值压缩 → 再序列化 → 保存（D18） */
+  /** 写入管线：序列化 → 超阈值压缩 → 再序列化 → 保存（D18）。
+   *  写入灾难（配额满/存储被禁用）上抛：transport 管线内 → 500 + reloadDb 回滚（§4.7）；
+   *  ticker 管线内由调用方兜底捕获（A15：此前未捕获异常每秒刷屏） */
   function persistDb(): void {
     let json = JSON.stringify(db);
     if (d.eviction.shouldEvict(db, json.length)) {
@@ -199,12 +207,18 @@ export function createCore(deps: CoreDeps = {}): Core {
   let tickCount = 0;
   d.ticker.set(() => {
     tickCount += 1;
-    const r = advanceShipments(db, now());
-    if (r.arrivedCount > 0) {
-      persistDb();
-      return;
+    try {
+      const r = advanceShipments(db, now());
+      if (r.arrivedCount > 0) {
+        persistDb();
+        return;
+      }
+      if (r.changed && tickCount % SHIPMENT_TICK_PERSIST_EVERY === 0) persistDb();
+    } catch (e) {
+      // 写入灾难兜底（A15）：ticker 不在 transport 管线内，此前 persistDb 上抛会成为未捕获异常每秒刷屏；
+      // 内存进度照常推进（丢失的只是本拍落盘），下一拍重试
+      console.error("[core] 运货单推进落盘失败（下一拍重试）", e);
     }
-    if (r.changed && tickCount % SHIPMENT_TICK_PERSIST_EVERY === 0) persistDb();
   });
 
   return {

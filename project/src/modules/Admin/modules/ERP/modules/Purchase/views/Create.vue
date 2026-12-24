@@ -3,7 +3,7 @@
 // 供应商改为只读字典下拉：选中即显示发货地址预览；坐标不进表单，po.create/update 由服务端按字典快照落账。
 // 编辑模式（D21）：路由带 ?id=<单号> 时回填待审核/未通过单据，提交走 po.update，
 // 成功后重归待审核；client 预校验（controller.ValidateForm）→ 服务端校验为最终防线。
-import { computed, onMounted } from "vue";
+import { computed, onMounted, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { showToast } from "../../../../../components/Toast/toast";
@@ -20,32 +20,38 @@ const selectedSupplierAddress = computed(
   () => controller.Suppliers.find((s) => s.name === controller.Supplier)?.address ?? null,
 );
 
-/** 编辑单号（query.id）：非空 = 编辑模式（D21） */
-const editId = typeof route.query.id === "string" && route.query.id ? route.query.id : null;
-const isEdit = editId !== null;
+/** 编辑单号（query.id）：非空 = 编辑模式（D21）——响应式（A12）：同路由 query 变化组件复用不重跑 setup，watch 重装载 */
+const editId = computed(() => (typeof route.query.id === "string" && route.query.id ? route.query.id : null));
+const isEdit = computed(() => editId.value !== null);
 
-async function submit(): Promise<void> {
-  const result = await controller.Submit(editId);
-  if ("error" in result) {
-    controller.CreateError = result.error;
-    return;
-  }
-  showToast(isEdit ? `采购单 ${result.id} 已修改，重新提交审核` : `采购单 ${result.id} 创建成功`);
-  await router.push({ name: "erp-purchase-list" });
-}
-
-onMounted(async () => {
+async function loadForm(): Promise<void> {
   controller.ResetForm();
   const tasks: Promise<void>[] = [controller.LoadMaterials(), controller.LoadSuppliers(), controller.LoadUsers()];
-  if (isEdit) {
+  const id = editId.value;
+  if (id !== null) {
     // 编辑模式：先拉列表再按 id 回填（单据字典来自 query.list 快照）
     tasks.push(controller.LoadOrders().then(() => {
-      if (!controller.FillFrom(editId!)) {
-        controller.CreateError = `未找到采购单 ${editId}（可能已删除或已归档）`;
+      if (!controller.FillFrom(id)) {
+        controller.CreateError = `未找到采购单 ${id}（可能已删除或已归档）`;
       }
     }));
   }
   await Promise.all(tasks);
+}
+
+async function submit(): Promise<void> {
+  const result = await controller.Submit(editId.value);
+  if ("error" in result) {
+    controller.CreateError = result.error;
+    return;
+  }
+  showToast(isEdit.value ? `采购单 ${result.id} 已修改，重新提交审核` : `采购单 ${result.id} 创建成功`);
+  await router.push({ name: "erp-purchase-list" });
+}
+
+onMounted(loadForm);
+watch(editId, (id, prev) => {
+  if (id !== prev) void loadForm(); // A12：query 变化重装载（修复同路由跳转时旧单残留）
 });
 </script>
 

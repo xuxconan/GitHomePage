@@ -2,8 +2,10 @@
 // 全链路 26 步数据合法（时序单调、全部落在近一个月）、月内跳过、老化重置。d9 起含两张采购单+运货单（第二张不收货保持 in_transit，供 GIS 动画）。
 import { describe, expect, it } from "vitest";
 
-import { STORAGE_KEYS } from "@/modules/Admin/modules/Server/core/data/storage";
-import { createTestCore, loginAdmin, readDataDb, type TestHarness } from "./harness";
+import { createCore } from "@/modules/Admin/modules/Server/core";
+import { buildSeedDb } from "@/modules/Admin/modules/Server/core/data/seed";
+import { createMemoryStorage, STORAGE_KEYS } from "@/modules/Admin/modules/Server/core/data/storage";
+import { createTestCore, createClock, loginAdmin, readDataDb, seqRandom, type TestHarness } from "./harness";
 
 interface DocLike {
   id: string;
@@ -99,5 +101,26 @@ describe("demo 演示数据生成器（C1）", () => {
     expect(po!.id).toBe("PO-0001"); // 发号器重置后从 -0001 重新开始
     expect(po2!.id).toBe("PO-0002"); // d9：第二张在途采购单同样重建
     expect(po!.updatedAt).toBeGreaterThanOrEqual(h.clock.now() - 30 * 24 * 3600 * 1000); // 新数据在月内
+  });
+
+  it("高位 seq 无单据（①分支，长期淘汰后发号器不回退）→ 动态单号生成全链成功（A13：硬编码单号此前 NOT_FOUND 断链）", async () => {
+    // 构造：种子基础上清空全部单据/流水/运货单 + seq 留高位——latestDocTime 为 null 走①分支（不重建种子）
+    const storage = createMemoryStorage();
+    const crafted = { ...buildSeedDb(), seq: { ...buildSeedDb().seq, po: 7, so: 3, mo: 5, wo: 4, eco: 2 } };
+    for (const key of ["purchaseOrders", "salesOrders", "productionOrders", "workOrders", "ecos", "movements", "shipments"] as const) {
+      (crafted as unknown as Record<string, unknown>)[key] = [];
+    }
+    storage.set(STORAGE_KEYS.data, JSON.stringify(crafted));
+    const clock = createClock();
+    const core = createCore({ storage, random: seqRandom(), now: clock.now, ticker: { set: () => () => {} } });
+
+    await loginAdmin(core); // 登录即触发①分支生成——单号应从 seq 高位续（修复前 po.audit PO-0001 → NOT_FOUND 抛错断链）
+
+    const db = readDataDb(storage);
+    expect((db.purchaseOrders as DocLike[]).map((d) => d.id)).toEqual(["PO-0008", "PO-0009"]); // 续发号器
+    expect(db.salesOrders).toHaveLength(1); // 全链 26 步完成（未在半截中断）
+    expect(db.productionOrders).toHaveLength(2);
+    expect(db.workOrders).toHaveLength(2);
+    expect(db.ecos).toHaveLength(1);
   });
 });

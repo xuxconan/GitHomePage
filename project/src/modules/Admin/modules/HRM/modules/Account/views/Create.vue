@@ -3,44 +3,58 @@
 // 编辑模式（D21 同例）：路由带 ?id=<账户 id> 时回填，账号只读（创建后不可修改，D33），提交走 user.update；
 // 账户表单不提供改密——改密统一走列表页的"重置密码"。
 // client 预检（controller.ValidateForm）→ 服务端校验为最终防线（8006/8007/8008/8010/8011）。
-import { onMounted } from "vue";
+import { computed, onMounted, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { showToast } from "../../../../../components/Toast/toast";
+import { CurrentUser } from "../../../../Login/apis";
 import AccountController from "../controller";
 
 const router = useRouter();
 const route = useRoute();
 const controller = AccountController.Inst;
 
-/** 编辑账户 id（query.id）：非空 = 编辑模式 */
-const editId = typeof route.query.id === "string" && route.query.id ? route.query.id : null;
-const isEdit = editId !== null;
+/** 编辑账户 id（query.id）——响应式（A12）：同路由仅 query 变化时组件复用、不重跑 setup，watch 重装载 */
+const editId = computed(() => (typeof route.query.id === "string" && route.query.id ? route.query.id : null));
+const isEdit = computed(() => editId.value !== null);
 
-async function submit(): Promise<void> {
-  const name = controller.Username.trim();
-  const result = await controller.Submit(editId);
-  if ("error" in result) {
-    controller.CreateError = result.error;
-    return;
-  }
-  showToast(isEdit ? `账户 ${name} 已更新` : `账户 ${name} 创建成功`);
-  await router.push({ name: "hrm-account-list" });
-}
+/** 编辑目标 = 当前登录者（A11）：user.update 保存即吊销该账户全部会话——改自己即提交后被登出，提交前提示 */
+const selfEditing = computed(() => editId.value !== null && editId.value === CurrentUser()?.id);
 
-onMounted(async () => {
+async function loadForm(): Promise<void> {
   controller.ResetForm();
   // 可选角色（复选框选项）与账户列表（编辑回填的数据源）一次并行拉取
   const tasks: Promise<void>[] = [controller.LoadRoles()];
-  if (isEdit) {
+  const id = editId.value;
+  if (id !== null) {
     // 编辑模式：先拉列表再按 id 回填（账户快照来自 query.list，服务端只返回可管理对象）
     tasks.push(controller.LoadAccounts().then(() => {
-      if (!controller.FillFrom(editId!)) {
-        controller.CreateError = `未找到账户 ${editId}（可能已被删除或不在你的管理范围内）`;
+      if (!controller.FillFrom(id)) {
+        controller.CreateError = `未找到账户 ${id}（可能已被删除或不在你的管理范围内）`;
       }
     }));
   }
   await Promise.all(tasks);
+}
+
+async function submit(): Promise<void> {
+  const name = controller.Username.trim();
+  const result = await controller.Submit(editId.value);
+  if ("error" in result) {
+    controller.CreateError = result.error;
+    return;
+  }
+  showToast(selfEditing.value
+    ? `账户 ${name} 已更新，当前会话已失效，请重新登录`
+    : isEdit.value
+      ? `账户 ${name} 已更新`
+      : `账户 ${name} 创建成功`);
+  await router.push({ name: "hrm-account-list" });
+}
+
+onMounted(loadForm);
+watch(editId, (id, prev) => {
+  if (id !== prev) void loadForm(); // A12：query 变化重装载（组件复用不重跑 setup，修复旧单残留）
 });
 </script>
 
@@ -118,6 +132,11 @@ onMounted(async () => {
           {{ controller.Roles.length === 0 ? "当前没有可分配的角色" : "只能分配你可管理的角色；账户的权限与层级取自所挂角色" }}
         </p>
       </div>
+
+      <!-- 编辑目标 = 当前登录者（A11）：保存即吊销自己全部会话（= 登出），提交前提示（对齐 Role 页 selfHeld 惯例） -->
+      <p v-if="selfEditing" class="hrm-account__notice">
+        你正在编辑自己：保存后当前会话将被登出，需重新登录。
+      </p>
 
       <footer class="doc-create__footer">
         <button class="doc-create__submit" type="button" :disabled="controller.Submitting" @click="submit">

@@ -188,3 +188,52 @@ describe("wo.cancel created 态纯取消（B5.4：未投产恒 0/0，D26/D28 取
     expect(mo.completedQty).toBe(0);
   });
 });
+
+describe("重复物料行防线（A6：wo.pick 汇总守卫 + eco.create 创建期拒绝）", () => {
+  it("eco.create 明细跨行重复 → 6002 拒绝且零副作用（A6 根因：重复行 BOM 会让 wo.pick 守卫先行失效）", async () => {
+    const h = await openSeedCore();
+    const r = await call(h.core, "eco.create", {
+      productCode: "AB",
+      newLines: [{ materialCode: "A", qty: 2 }, { materialCode: "A", qty: 1 }], // 跨行重复 materialCode
+      reason: "重复行",
+    });
+    expect(r.body?.code).toBe(ERROR_CODE.ECO_LINE_INVALID); // 6002 语义含"行合法"（含不重复）
+    expect(readDataDb(h.storage).ecos).toHaveLength(0); // 零副作用：脏 BOM 不再能经 release 进入 active
+  });
+
+  it("wo.pick 重复行 BOM：单行满足合计不足 → 5006 且零扣减（修复前首行已扣库存、第二行才抛错 = 半扣脏账）", async () => {
+    // 手织：active BOM 明细带重复行 [A×1, A×1]（eco.create 修复前可造出的脏数据），工单 10 件需 A×20；
+    // 附一张月内占位单据（latestDocTime 非 null）→ ensure 跳过生成，手织态不被 demo 覆盖。
+    // 占位 id 与 seq 对齐为 PO-0090（后续 topUpStock 发号 PO-0091，不与占位冲突）
+    const h = openCraftedCore((db) => {
+      db.boms = db.boms.map((b) =>
+        b.id === "BOM-AA-v1" ? { ...b, lines: [{ materialCode: "A", qty: 1 }, { materialCode: "A", qty: 1 }] } : b,
+      );
+      db.seq.po = 90;
+      db.purchaseOrders.push({
+        id: "PO-0090", supplier: "华东原料",
+        shipFrom: { text: "庐州市庐阳区工业南路 45 号", lng: 117.25, lat: 31.89 },
+        lines: [{ materialCode: "B", qty: 1, receivedQty: 0, price: 0 }],
+        status: "pending", reviewedBy: null, approvedAt: null, deleted: false,
+        createdAt: CLOCK_START, createdBy: "U-001", updatedAt: CLOCK_START,
+      });
+    });
+    await loginAdmin(h.core); // 手织单据在月内（CLOCK_START）→ ensure 跳过，脏态保留
+    await topUpStock(h, "A", 15); // 单行 10 ≤ 15 < 合计 20：旧逻辑首行扣 10 成功、第二行才 5006
+
+    const moId = await createReleasedMo(h, "AA", 10);
+    const created = await call(h.core, "wo.create", { productionOrderId: moId, qty: 10 });
+    const woId = (created.body!.data as { id: string }).id;
+    const movementsBefore = (readDataDb(h.storage).movements as unknown[]).length; // 补货流水 1 条
+
+    const r = await call(h.core, "wo.pick", { id: woId });
+    expect(r.body?.code).toBe(ERROR_CODE.WO_PICK_STOCK_SHORT); // 汇总 need 20 > have 15
+
+    // 零副作用：库存 15 原地不动、流水不增、工单仍 created 且无领料台账
+    expect(stockOf(h, "A")).toBe(15);
+    expect((readDataDb(h.storage).movements as unknown[]).length).toBe(movementsBefore);
+    const wo = woRow(h, woId) as { status: string; pickedQty: Record<string, number> };
+    expect(wo.status).toBe("created");
+    expect(wo.pickedQty).toEqual({});
+  });
+});

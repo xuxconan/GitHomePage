@@ -72,6 +72,26 @@ describe("transportStub 连接层（C15）", () => {
     expect(stub.session.read()).toBeNull();
   });
 
+  it("1001 会话失效出口拦截（A10）：清本地会话并广播 stub:unauthorized（装配层据此回登录页）", async () => {
+    const { stub, clock } = freshStub();
+    clock.advance(0);
+    await loginViaRequest(stub);
+    expect(stub.session.read()).not.toBeNull();
+
+    const fired: Event[] = [];
+    const listener = (e: Event): void => { fired.push(e); };
+    window.addEventListener("stub:unauthorized", listener);
+    try {
+      // 模拟 token 失效路径：无 token 调业务命令 → 服务端 1001（v1.2-r8 起无会话统一 1001）
+      stub.session.clear();
+      const r = await stub.request("po.create", { supplier: "华东原料", lines: [{ materialCode: "A", qty: 1 }] });
+      expect(r.code).toBe(1001);
+    } finally {
+      window.removeEventListener("stub:unauthorized", listener);
+    }
+    expect(fired).toHaveLength(1); // 出口拦截广播一次
+  });
+
   it("业务数据落盘：po.create 经连接层写入持久化存储", async () => {
     const { stub, storage } = freshStub();
     await loginViaRequest(stub);

@@ -18,6 +18,7 @@ import {
 } from "../modules/Server/core";
 import { aesGcmAlgorithm } from "../modules/Server/core/security/algorithm";
 import {
+  ERROR_CODE,
   ERROR_MESSAGES,
   STATUS_MESSAGES,
   type BusinessErrorCode,
@@ -87,9 +88,18 @@ export function createTransportStub(core: Core = createCore(), deps: StubTranspo
       });
       const response = await core.exchange.send({ keyId: current.keyId, payload });
       if (response.status === 200) {
-        return JSON.parse(await aesGcmAlgorithm.decrypt(response.payload, {
+        const result = JSON.parse(await aesGcmAlgorithm.decrypt(response.payload, {
           material: current.material,
         })) as BusinessResult<T>;
+        // 会话失效出口拦截（A10）：服务端判定 1001（token 吊销/过期/无登录态）→ 清本地凭证并广播 stub:unauthorized，
+        // 装配层（main.ts）监听后统一回登录页。此前 controller 只写错误文案不跳转——会话被吊销（如超管改密）后
+        // 用户停留业务页无任何反馈（守卫只在导航时检查 HasSession，凭证仍在则判为已登录）。
+        // 1001 不区分"无登录态/越权"（码合一）：UI 的 v-perm 已按权限隐藏按钮，越权在正常操作流不可达，一律按会话失效处理。
+        if (result.code === ERROR_CODE.FORBIDDEN) {
+          core.session.clear();
+          if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("stub:unauthorized"));
+        }
+        return result;
       }
       current = null; // 密钥失效/服务端异常：重建密钥后重放一次（重放安全：失败发生在 dispatch 前）
       lastError = new StubTransportError(response.status);

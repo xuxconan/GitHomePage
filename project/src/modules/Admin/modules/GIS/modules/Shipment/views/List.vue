@@ -132,6 +132,7 @@ onBeforeUnmount(() => {
       @sort-change="onSortChange"
     >
       <template #actions>
+        <!-- 刷新走静默重查（A7）：保持排序且不置 Loading 态（行内容即反馈），避免筛选/刷新按钮被轮询窗口误禁 -->
         <button class="doc-list__new" type="button" @click="controller.Refresh()">刷新</button>
       </template>
       <template #cell-status="{ value }">

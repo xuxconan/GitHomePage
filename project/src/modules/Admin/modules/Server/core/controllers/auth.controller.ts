@@ -122,15 +122,19 @@ export function createAuthController(deps: {
       deps.sms.checkCode(deps.getDb(), phone, smsCode, typeof uuid === "string" ? uuid : "");
       // 验证码通过后结算登录信息（8001）——此时不消费验证码不计尝试
       if (!loginOk || !user) fail(ERROR_CODE.AUTH_FAILED, "username/password/phone mismatch");
-      // 登录成功才消费验证码（一次性）
-      deps.sms.consume(phone);
-      const payload = openSession(user);
-      // 演示数据 ensure（Phase C/C1）：登录成功后同步执行（三态检查，必要时生成），结束后才返回登录成功。
-      // 生成立固定以种子超管 admin 身份执行（v1.2-r20）：不依赖登录者权限集——
-      // 普通角色账户登录时 ensure 仍可完整生成全链命令（否则重置后中途失败留半截单据）。
+      // 演示数据 ensure（Phase C/C1）：**先于 openSession/验证码消费**（A14）——分支②就地重建种子会清除
+      // 自建账户（U-010+）：若先生成会话再重建，登录返回成功但账户已不存在，下一请求即 1001 且此后永远
+      // AUTH_FAILED（静默幽灵账户）。重建后从新 db 重新解析登录者：种子账户拿新引用继续；自建账户被重建
+      // 清除则按 8001 诚实失败（验证码未消费，可重试）。生成立固定以种子超管 admin 身份执行（v1.2-r20），
+      // 不依赖登录者权限集——普通角色账户登录时 ensure 仍可完整生成全链命令。
       const db = deps.getDb();
       const seedAdmin = db.users.find((u) => u.username === "admin") ?? db.users[0]!;
       deps.demo.ensureDemoData(buildSessionUser(seedAdmin, rolesOf(seedAdmin, db.roles)));
+      const account = deps.getDb().users.find((u) => !u.deleted && u.id === user.id)
+        ?? fail(ERROR_CODE.AUTH_FAILED, "account removed by demo rebuild"); // 自建账户遇②重建：诚实失败
+      // 登录成功才消费验证码（一次性）
+      deps.sms.consume(phone);
+      const payload = openSession(account);
       return ok(payload);
     },
 

@@ -65,6 +65,18 @@ describe("storage 存储适配", () => {
     expect(db.users).toHaveLength(9); // 已重建为当前版本的种子
   });
 
+  it("形状非法（版本合法但缺关键集合）：告警后重建种子自愈（A16 全集校验——缺 shipments 此前每秒抛错、缺 seq 单号 NaN）", () => {
+    const storage = createMemoryStorage();
+    storage.set(STORAGE_KEYS.data, JSON.stringify({ version: DB_VERSION })); // 版本对但只有 version 一项
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    createCore({ storage });
+    expect(warn).toHaveBeenCalled();
+    const db = JSON.parse(storage.get(STORAGE_KEYS.data)!) as { shipments: unknown[]; seq: { po: number }; users: unknown[] };
+    expect(db.shipments).toEqual([]); // shipments 为合法数组（修复前 undefined → advanceShipments 迭代抛错）
+    expect(db.seq.po).toBe(0); // seq 完整（修复前 undefined → PO-NaN）
+    expect(db.users).toHaveLength(9); // 已重建为完整种子
+  });
+
   it("localStorage 默认适配器可用（jsdom）", () => {
     const adapter: StorageAdapter = {
       get: (k) => window.localStorage.getItem(k),

@@ -6,7 +6,7 @@
 // 取消 X 级联取消依赖它的权限点）、取消菜单点级联其下级。
 // 编辑模式（D21 同例）：路由带 ?id=<角色 id> 时回填，提交走 role.update；
 // client 预检（controller.ValidateForm）→ 服务端校验为最终防线（8012~8022）。
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { showToast } from "../../../../../components/Toast/toast";
@@ -18,9 +18,9 @@ const controller = RoleController.Inst;
 
 const LEVEL_PLACEHOLDER = "请选择层级";
 
-/** 编辑角色 id（query.id）：非空 = 编辑模式 */
-const editId = typeof route.query.id === "string" && route.query.id ? route.query.id : null;
-const isEdit = editId !== null;
+/** 编辑角色 id（query.id）：非空 = 编辑模式——响应式（A12）：同路由 query 变化组件复用不重跑 setup，watch 重装载 */
+const editId = computed(() => (typeof route.query.id === "string" && route.query.id ? route.query.id : null));
+const isEdit = computed(() => editId.value !== null);
 
 // 分组节点的折叠态（视图态，不入 Model）：已折叠节点的编码
 const collapsed = ref<string[]>([]);
@@ -53,32 +53,38 @@ const visibleNodes = computed(() => {
 });
 
 /** 本人是否持有正在修改的角色（保存后自己会被登出，D36）：提交前提示的依据 */
-const selfHeld = computed(() => editId !== null && controller.HoldsRole(editId));
+const selfHeld = computed(() => editId.value !== null && controller.HoldsRole(editId.value));
 
-async function submit(): Promise<void> {
-  const name = controller.RoleName.trim();
-  const result = await controller.Submit(editId);
-  if ("error" in result) {
-    controller.CreateError = result.error;
-    return;
-  }
-  showToast(isEdit ? `角色 ${name} 已更新` : `角色 ${name} 创建成功`);
-  await router.push({ name: "hrm-role-list" });
-}
-
-onMounted(async () => {
+async function loadForm(): Promise<void> {
   controller.ResetForm();
   // 权限目录（树编辑器）与角色列表（编辑回填的数据源）一次并行拉取
   const tasks: Promise<void>[] = [controller.LoadPermissions()];
-  if (isEdit) {
+  const id = editId.value;
+  if (id !== null) {
     // 编辑模式：先拉列表再按 id 回填（角色快照来自 query.list，服务端只返回可管理对象）
     tasks.push(controller.LoadRoles().then(() => {
-      if (!controller.FillFrom(editId!)) {
-        controller.CreateError = `未找到角色 ${editId}（可能已被删除或不在你的管理范围内）`;
+      if (!controller.FillFrom(id)) {
+        controller.CreateError = `未找到角色 ${id}（可能已被删除或不在你的管理范围内）`;
       }
     }));
   }
   await Promise.all(tasks);
+}
+
+async function submit(): Promise<void> {
+  const name = controller.RoleName.trim();
+  const result = await controller.Submit(editId.value);
+  if ("error" in result) {
+    controller.CreateError = result.error;
+    return;
+  }
+  showToast(isEdit.value ? `角色 ${name} 已更新` : `角色 ${name} 创建成功`);
+  await router.push({ name: "hrm-role-list" });
+}
+
+onMounted(loadForm);
+watch(editId, (id, prev) => {
+  if (id !== prev) void loadForm(); // A12：query 变化重装载（修复同路由跳转时旧单残留）
 });
 </script>
 
