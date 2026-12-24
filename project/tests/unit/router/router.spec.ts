@@ -60,6 +60,8 @@ describe("router 动态菜单路由（v1.2-r8）", () => {
     expect(router.hasRoute("erp-purchase-list")).toBe(true);
     expect(router.hasRoute("sys-account-list")).toBe(true); // S0 更名：原 hrm-account-list → sys-account-list
     expect(router.hasRoute("hrm-home")).toBe(true); // S0 占位：HRM 单页占位系统同样注册
+    expect(router.hasRoute("sys-tx-overview")).toBe(true); // S2：交易监控（管理类）
+    expect(router.hasRoute("sys-log-list")).toBe(true); // S2：操作日志（超管会话注册全部菜单页；非超管经 auth.menus 过滤不注册）
 
     await router.push("/admin/erp/purchase/list");
     expect(router.currentRoute.value.name).toBe("erp-purchase-list");

@@ -231,6 +231,32 @@ export const MENU_TREE: readonly MenuNode[] = [
           },
         ],
       },
+      {
+        // 交易监控（S2）：管理类——管理员以上可见（种子经 SYS_MANAGEMENT）；单页组
+        name: "交易监控",
+        permission: "menu:sys-tx",
+        children: [
+          {
+            name: "交易总览",
+            permission: "tx:view",
+            route: { path: "sys/tx/overview", name: "sys-tx-overview", component: "SYS/modules/Txmon/views/Overview.vue" },
+            isPage: true,
+          },
+        ],
+      },
+      {
+        // 操作日志（S2）：超管专属——菜单组与页面点均 superadminOnly（S1 用户裁决）
+        name: "操作日志",
+        permission: "menu:sys-log",
+        children: [
+          {
+            name: "日志查询",
+            permission: "log:list",
+            route: { path: "sys/log/list", name: "sys-log-list", component: "SYS/modules/Oplog/views/List.vue" },
+            isPage: true,
+          },
+        ],
+      },
     ],
   },
   {

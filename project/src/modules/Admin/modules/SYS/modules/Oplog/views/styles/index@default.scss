@@ -1,0 +1,43 @@
+// 操作日志页样式（S2）：列表骨架复用 Admin 共享 doc-list；本文件承载详情抽屉私有样式
+//（键值对 + 失败高亮 + 说明行），颜色一律消费主题变量。
+@use "../../../../../../styles/page.scss";
+
+.oplog {
+  &__meta {
+    margin: 0 0 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+
+    div {
+      display: flex;
+      gap: 12px;
+    }
+
+    dt {
+      flex: 0 0 72px;
+      color: var(--color-text-dim);
+    }
+
+    dd {
+      margin: 0;
+      color: var(--color-text);
+    }
+  }
+
+  &__sub {
+    margin-left: 6px;
+    font-size: 12px;
+    color: var(--color-text-dim);
+  }
+
+  &__fail {
+    color: #f56c6c; // 语义色例外（约定同 StatusBadge is-danger：danger 红不随主题）
+  }
+
+  &__note {
+    margin: 0;
+    font-size: 12px;
+    color: var(--color-text-dim);
+  }
+}
