@@ -47,8 +47,5 @@ describe("transitions 转移表白名单", () => {
   it("MO 自动转移：released→in_production（开工触发）、in_production→completed（完工触发）", () => {
     expect(AUTO_TRANSITIONS[0]).toMatchObject({ entity: "mo", from: ["released"], target: "in_production" });
     expect(AUTO_TRANSITIONS[1]).toMatchObject({ entity: "mo", from: ["in_production"], target: "completed" });
-    for (const rule of AUTO_TRANSITIONS) {
-      expect(rule.triggers).toEqual(expect.arrayContaining(["wo.start", "wo.report", "wo.cancel"]));
-    }
   });
 });

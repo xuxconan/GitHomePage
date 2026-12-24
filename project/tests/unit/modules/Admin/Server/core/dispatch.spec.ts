@@ -48,7 +48,7 @@ describe("dispatch 命令总线（po:create 端到端）", () => {
     h = createTestCore();
   });
 
-  it("未登录 → 1001 FORBIDDEN 且零副作用（I13）；匿名 query.list → 8004 NO_SESSION", async () => {
+  it("未登录 → 1001 FORBIDDEN 且零副作用（I13，v1.2-r8 起无会话统一 1001）；匿名 query.list 同码", async () => {
     const r = await call(h.core, "po.create", {
       supplier: "吴淞冶金",
       lines: [{ materialCode: "A", qty: 100 }],

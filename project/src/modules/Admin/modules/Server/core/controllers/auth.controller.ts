@@ -10,10 +10,10 @@
 // 命令总线校验并取回密文，在这里解密后才返回明文。
 import { STORAGE_KEYS, type StorageAdapter } from "../data/storage";
 import { filterMenus, MENU_TREE, type MenuNode } from "../data/menus";
-import { buildSessionUser } from "../domain/permissions";
+import { buildSessionUser, rolesOf } from "../domain/permissions";
 import { ERROR_CODE, fail } from "../domain/error-codes";
 import { ok, type BusinessResult } from "../dtos";
-import type { FactoryDb, Role, SessionUser, User } from "../domain/types";
+import { PHONE_PATTERN, type FactoryDb, type SessionUser, type User } from "../domain/types";
 import type { createEngineService } from "../services/engine.service";
 import type { MemoryKv } from "../services/kv.service";
 import type { HashAlgorithm } from "../security/hash";
@@ -24,7 +24,6 @@ type SmsService = ReturnType<typeof createSmsService>;
 type Engine = ReturnType<typeof createEngineService>;
 
 const TOKEN_TTL_MS = 2 * 60 * 60 * 1000;
-const PHONE_PATTERN = /^1[3-9]\d{9}$/;
 /** 密码策略（D36）：6~32 位且不含空白字符 */
 const PASSWORD_PATTERN = /^\S{6,32}$/;
 
@@ -75,15 +74,6 @@ export function createAuthController(deps: {
   demo: { ensureDemoData(user: SessionUser): void };
   engine: Engine;
 }): AuthController {
-  function rolesOf(db: FactoryDb, user: User): Role[] {
-    const roles: Role[] = [];
-    for (const id of user.roleIds) {
-      const role = db.roles.find((r) => r.id === id);
-      if (role) roles.push(role);
-    }
-    return roles;
-  }
-
   /** 某账户名下的全部 token（按账户的索引，供会话吊销用；索引随每次签发续期，恒不早于其中的 token 过期） */
   function tokensOf(userId: string): string[] {
     return (deps.kv.get(`auth:user-tokens:${userId}`) as string[] | undefined) ?? [];
@@ -98,7 +88,7 @@ export function createAuthController(deps: {
   }
 
   function openSession(user: User): SessionPayload {
-    const session = buildSessionUser(user, rolesOf(deps.getDb(), user));
+    const session = buildSessionUser(user, rolesOf(user, deps.getDb().roles));
     const token = issueToken(user);
     deps.storage.set(STORAGE_KEYS.session, JSON.stringify({ token, user: session }));
     return { token, user: session };
@@ -140,7 +130,7 @@ export function createAuthController(deps: {
       // 普通角色账户登录时 ensure 仍可完整生成全链命令（否则重置后中途失败留半截单据）。
       const db = deps.getDb();
       const seedAdmin = db.users.find((u) => u.username === "admin") ?? db.users[0]!;
-      deps.demo.ensureDemoData(buildSessionUser(seedAdmin, rolesOf(db, seedAdmin)));
+      deps.demo.ensureDemoData(buildSessionUser(seedAdmin, rolesOf(seedAdmin, db.roles)));
       return ok(payload);
     },
 
@@ -151,7 +141,7 @@ export function createAuthController(deps: {
       if (typeof userId !== "string") return null; // 惰性过期或已吊销
       const user = deps.getDb().users.find((u) => u.id === userId);
       if (!user || user.deleted) return null; // 软删除账户的会话随之失效（D33）
-      return buildSessionUser(user, rolesOf(deps.getDb(), user));
+      return buildSessionUser(user, rolesOf(user, deps.getDb().roles));
     },
 
     /** 登出：吊销 token（服务端）+ 清理会话存储（客户端） */

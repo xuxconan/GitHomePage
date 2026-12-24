@@ -18,6 +18,7 @@ import type { FilterField } from "@/components/FilterBar/index.vue";
 
 import { showToast } from "../../../../../components/Toast/toast";
 import { formatDateTime } from "../../../../../utils/format";
+import { WORK_STATUS_META as WORK_STATUS_META_DICT } from "../../../../../controller/status-meta";
 import AccountController, { MANAGEMENT_LEVEL } from "../controller";
 
 import type { AccountRow } from "../apis";
@@ -31,11 +32,8 @@ const LEVEL_META: Record<string, BadgeMeta> = {
   "non-management": { label: "非管理层", type: "info" },
 };
 
-// 工作状态 → 徽标映射（领域 v2.9/D43：on_duty 在岗 / rest 休息；本期无修改入口仅展示）
-const WORK_STATUS_META: Record<string, BadgeMeta> = {
-  on_duty: { label: "在岗", type: "success" },
-  rest: { label: "休息", type: "info" },
-};
+// 工作状态 → 徽标映射（领域 v2.9/D43：on_duty 在岗 / rest 休息；本期无修改入口仅展示）——共享字典单一映射处
+const WORK_STATUS_META: Record<string, BadgeMeta> = { ...WORK_STATUS_META_DICT };
 
 const FILTERS: FilterField[] = [
   { key: "levelGroup", label: "层级", options: [

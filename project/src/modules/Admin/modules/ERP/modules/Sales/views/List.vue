@@ -16,6 +16,7 @@ import type { FilterField } from "@/components/FilterBar/index.vue";
 
 import { showToast } from "../../../../../components/Toast/toast";
 import { formatDateTime } from "../../../../../utils/format";
+import { ORDER_STATUS_META } from "../../../../../controller/status-meta";
 import SalesController from "../controller";
 
 import type { SalesOrder } from "../../../../Server/core";
@@ -23,14 +24,8 @@ import type { SalesOrder } from "../../../../Server/core";
 const router = useRouter();
 const controller = SalesController.Inst;
 
-// 状态 → 徽标映射（受控组件约定：映射由使用方传入；语义色与主题无关）
-const STATUS_META: Record<string, BadgeMeta> = {
-  pending: { label: "待审核", type: "info" },
-  approved: { label: "已审核", type: "primary" },
-  rejected: { label: "未通过", type: "danger" },
-  completed: { label: "已完成", type: "success" },
-  archived: { label: "已归档", type: "info" },
-};
+// 状态 → 徽标映射（受控组件约定：映射由使用方传入；语义色与主题无关）——共享字典单一映射处（PO/SO 同构共用）
+const STATUS_META: Record<string, BadgeMeta> = { ...ORDER_STATUS_META };
 
 const FILTERS: FilterField[] = [
   { key: "status", label: "状态", options: [

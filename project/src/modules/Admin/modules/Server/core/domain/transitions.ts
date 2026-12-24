@@ -68,7 +68,6 @@ export const TRANSITIONS: readonly TransitionRule[] = [
   { entity: "eco", from: ["approved"], event: "eco.release", target: "released" },
 ];
 
-export type AutoTrigger = "wo.start" | "wo.report" | "wo.cancel";
 export type AutoCondition =
   | "any_work_order_in_progress" // MO：released → in_production（首个工单开工）
   | "production_completed_no_active_work_order"; // MO：in_production → completed（合格入库 ≥ qty 且无活动工单，I8）
@@ -77,9 +76,8 @@ export interface AutoTransitionRule {
   entity: EntityName;
   from: readonly string[];
   target: string;
-  /** 触发检查的工单事件（领域文档 §3.3：start/report/cancel 事务尾部检查） */
-  triggers: readonly AutoTrigger[];
   when: AutoCondition;
+  // 注：检查时机固定为工单 start/report/cancel 事务尾部（领域文档 §3.3），引擎 applyAutoTransitions 恒检查——无需字段记录
 }
 
 export const AUTO_TRANSITIONS: readonly AutoTransitionRule[] = [
@@ -87,14 +85,12 @@ export const AUTO_TRANSITIONS: readonly AutoTransitionRule[] = [
     entity: "mo",
     from: ["released"],
     target: "in_production",
-    triggers: ["wo.start", "wo.report", "wo.cancel"],
     when: "any_work_order_in_progress",
   },
   {
     entity: "mo",
     from: ["in_production"],
     target: "completed",
-    triggers: ["wo.start", "wo.report", "wo.cancel"],
     when: "production_completed_no_active_work_order",
   },
 ];

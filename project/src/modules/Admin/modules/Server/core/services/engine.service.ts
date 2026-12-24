@@ -5,7 +5,7 @@ import type { BusinessResult, CommandContext, CommandType } from "../dtos";
 import { ok } from "../dtos";
 import { buildSeedDb } from "../data/seed";
 import { employeeNoOf } from "../domain/employee";
-import { ERROR_CODE, fail, isDomainError } from "../domain/error-codes";
+import { ERROR_CODE, fail, isDomainError, type BusinessErrorCode } from "../domain/error-codes";
 import {
   canManageAccount,
   canManageRole,
@@ -16,17 +16,19 @@ import {
   type Permission,
 } from "../domain/permissions";
 import { AUTO_TRANSITIONS, TRANSITIONS } from "../domain/transitions";
-import type {
-  Bom,
-  BomLine,
-  DataScope,
-  EcoStatus,
-  FactoryDb,
-  ProductionOrderStatus,
-  Role,
-  SessionUser,
-  User,
-  WorkOrderStatus,
+import {
+  PHONE_PATTERN,
+  type Bom,
+  type BomLine,
+  type DataScope,
+  type EcoStatus,
+  type FactoryDb,
+  type MaterialType,
+  type ProductionOrderStatus,
+  type Role,
+  type SessionUser,
+  type User,
+  type WorkOrderStatus,
 } from "../domain/types";
 import type { InventoryServiceApi } from "./inventory.service";
 import { completeShipmentsForPo, upsertShipmentForPo } from "./shipment.service";
@@ -109,7 +111,6 @@ export function createEngineService(
 
   // ── 账户与角色管理（领域文档 §2.11/§3.9）：字段读取与规则校验 ──
   const USERNAME_PATTERN = /^[A-Za-z0-9_]{3,20}$/; // 账号：3~20 位字母/数字/下划线，创建后不可修改（D33）
-  const PHONE_PATTERN = /^1[3-9]\d{9}$/; // 与 auth.controller 同一格式
   const DATA_SCOPES: readonly DataScope[] = ["all", "department", "own"];
   const liveUsers = (db: FactoryDb) => db.users.filter((u) => !u.deleted);
   const liveRoles = (db: FactoryDb) => db.roles.filter((r) => !r.deleted);
@@ -222,6 +223,38 @@ export function createEngineService(
     return item;
   }
 
+  /** 单据明细行读取与字段级校验（po/so/eco 五处同构块收敛；§3 约定：字段级校验先行，任一失败零副作用）。
+   *  codeField = 行物料键名（采购/变更用 materialCode、销售用 productCode）；expectedType 省略 = 不约束物料类型
+   *  （ECO 变更行原料/成品均可）。错误码由调用方传各域专用码（禁止复用他码，领域文档 §3.8）；
+   *  空明细检查（各域码不同）由调用方先行，此处仅防御。 */
+  function readOrderLines(
+    raw: unknown,
+    db: FactoryDb,
+    opts: {
+      codeField: "materialCode" | "productCode";
+      expectedType?: MaterialType;
+      invalidCode: BusinessErrorCode; // 行字段缺失/数量非法
+      notFoundCode: BusinessErrorCode; // 物料不在字典
+      wrongTypeCode?: BusinessErrorCode; // 物料类型不符
+    },
+  ): Array<{ code: string; qty: number }> {
+    if (!Array.isArray(raw)) fail(ERROR_CODE.VALIDATION, "lines must be an array"); // 防御：调用方已先行检查空数组
+    return (raw as unknown[]).map((row) => {
+      const line = row as Record<string, unknown>;
+      const code = line[opts.codeField];
+      const qty = line["qty"];
+      if (typeof code !== "string" || typeof qty !== "number" || !Number.isFinite(qty) || qty <= 0) {
+        fail(opts.invalidCode);
+      }
+      const material = db.materials.find((m) => m.code === code);
+      if (!material) fail(opts.notFoundCode, `material not found: ${code}`);
+      if (opts.expectedType && material.type !== opts.expectedType) {
+        fail(opts.wrongTypeCode!, `not ${opts.expectedType}: ${code}`);
+      }
+      return { code, qty };
+    });
+  }
+
   const handlers: Partial<Record<CommandType, CommandHandler>> = {
     // ── 2xxx 采购 ──
     "po.create": (ctx, args, db) => {
@@ -233,17 +266,12 @@ export function createEngineService(
         ?? fail(ERROR_CODE.PO_SUPPLIER_NOT_FOUND, `supplier not in dictionary: ${supplierName.trim()}`);
       if (!Array.isArray(a.lines) || a.lines.length === 0) fail(ERROR_CODE.PO_LINES_EMPTY);
       // 字段级校验先行（§3 create 约定）：引用存在、数量 > 0、物料类型匹配（仅采原料）
-      const lines = (a.lines as unknown[]).map((raw) => {
-        const line = raw as Record<string, unknown>;
-        const materialCode = line["materialCode"];
-        const qty = line["qty"];
-        if (typeof materialCode !== "string" || typeof qty !== "number" || !Number.isFinite(qty) || qty <= 0) {
-          fail(ERROR_CODE.PO_LINE_INVALID);
-        }
-        const material = db.materials.find((m) => m.code === materialCode);
-        if (!material) fail(ERROR_CODE.PO_MATERIAL_NOT_FOUND, `material not found: ${materialCode}`);
-        if (material.type !== "raw") fail(ERROR_CODE.PO_MATERIAL_NOT_RAW, `not raw: ${materialCode}`);
-        return { materialCode, qty };
+      const lines = readOrderLines(a.lines, db, {
+        codeField: "materialCode",
+        expectedType: "raw",
+        invalidCode: ERROR_CODE.PO_LINE_INVALID,
+        notFoundCode: ERROR_CODE.PO_MATERIAL_NOT_FOUND,
+        wrongTypeCode: ERROR_CODE.PO_MATERIAL_NOT_RAW,
       });
       db.seq.po += 1;
       const id = `PO-${String(db.seq.po).padStart(4, "0")}`;
@@ -252,7 +280,7 @@ export function createEngineService(
         id,
         supplier: supplier.name,
         shipFrom: { ...supplier.address }, // 发货地址快照（d9 GIS 动线起点）：随单冻结，字典后续改址不影响历史单据
-        lines: lines.map((l) => ({ materialCode: l.materialCode, qty: l.qty, receivedQty: 0, price: 0 })),
+        lines: lines.map((l) => ({ materialCode: l.code, qty: l.qty, receivedQty: 0, price: 0 })),
         status: "pending", // 待审核（D19）
         reviewedBy: null,
         approvedAt: null,
@@ -273,21 +301,16 @@ export function createEngineService(
       const supplier = db.suppliers.find((s) => s.name === supplierName.trim())
         ?? fail(ERROR_CODE.PO_SUPPLIER_NOT_FOUND, `supplier not in dictionary: ${supplierName.trim()}`);
       if (!Array.isArray(a.lines) || a.lines.length === 0) fail(ERROR_CODE.PO_LINES_EMPTY);
-      const lines = (a.lines as unknown[]).map((raw) => {
-        const line = raw as Record<string, unknown>;
-        const materialCode = line["materialCode"];
-        const qty = line["qty"];
-        if (typeof materialCode !== "string" || typeof qty !== "number" || !Number.isFinite(qty) || qty <= 0) {
-          fail(ERROR_CODE.PO_LINE_INVALID);
-        }
-        const material = db.materials.find((m) => m.code === materialCode);
-        if (!material) fail(ERROR_CODE.PO_MATERIAL_NOT_FOUND, `material not found: ${materialCode}`);
-        if (material.type !== "raw") fail(ERROR_CODE.PO_MATERIAL_NOT_RAW, `not raw: ${materialCode}`);
-        return { materialCode, qty };
+      const lines = readOrderLines(a.lines, db, {
+        codeField: "materialCode",
+        expectedType: "raw",
+        invalidCode: ERROR_CODE.PO_LINE_INVALID,
+        notFoundCode: ERROR_CODE.PO_MATERIAL_NOT_FOUND,
+        wrongTypeCode: ERROR_CODE.PO_MATERIAL_NOT_RAW,
       });
       po.supplier = supplier.name;
       po.shipFrom = { ...supplier.address }; // 编辑重归待审核时按字典重新快照（2026-12-22）
-      po.lines = lines.map((l) => ({ materialCode: l.materialCode, qty: l.qty, receivedQty: 0, price: 0 })); // 收发/价格清零（D21）
+      po.lines = lines.map((l) => ({ materialCode: l.code, qty: l.qty, receivedQty: 0, price: 0 })); // 收发/价格清零（D21）
       po.status = "pending"; // 编辑（含 rejected）重归待审核（D21）——转移表只是守卫，handler 须自行落状态
       po.approvedAt = null; // 重归待审核：审核通过时间清空（D24）
       bump(po);
@@ -352,17 +375,12 @@ export function createEngineService(
       const a = (args ?? {}) as { customer?: unknown; lines?: unknown };
       if (typeof a.customer !== "string" || a.customer.trim() === "") fail(ERROR_CODE.VALIDATION, "customer required");
       if (!Array.isArray(a.lines) || a.lines.length === 0) fail(ERROR_CODE.VALIDATION, "lines must not be empty");
-      const lines = (a.lines as unknown[]).map((raw) => {
-        const line = raw as Record<string, unknown>;
-        const productCode = line["productCode"];
-        const qty = line["qty"];
-        if (typeof productCode !== "string" || typeof qty !== "number" || !Number.isFinite(qty) || qty <= 0) {
-          fail(ERROR_CODE.SO_QTY_INVALID);
-        }
-        const material = db.materials.find((m) => m.code === productCode);
-        if (!material) fail(ERROR_CODE.SO_PRODUCT_NOT_FOUND, `product not found: ${productCode}`);
-        if (material.type !== "finished") fail(ERROR_CODE.SO_PRODUCT_NOT_FINISHED, `not finished: ${productCode}`);
-        return { productCode, qty };
+      const lines = readOrderLines(a.lines, db, {
+        codeField: "productCode",
+        expectedType: "finished",
+        invalidCode: ERROR_CODE.SO_QTY_INVALID,
+        notFoundCode: ERROR_CODE.SO_PRODUCT_NOT_FOUND,
+        wrongTypeCode: ERROR_CODE.SO_PRODUCT_NOT_FINISHED,
       });
       db.seq.so += 1;
       const id = `SO-${String(db.seq.so).padStart(4, "0")}`;
@@ -370,7 +388,7 @@ export function createEngineService(
       db.salesOrders.push({
         id,
         customer: a.customer.trim(),
-        lines: lines.map((l) => ({ productCode: l.productCode, qty: l.qty, shippedQty: 0, price: 0 })),
+        lines: lines.map((l) => ({ productCode: l.code, qty: l.qty, shippedQty: 0, price: 0 })),
         status: "pending", // 待审核（D19）
         reviewedBy: null,
         approvedAt: null,
@@ -386,20 +404,15 @@ export function createEngineService(
       const so = findOr404(db.salesOrders, targetIdOf(a), "so");
       if (typeof a.customer !== "string" || a.customer.trim() === "") fail(ERROR_CODE.VALIDATION, "customer required");
       if (!Array.isArray(a.lines) || a.lines.length === 0) fail(ERROR_CODE.VALIDATION, "lines must not be empty");
-      const lines = (a.lines as unknown[]).map((raw) => {
-        const line = raw as Record<string, unknown>;
-        const productCode = line["productCode"];
-        const qty = line["qty"];
-        if (typeof productCode !== "string" || typeof qty !== "number" || !Number.isFinite(qty) || qty <= 0) {
-          fail(ERROR_CODE.SO_QTY_INVALID);
-        }
-        const material = db.materials.find((m) => m.code === productCode);
-        if (!material) fail(ERROR_CODE.SO_PRODUCT_NOT_FOUND, `product not found: ${productCode}`);
-        if (material.type !== "finished") fail(ERROR_CODE.SO_PRODUCT_NOT_FINISHED, `not finished: ${productCode}`);
-        return { productCode, qty };
+      const lines = readOrderLines(a.lines, db, {
+        codeField: "productCode",
+        expectedType: "finished",
+        invalidCode: ERROR_CODE.SO_QTY_INVALID,
+        notFoundCode: ERROR_CODE.SO_PRODUCT_NOT_FOUND,
+        wrongTypeCode: ERROR_CODE.SO_PRODUCT_NOT_FINISHED,
       });
       so.customer = a.customer.trim();
-      so.lines = lines.map((l) => ({ productCode: l.productCode, qty: l.qty, shippedQty: 0, price: 0 })); // 清零（D21）
+      so.lines = lines.map((l) => ({ productCode: l.code, qty: l.qty, shippedQty: 0, price: 0 })); // 清零（D21）
       so.status = "pending"; // 编辑重归待审核（D21）
       so.approvedAt = null;
       bump(so);
@@ -696,18 +709,11 @@ export function createEngineService(
         fail(ERROR_CODE.ECO_PRODUCT_INVALID, `not a finished product: ${String(a.productCode)}`);
       }
       if (!Array.isArray(a.newLines) || a.newLines.length === 0) fail(ERROR_CODE.ECO_LINE_INVALID);
-      const newLines = (a.newLines as unknown[]).map((raw) => {
-        const line = raw as Record<string, unknown>;
-        const materialCode = line["materialCode"];
-        const qty = line["qty"];
-        if (typeof materialCode !== "string" || typeof qty !== "number" || !Number.isFinite(qty) || qty <= 0) {
-          fail(ERROR_CODE.ECO_LINE_INVALID);
-        }
-        if (!db.materials.some((m) => m.code === materialCode)) {
-          fail(ERROR_CODE.ECO_LINE_INVALID, `material not found: ${materialCode}`);
-        }
-        return { materialCode, qty } as BomLine;
-      });
+      const newLines = readOrderLines(a.newLines, db, {
+        codeField: "materialCode",
+        invalidCode: ERROR_CODE.ECO_LINE_INVALID,
+        notFoundCode: ERROR_CODE.ECO_LINE_INVALID,
+      }).map((l) => ({ materialCode: l.code, qty: l.qty })) as BomLine[];
       // 无实质变更即拦在创建（D31）：与该产品当前 active 版本明细完全相同 → 6003（无 active BOM 跳过，无从比对）；
       // submit 的同名守卫保留为基线漂移后巧合相同的兜底
       const activeAtCreate = activeBomOf(db, a.productCode);

@@ -1,6 +1,9 @@
 // 领域实体类型全集 —— 领域文档 §2 的代码化（权威类型处，其余层只能引用不得重定义）。
 // 枚举一律 string 字面量联合 + 常量数组；BOM 生效后不可变（I7）→ 全 readonly。
 
+/** 账户手机号格式（D33）：登录四要素（auth）与 user.create/update（engine）共用同一校验——单一来源 */
+export const PHONE_PATTERN = /^1[3-9]\d{9}$/;
+
 export type MaterialType = "raw" | "finished";
 
 export interface Material {
