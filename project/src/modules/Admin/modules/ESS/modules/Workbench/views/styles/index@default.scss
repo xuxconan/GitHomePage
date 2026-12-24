@@ -1,0 +1,77 @@
+// 个人工作台页样式（S4）：问候区 + 卡片分段 + 快捷入口按钮组；颜色一律消费主题变量。
+@use "../../../../../../styles/page.scss";
+
+.wb {
+  &__greet {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+    padding: 20px 24px;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: var(--color-card);
+    box-shadow: var(--shadow-accent);
+  }
+
+  &__hello {
+    margin: 0 0 4px;
+    font-size: 20px;
+    color: var(--color-text);
+  }
+
+  &__date {
+    margin: 0;
+    font-size: 13px;
+    color: var(--color-text-dim);
+  }
+
+  &__quick {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  &__quick-btn {
+    padding: 6px 16px;
+    border: 1px solid var(--color-border);
+    border-radius: 4px;
+    background: transparent;
+    font-size: 13px;
+    color: var(--color-accent);
+    cursor: pointer;
+
+    &:hover {
+      border-color: var(--color-border-accent);
+      background: var(--color-accent-soft);
+    }
+  }
+
+  &__card {
+    margin-bottom: 16px;
+    padding: 16px;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    background: var(--color-card);
+  }
+
+  &__card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+
+  &__card-title {
+    margin: 0;
+    font-size: 15px;
+    color: var(--color-text);
+  }
+
+  &__card-sub {
+    font-size: 12px;
+    color: var(--color-text-dim);
+  }
+}

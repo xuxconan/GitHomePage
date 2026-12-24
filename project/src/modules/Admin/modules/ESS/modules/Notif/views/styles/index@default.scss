@@ -1,0 +1,65 @@
+// 通知中心页样式（S4）：列表骨架复用 doc-list；本文件承载未读高亮/详情键值/操作区私有样式，
+// 颜色一律消费主题变量（语义色例外同 StatusBadge）。
+@use "../../../../../../styles/page.scss";
+
+.notif {
+  &__read {
+    color: var(--color-text-dim);
+
+    &.is-unread {
+      color: var(--color-accent);
+      font-weight: 600;
+    }
+  }
+
+  &__meta {
+    margin: 0 0 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+
+    div {
+      display: flex;
+      gap: 12px;
+    }
+
+    dt {
+      flex: 0 0 72px;
+      color: var(--color-text-dim);
+    }
+
+    dd {
+      margin: 0;
+      color: var(--color-text);
+
+      &.is-unread {
+        font-weight: 600;
+      }
+    }
+  }
+
+  &__ops {
+    display: flex;
+    gap: 8px;
+  }
+
+  &__op {
+    padding: 6px 16px;
+    border: 1px solid var(--color-border);
+    border-radius: 4px;
+    background: transparent;
+    font-size: 13px;
+    color: var(--color-text);
+    cursor: pointer;
+
+    &.is-primary {
+      border-color: var(--color-border-accent);
+      color: var(--color-accent);
+    }
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+  }
+}

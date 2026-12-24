@@ -19,7 +19,9 @@ const isRoot = computed(() => route.name === "admin");
 // ERP 管理员不再看到点开 404 的 MES/PLM 入口；超管经通配全部可见。
 // S0（2026-12-24）用户裁决：HRM 的账户/角色/权限管理本质是系统管理——整系统更名 SYS 并移至末位；
 // 原位置留占位 HRM（单页静态"规划中"，可见群体与更名前一致）。入口顺序即本数组顺序。
+// S4（2026-12-25）用户裁决：ESS 员工自助（个人工作台 + 消息通知）插最前位——全员可见（S3 种子已授予）。
 const ALL_ENTRIES = [
+  { label: "ESS", desc: "员工自助", to: "/admin/ess", permission: "menu:portal" },
   { label: "ERP", desc: "企业资源计划", to: "/admin/erp", permission: "menu:erp" },
   { label: "MES", desc: "制造执行系统", to: "/admin/mes", permission: "menu:mes" },
   { label: "PLM", desc: "产品生命周期管理", to: "/admin/plm", permission: "menu:plm" },

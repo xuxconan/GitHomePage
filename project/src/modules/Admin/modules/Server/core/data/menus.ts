@@ -28,6 +28,38 @@ export interface MenuNode {
 
 export const MENU_TREE: readonly MenuNode[] = [
   {
+    // ESS · 员工自助（S4，2026-12-25）：个人工作台 + 消息通知——全员可见（S3 权限目录/种子已就绪）；
+    // 入口置于最前（用户裁决）。通知数据接口与 notif.* 命令免权限点（self-scope），页面点只把守菜单。
+    name: "ESS · 员工自助",
+    permission: "menu:portal",
+    children: [
+      {
+        name: "工作台",
+        permission: "menu:portal-workbench",
+        children: [
+          {
+            name: "个人工作台",
+            permission: "workbench:view",
+            route: { path: "ess/workbench", name: "ess-workbench", component: "ESS/modules/Workbench/views/Workbench.vue" },
+            isPage: true,
+          },
+        ],
+      },
+      {
+        name: "消息通知",
+        permission: "menu:portal-notif",
+        children: [
+          {
+            name: "通知中心",
+            permission: "notif:view",
+            route: { path: "ess/notif/center", name: "ess-notif-center", component: "ESS/modules/Notif/views/Center.vue" },
+            isPage: true,
+          },
+        ],
+      },
+    ],
+  },
+  {
     name: "ERP · 企业资源计划",
     permission: "menu:erp",
     children: [

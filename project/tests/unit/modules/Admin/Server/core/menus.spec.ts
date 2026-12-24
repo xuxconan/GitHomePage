@@ -10,10 +10,18 @@ const pageNames = (nodes: readonly MenuNode[]): string[] =>
   nodes.flatMap((n) => (n.children ? pageNames(n.children) : [n.name]));
 
 describe("filterMenus 权限过滤（纯函数）", () => {
-  it("超管 [\"*\"] 直通：25 个页面全可见、七系统组齐全（S2 起 SYS 增交易监控/操作日志两组）", () => {
+  it("超管 [\"*\"] 直通：27 个页面全可见、八系统组齐全（S4 起 ESS 员工自助入列，入口最前）", () => {
     const out = filterMenus(MENU_TREE, ["*"]);
-    expect(out).toHaveLength(7);
-    expect(pageNames(out)).toHaveLength(25);
+    expect(out).toHaveLength(8);
+    expect(pageNames(out)).toHaveLength(27);
+  });
+
+  it("ESS 子树（S4）：工作台/消息通知两组各 1 页；全员可见点（种子经 PORTAL_SHOWCASE 授予）", () => {
+    const ess = MENU_TREE.filter((n) => n.permission === "menu:portal");
+    expect(ess[0]!.children).toHaveLength(2);
+    expect(pageNames(ess)).toEqual(["个人工作台", "通知中心"]);
+    const out = filterMenus(ess, ["menu:portal", "menu:portal-workbench", "workbench:view", "menu:portal-notif", "notif:view"]);
+    expect(pageNames(out)).toEqual(["个人工作台", "通知中心"]);
   });
 
   it("受限角色：仅保留授权页面与可达组（自底向上裁剪）", () => {
@@ -67,9 +75,9 @@ describe("filterMenus 权限过滤（纯函数）", () => {
     expect(out).toHaveLength(0);
   });
 
-  it("菜单表完整性：25 页面、组权限点均在权限目录清单（三类零遗漏）", () => {
+  it("菜单表完整性：27 页面、组权限点均在权限目录清单（三类零遗漏）", () => {
     const pages = pageNames(MENU_TREE);
-    expect(pages).toHaveLength(25);
+    expect(pages).toHaveLength(27);
     const perms = new Set<string>(PERMISSION_CATALOG.map((p) => p.code));
     const walk = (nodes: readonly MenuNode[]): void => {
       for (const n of nodes) {
@@ -97,6 +105,6 @@ describe("auth.menus 集成（token 语义）", () => {
     await loginAdmin(h.core);
     const r = await call(h.core, "auth.menus");
     expect(r.body?.code).toBe(0);
-    expect(pageNames(r.body!.data as MenuNode[])).toHaveLength(25);
+    expect(pageNames(r.body!.data as MenuNode[])).toHaveLength(27);
   });
 });
