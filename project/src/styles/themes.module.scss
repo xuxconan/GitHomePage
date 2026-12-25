@@ -1,12 +1,15 @@
 // 子系统主题色板（架构文档 tokens 机制扩展）：
-// 四子系统与主界面**同基调**——完全相同的饱和度（43%）与明度（52%），仅色相旋转：
-//   主界面绿 150°（:root 默认，权威定义在 index.scss）→ ERP 蓝 205° / MES 橙 30° / PLM 紫 262° / SYS 玫红 335°
-// 彼此色相距离均 ≥ 40°，保证可辨识（themes.spec 数学断言把守）。
+// 全部子系统与主界面**同基调**——完全相同的饱和度（43%）与明度（52%），仅色相旋转：
+//   主界面绿 150°（:root 默认，权威定义在 index.scss）→ ERP 蓝 205 / MES 橙 30 / PLM 紫 262 / SYS 玫红 335
+//   / ESS 青绿 90 / DTWIN 金 60 / GIS 朱红 5 / HRM 品红 300（S5.5，2026-12-25 用户裁决）
+// **规则（S5.5 修订）**：主题色 = 子系统的记忆点——①每个子系统与主界面环形距离 ≥ 40°（硬约束，
+//   themes.spec 把守）；②子系统之间同族可放宽（≥ 25° 防重色即可，如 DTWIN 金 ~ MES 橙 30°、GIS 朱红 ~ SYS 玫红 30°）；
+//   ③**全部子系统无例外配主题**（含 DTWIN/GIS 与 HRM 占位——规则一致，不存"回退主界面"的特例系统）。
 // 使用约定（v1.2-r10 整页换肤）：theme class 由 App.vue 挂到 **document.body**（按 route.meta.sysPath），
 // CSS 变量级联覆盖全局——导航栏、页面背景、卡片、侧边栏整页随子系统换色（记忆点）；
 // 组件内一律消费 var(--color-*)，禁止硬编码主题色（语义色除外，如 StatusBadge success/warning/danger）。
-// 无主题键的系统（DTWIN/GIS 与 S0 占位 HRM）：theme class 照挂但无对应变量 → 自然回退主界面绿（无害）。
-// S0（2026-12-24）：原 hrm 键随系统更名改 sys（玫红 335° 由 SYS 继承）。
+// S0（2026-12-24）：原 hrm 键随系统更名改 sys（玫红 335° 由 SYS 继承）；HRM 品红 300° 为占位页新配，
+// 真人力资源系统落地时直接继承（如需换色只改本文件 + themes.spec 约定行）。
 // 背景三件（bg/bg-soft/mask）随主题色相：与主界面背景同 S/L 仅转色相，深色基调不变、色感随主题。
 // :export 供 JS 侧取值（如 BaseChart 使用方组装图表色、spec 数学断言），与 CSS 变量同源。
 @use "sass:map";
@@ -17,6 +20,10 @@ $themes: (
   mes: (hue: 30, accent: #b98550, strong: #d1ad8a), // 橙   hsl(30, 43%, 52%)
   plm: (hue: 262, accent: #7750b9, strong: #a48ad0), // 紫   hsl(262, 43%, 52%)
   sys: (hue: 335, accent: #b9507c, strong: #d18aa8), // 玫红 hsl(335, 43%, 52%)
+  ess: (hue: 90, accent: #85b950, strong: #add08a), // 青绿 hsl(90, 43%, 52%)
+  dtwin: (hue: 60, accent: #b9b950, strong: #d0d08a), // 金   hsl(60, 43%, 52%)
+  gis: (hue: 5, accent: #b95950, strong: #d0938a), // 朱红 hsl(5, 43%, 52%)
+  hrm: (hue: 300, accent: #b950b9, strong: #d08ad0), // 品红 hsl(300, 43%, 52%)
 );
 
 @each $name, $colors in $themes {
@@ -56,4 +63,20 @@ $themes: (
   sys-strong: map.get(map.get($themes, "sys"), "strong");
   sys-bg: hsl(map.get(map.get($themes, "sys"), "hue"), 25%, 8%);
   sys-bg-soft: hsl(map.get(map.get($themes, "sys"), "hue"), 30%, 14%);
+  ess-accent: map.get(map.get($themes, "ess"), "accent");
+  ess-strong: map.get(map.get($themes, "ess"), "strong");
+  ess-bg: hsl(map.get(map.get($themes, "ess"), "hue"), 25%, 8%);
+  ess-bg-soft: hsl(map.get(map.get($themes, "ess"), "hue"), 30%, 14%);
+  dtwin-accent: map.get(map.get($themes, "dtwin"), "accent");
+  dtwin-strong: map.get(map.get($themes, "dtwin"), "strong");
+  dtwin-bg: hsl(map.get(map.get($themes, "dtwin"), "hue"), 25%, 8%);
+  dtwin-bg-soft: hsl(map.get(map.get($themes, "dtwin"), "hue"), 30%, 14%);
+  gis-accent: map.get(map.get($themes, "gis"), "accent");
+  gis-strong: map.get(map.get($themes, "gis"), "strong");
+  gis-bg: hsl(map.get(map.get($themes, "gis"), "hue"), 25%, 8%);
+  gis-bg-soft: hsl(map.get(map.get($themes, "gis"), "hue"), 30%, 14%);
+  hrm-accent: map.get(map.get($themes, "hrm"), "accent");
+  hrm-strong: map.get(map.get($themes, "hrm"), "strong");
+  hrm-bg: hsl(map.get(map.get($themes, "hrm"), "hue"), 25%, 8%);
+  hrm-bg-soft: hsl(map.get(map.get($themes, "hrm"), "hue"), 30%, 14%);
 }

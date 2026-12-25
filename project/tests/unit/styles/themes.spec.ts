@@ -1,6 +1,7 @@
-// 子系统主题色板数学断言（themes.module.scss 设计规则）：
-// 四子系统与主界面同基调（同饱和度/明度）、彼此与主色可辨识（环形色相距离 ≥ 40°）。
-// 色值单一事实源 = themes.module.scss 的 :export（vite SCSS 模块导出），本文件不复制色值。
+// 子系统主题色板数学断言（themes.module.scss 设计规则，S5.5 修订口径）：
+// 八子系统与主界面同基调（同饱和度/明度）；主题色 = 子系统记忆点——
+// ①硬约束：每个子系统 vs 主界面环形色相距离 ≥ 40°；②子系统两两同族可放宽（≥ 25° 防重色）；
+// ③全部子系统无例外配主题。色值单一事实源 = themes.module.scss 的 :export，本文件不复制色值。
 import { describe, expect, it } from "vitest";
 
 import themes from "@/styles/themes.module.scss";
@@ -19,7 +20,13 @@ const ACCENTS: Record<string, string> = {
   mes: pick("mes", "accent"),
   plm: pick("plm", "accent"),
   sys: pick("sys", "accent"),
+  ess: pick("ess", "accent"),
+  dtwin: pick("dtwin", "accent"),
+  gis: pick("gis", "accent"),
+  hrm: pick("hrm", "accent"),
 };
+
+const SUBSYSTEMS = ["erp", "mes", "plm", "sys", "ess", "dtwin", "gis", "hrm"] as const;
 
 function hexToHsl(hex: string): { h: number; s: number; l: number } {
   const m = hex.replace("#", "");
@@ -58,52 +65,58 @@ const pickHsl = (name: string, kind: "bg" | "bg-soft"): { h: number; s: number; 
   return { h: Number(m[1]), s: Number(m[2]), l: Number(m[3]) };
 };
 
-const EXPECTED_HUES: Record<string, number> = { erp: 205, mes: 30, plm: 262, sys: 335 };
+const EXPECTED_HUES: Record<string, number> = { erp: 205, mes: 30, plm: 262, sys: 335, ess: 90, dtwin: 60, gis: 5, hrm: 300 };
 
-describe("子系统主题色板（同基调异色相）", () => {
-  it(":export 与四主题全部导出且为合法 hex", () => {
-    for (const name of ["erp", "mes", "plm", "sys"] as const) {
+describe("子系统主题色板（同基调异色相，S5.5 口径）", () => {
+  it(":export 与八主题全部导出且为合法 hex", () => {
+    for (const name of SUBSYSTEMS) {
       expect(ACCENTS[name]).toMatch(/^#[0-9a-fA-F]{6}$/);
     }
   });
 
-  it("四子系统主题色互不相同、且与主界面色不同", () => {
+  it("八子系统主题色互不相同、且与主界面色不同", () => {
     const values = NAMES.map((n) => ACCENTS[n]!.toLowerCase());
     expect(new Set(values).size).toBe(values.length);
   });
 
   it("同基调：各主题饱和度/明度与主界面一致（|ΔS| ≤ 2、|ΔL| ≤ 2）", () => {
     const base = hexToHsl(ACCENTS.default!);
-    for (const name of ["erp", "mes", "plm", "sys"] as const) {
+    for (const name of SUBSYSTEMS) {
       const { s, l } = hexToHsl(ACCENTS[name]!);
       expect(Math.abs(s - base.s)).toBeLessThanOrEqual(2);
       expect(Math.abs(l - base.l)).toBeLessThanOrEqual(2);
     }
   });
 
-  it("可辨识：任意两主题（含主界面）环形色相距离 ≥ 40°", () => {
-    for (let i = 0; i < NAMES.length; i += 1) {
-      for (let j = i + 1; j < NAMES.length; j += 1) {
-        const a = hexToHsl(ACCENTS[NAMES[i]!]!);
-        const b = hexToHsl(ACCENTS[NAMES[j]!]!);
-        expect(hueDistance(a.h, b.h)).toBeGreaterThanOrEqual(40);
+  it("记忆点（硬约束）：每个子系统 vs 主界面环形色相距离 ≥ 40°", () => {
+    const mainHue = hexToHsl(ACCENTS.default!).h;
+    for (const name of SUBSYSTEMS) {
+      expect(hueDistance(mainHue, hexToHsl(ACCENTS[name]!).h)).toBeGreaterThanOrEqual(40);
+    }
+  });
+
+  it("子系统两两可辨（同族放宽口径）：环形色相距离 ≥ 25°（防重色下限）", () => {
+    for (let i = 0; i < SUBSYSTEMS.length; i += 1) {
+      for (let j = i + 1; j < SUBSYSTEMS.length; j += 1) {
+        const a = hexToHsl(ACCENTS[SUBSYSTEMS[i]!]!).h;
+        const b = hexToHsl(ACCENTS[SUBSYSTEMS[j]!]!).h;
+        expect(hueDistance(a, b)).toBeGreaterThanOrEqual(25);
       }
     }
   });
 
-  it("约定色相：ERP 蓝 205 / MES 橙 30 / PLM 紫 262 / SYS 玫红 335（±3° 容差）", () => {
-    const expected: Record<string, number> = { erp: 205, mes: 30, plm: 262, sys: 335 };
-    for (const [name, hue] of Object.entries(expected)) {
+  it("约定色相：ERP 蓝 205 / MES 橙 30 / PLM 紫 262 / SYS 玫红 335 / ESS 青绿 90 / DTWIN 金 60 / GIS 朱红 5 / HRM 品红 300（±3° 容差）", () => {
+    for (const [name, hue] of Object.entries(EXPECTED_HUES)) {
       expect(Math.abs(hexToHsl(ACCENTS[name]!).h - hue)).toBeLessThanOrEqual(3);
     }
   });
 });
 
 describe("背景三件 token（v1.2-r10 整页换肤）", () => {
-  it("同基调：四主题背景 S/L 一致（bg 25/8、bg-soft 30/14，容差 ±1），仅色相随主题", () => {
+  it("同基调：八主题背景 S/L 一致（bg 25/8、bg-soft 30/14，容差 ±1），仅色相随主题", () => {
     for (const kind of ["bg", "bg-soft"] as const) {
       const base = pickHsl("erp", kind);
-      for (const name of ["mes", "plm", "sys"] as const) {
+      for (const name of ["mes", "plm", "sys", "ess", "dtwin", "gis", "hrm"] as const) {
         const cur = pickHsl(name, kind);
         expect(Math.abs(cur.s - base.s)).toBeLessThanOrEqual(1);
         expect(Math.abs(cur.l - base.l)).toBeLessThanOrEqual(1);
@@ -115,12 +128,12 @@ describe("背景三件 token（v1.2-r10 整页换肤）", () => {
     }
   });
 
-  it("背景色相随主题约定色相（±3°）且互可辨识（环形距离 ≥ 40°）", () => {
-    const hues = (["erp", "mes", "plm", "sys"] as const).map((n) => pickHsl(n, "bg").h);
-    (["erp", "mes", "plm", "sys"] as const).forEach((name, i) => {
+  it("背景色相随主题约定色相（±3°）且互可辨识（同族放宽口径：环形距离 ≥ 25°）", () => {
+    const hues = SUBSYSTEMS.map((n) => pickHsl(n, "bg").h);
+    SUBSYSTEMS.forEach((name, i) => {
       expect(Math.abs(hues[i]! - EXPECTED_HUES[name]!)).toBeLessThanOrEqual(3);
       for (let j = i + 1; j < hues.length; j += 1) {
-        expect(hueDistance(hues[i]!, hues[j]!)).toBeGreaterThanOrEqual(40);
+        expect(hueDistance(hues[i]!, hues[j]!)).toBeGreaterThanOrEqual(25);
       }
     });
   });
