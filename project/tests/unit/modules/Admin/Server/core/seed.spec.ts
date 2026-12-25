@@ -9,7 +9,8 @@ import {
   DEMO_PASSWORD_HASH,
   buildSeedDb,
 } from "@/modules/Admin/modules/Server/core/data/seed";
-import { PERMISSION_CATALOG, PERMISSION_MAP } from "@/modules/Admin/modules/Server/core/domain/permissions";
+import { PERMISSION_CATALOG, PERMISSION_MAP, subtreeOf } from "@/modules/Admin/modules/Server/core/domain/permissions";
+import type { Employee } from "@/modules/Admin/modules/Server/core";
 import { sha256Hash } from "@/modules/Admin/modules/Server/core/security/hash";
 
 describe("seed 种子数据", () => {
@@ -58,22 +59,23 @@ describe("seed 种子数据", () => {
     expect(db.equipments.every((e) => e.status === "idle" && e.workOrderId === null)).toBe(true);
   });
 
-  it("账户：9 个（admin + 8 个演示账户），手机号自 18500000000 递增，admin 绑定 superadmin", () => {
-    expect(db.users).toHaveLength(9);
+  it("账户：11 个（admin + 10 个演示账户，H1 增人事管理员/专员），手机号自 18500000000 递增，admin 绑定 superadmin", () => {
+    expect(db.users).toHaveLength(11);
     const admin = db.users[0];
     expect(admin?.username).toBe("admin");
     expect(admin?.phone).toBe("18500000000");
     expect(admin?.roleIds).toEqual(["role-superadmin"]);
     expect(admin?.passwordHash).toBe(ADMIN_PASSWORD_HASH);
     expect(admin?.passwordCipher).toBe(ADMIN_PASSWORD_CIPHER);
-    expect(db.users.every((u, i) => u.phone === `1850000000${i}`)).toBe(true);
+    expect(db.users.slice(0, 10).every((u, i) => u.phone === `1850000000${i}`)).toBe(true);
+    expect(db.users[10]!.phone).toBe("18500000010"); // U-011 两位序号进位
     expect(db.users.slice(1).every((u) => u.passwordHash === DEMO_PASSWORD_HASH)).toBe(true);
     expect(db.users.slice(1).every((u) => u.passwordCipher === DEMO_PASSWORD_CIPHER)).toBe(true);
     expect(db.users.every((u) => !u.deleted)).toBe(true);
   });
 
-  it("角色：9 个，层级矩阵与数据范围符合 D37；超管通配全部", () => {
-    expect(db.roles).toHaveLength(9);
+  it("角色：11 个，层级矩阵与数据范围符合 D37（H1 增人事管理员/专员）；超管通配全部", () => {
+    expect(db.roles).toHaveLength(11);
     expect(db.roles.find((r) => r.id === "role-superadmin")).toMatchObject({
       permissions: ["*"],
       dataScope: "all",
@@ -88,6 +90,8 @@ describe("seed 种子数据", () => {
       "role-erp-clerk": 1,
       "role-mes-operator": 1,
       "role-plm-engineer": 1,
+      "role-hr-admin": 2, // 人事部两层（H1）：管理员持 HRM 子树
+      "role-hr-assistant": 1, // 职能基层：可接触系统（处理请假/申请等），v1 仅 ESS
     };
     for (const [id, level] of Object.entries(levels)) expect(db.roles.find((r) => r.id === id)?.level).toBe(level);
     expect(db.roles.find((r) => r.id === "role-erp-clerk")?.dataScope).toBe("own");
@@ -100,7 +104,7 @@ describe("seed 种子数据", () => {
   });
 
   it("序列与单据：从零起步，首单号 -0001 起", () => {
-    expect(db.seq).toEqual({ po: 0, so: 0, mo: 0, wo: 0, eco: 0, mv: 0, log: 0, nt: 0, u: 9, role: 0 });
+    expect(db.seq).toEqual({ po: 0, so: 0, mo: 0, wo: 0, eco: 0, mv: 0, log: 0, nt: 0, emp: 18, u: 11, role: 0 });
     expect(db.purchaseOrders).toEqual([]);
     expect(db.salesOrders).toEqual([]);
     expect(db.productionOrders).toEqual([]);
@@ -123,6 +127,44 @@ describe("种子角色矩阵（D32 全覆盖规则 / D34 权限目录）", () =>
     for (const r of staff) for (const p of superOnly) expect(perms(r.id)).not.toContain(p);
   });
 
+  it("HRM 准入收口（H1 用户裁决）：员工数据归人事部——部门管理员收回，业务经理（更上级）与人事管理员持有", () => {
+    expect(perms("role-ops-manager")).toContain("menu:hrm");
+    expect(perms("role-hr-admin")).toContain("menu:hrm");
+    for (const id of ["role-erp-admin", "role-mes-admin", "role-plm-admin"]) {
+      expect(perms(id)).not.toContain("menu:hrm");
+    }
+  });
+
+  it("部门/职位/雇员种子（H1）：8 部门 / 14 职位 / 18 雇员；职位恒叶子；账户持有者 rank ≥2（人事专员为职能基层例外）；车间工人无账户", () => {
+    expect(db.departments).toHaveLength(8);
+    expect(db.departments[0]).toMatchObject({ id: "DEP-01", name: "庐州智造厂", parentId: null });
+    expect(db.departments.every((d) => d.parentId === null || db.departments.some((p) => p.id === d.parentId))).toBe(true);
+    expect(db.positions).toHaveLength(14);
+    expect(db.positions.every((p) => db.departments.some((d) => d.id === p.deptId))).toBe(true); // 职位必须挂部门（叶子）
+    expect(db.employees).toHaveLength(18);
+    const positionById = new Map(db.positions.map((p) => [p.id, p]));
+    for (const e of db.employees) {
+      if (e.userId !== null) {
+        expect(db.users.some((u) => u.id === e.userId)).toBe(true); // 关联账户存在
+        const rank = positionById.get(e.positionId)!.rank;
+        if (rank === 1) expect(e.positionId).toBe("POS-14"); // rank1 有账户者仅人事专员（职能基层例外）
+        else expect(rank === 2 || rank === 3).toBe(true); // 有角色 = 主任以上
+      } else {
+        expect(positionById.get(e.positionId)!.rank).toBe(1); // 无账户者恒基层（车间工人）
+      }
+      expect(db.suppliers.some((sp) => sp.address.text === e.address.text)).toBe(true); // 地址出自世界观池
+      expect(e.age).toBeGreaterThanOrEqual(18);
+      expect(e.age).toBeLessThanOrEqual(50);
+      expect(e.photo).toBe(""); // 占位字段
+    }
+    // 映射抽检（用户裁决矩阵）：admin=厂长 / zhangsan=采购主任 / 何敏=人事管理员 / 苏晓=人事专员
+    const nameOf = (uid: string | null): Employee | undefined => db.employees.find((e) => e.userId === uid);
+    expect(nameOf("U-001")).toMatchObject({ positionId: "POS-01", deptId: "DEP-01" });
+    expect(nameOf("U-007")).toMatchObject({ positionId: "POS-04", deptId: "DEP-03" });
+    expect(nameOf("U-010")).toMatchObject({ name: "何敏", positionId: "POS-13" });
+    expect(nameOf("U-011")).toMatchObject({ name: "苏晓", positionId: "POS-14" });
+  });
+
   it("ESS 全员（S3）：8 个非超管角色各持 menu:portal 子树（工作台/消息通知，用户裁决同 DTWIN/GIS 先例）", () => {
     for (const r of staff) {
       for (const p of ["menu:portal", "menu:portal-workbench", "workbench:view", "menu:portal-notif", "notif:view"]) {
@@ -131,15 +173,24 @@ describe("种子角色矩阵（D32 全覆盖规则 / D34 权限目录）", () =>
     }
   });
 
-  it("管理类权限点只出现在层级 ≥ 2 的角色上；管理层都持有全部管理类权限点与权限目录查询（I17）", () => {
+  it("管理类权限点只出现在层级 ≥ 2 的角色上（I17）；管理类分域持有——SYS 归四管理角色、HRM 归人事+更上级（H1 准入收口）", () => {
     const management = PERMISSION_CATALOG.filter((p) => p.management).map((p) => p.code);
     for (const r of staff) {
       const held = management.filter((p) => perms(r.id).includes(p));
       if (r.level < 2) expect(held).toEqual([]);
     }
+    const sysManagement = management.filter((p) => (subtreeOf("menu:sys") as readonly string[]).includes(p));
+    const hrManagement = management.filter((p) => (subtreeOf("menu:hrm") as readonly string[]).includes(p));
     for (const id of ["role-ops-manager", "role-erp-admin", "role-mes-admin", "role-plm-admin"]) {
-      for (const p of management) expect(perms(id)).toContain(p);
+      for (const p of sysManagement) expect(perms(id)).toContain(p);
       expect(perms(id)).toContain("permission:list"); // 角色管理菜单的依赖
+    }
+    // HRM 准入收口（H1 用户裁决）：业务经理（更上级）+ 人事管理员持有；三部门管理员收回
+    for (const id of ["role-ops-manager", "role-hr-admin"]) {
+      for (const p of hrManagement) expect(perms(id)).toContain(p);
+    }
+    for (const id of ["role-erp-admin", "role-mes-admin", "role-plm-admin"]) {
+      for (const p of hrManagement) expect(perms(id)).not.toContain(p);
     }
   });
 

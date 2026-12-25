@@ -70,7 +70,7 @@ function loadDb(storage: StorageAdapter): FactoryDb | null {
       console.warn(`[core] 持久化数据版本 ${String(parsed.version)} 与当前版本 ${DB_VERSION} 不一致，已重建种子数据`);
       return null;
     }
-    // 形状校验覆盖 FactoryDb 全部 17 字段（A16）：此前只查 8 项——缺 shipments 时 advanceShipments 迭代
+    // 形状校验覆盖 FactoryDb 全部 20 字段（A16）：此前只查 8 项——缺 shipments 时 advanceShipments 迭代
     // undefined 每秒抛错、缺 seq 时单号变 "PO-NaN"，均不走种子重建自愈
     const okShape =
       parsed !== null && typeof parsed === "object" &&
@@ -81,6 +81,7 @@ function loadDb(storage: StorageAdapter): FactoryDb | null {
       Array.isArray(parsed.boms) && Array.isArray(parsed.ecos) &&
       Array.isArray(parsed.inventoryItems) && Array.isArray(parsed.movements) &&
       Array.isArray(parsed.operationLogs) && Array.isArray(parsed.notifications) &&
+      Array.isArray(parsed.departments) && Array.isArray(parsed.positions) && Array.isArray(parsed.employees) &&
       Array.isArray(parsed.shipments) &&
       Array.isArray(parsed.purchaseOrders) && Array.isArray(parsed.salesOrders) &&
       Array.isArray(parsed.productionOrders) && Array.isArray(parsed.workOrders);
@@ -276,6 +277,7 @@ export type {
   BomLine,
   BomStatus,
   DataScope,
+  Department,
   Eco,
   Equipment,
   FactoryDb,
@@ -283,10 +285,15 @@ export type {
   InventoryItem,
   InventoryMovement,
   Material,
+  Employee,
+  EmployeeEducation,
+  EmployeeGender,
   EmployeeProfile,
   Notification,
   NotificationKind,
   OperationLog,
+  Position,
+  PositionRank,
   ProductionOrder,
   PurchaseOrder,
   Role,
@@ -305,6 +312,7 @@ export type {
   BusinessResult,
   ChangePasswordArgs,
   CommandType,
+  EmpCreateArgs,
   ExchangeResponse,
   QueryListArgs,
   RoleSaveArgs,

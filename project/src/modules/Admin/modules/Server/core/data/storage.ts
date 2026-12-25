@@ -13,7 +13,7 @@ export const STORAGE_KEYS = {
 } as const;
 
 /** 版本号（FactoryDb.version，架构文档 §5）。v2（领域文档 D38）：Role.level、User.deleted 等新字段进入持久化形状；v3（D39）：User.passwordCipher；v4（v2.9/D43）：User.employeeNo、User.workStatus；v5（2026-12-22）：suppliers 供应商字典 + PurchaseOrder.shipFrom 地址快照（d9 GIS 物流数据基座）；v6（2026-12-23）：shipments 运货单（G4b 模拟运输进度）；版本不等于当前版本即重建种子，不写迁移 */
-export const DB_VERSION = 8;
+export const DB_VERSION = 9;
 
 export const localStorageAdapter: StorageAdapter = {
   get: (key) => window.localStorage.getItem(key),

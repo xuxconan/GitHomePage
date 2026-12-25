@@ -117,8 +117,8 @@ describe("eviction 容量越界压缩（OldestHistoryPolicy）", () => {
     expect(out.materials).toHaveLength(5);
     expect(out.boms).toHaveLength(3);
     expect(out.equipments).toHaveLength(3);
-    expect(out.users).toHaveLength(9);
-    expect(out.roles).toHaveLength(9);
+    expect(out.users).toHaveLength(11);
+    expect(out.roles).toHaveLength(11);
     expect(out.seq.po).toBe(before.seq.po); // 发号器不回退（无 id 复用）
   });
 

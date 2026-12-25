@@ -24,7 +24,8 @@ export type CommandType =
   | "eq.maintain" | "eq.resume"
   | "sys.reset"
   | "user.create" | "user.update" | "user.resetPassword" | "user.delete" | "user.revealPassword"
-  | "role.create" | "role.update" | "role.delete";
+  | "role.create" | "role.update" | "role.delete"
+  | "emp.create";
 
 /** 传输层方法：业务命令 + 免权限命令（三级清单见架构文档 §4.7）；
  *  notif.*（S3）：self-scope 免权限点、需登录态（沿 auth.changePassword 先例） */
@@ -121,6 +122,14 @@ export interface RoleSaveArgs {
 export interface ChangePasswordArgs {
   oldPassword: string;
   newPassword: string;
+}
+
+/** emp.create 入参（H1）：姓名/电话/部门/职位人工填；地址/年龄/性别/证书/学历/薪水服务端按规则随机生成 */
+export interface EmpCreateArgs {
+  name: string;
+  phone: string;
+  deptId: string;
+  positionId: string;
 }
 
 /** query.list 入参：资源名 ∈ QUERY_RESOURCES（见 query.service） */

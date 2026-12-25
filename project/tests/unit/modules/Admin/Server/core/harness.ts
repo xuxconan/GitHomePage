@@ -64,6 +64,8 @@ export const SEED_ACCOUNTS = {
   erpClerk: { username: "zhangsan", password: "123456", phone: "18500000006" }, // ERP 专员（层级 1，非管理层）
   mesOperator: { username: "lisi", password: "123456", phone: "18500000007" }, // MES 操作员（层级 1）
   plmEngineer: { username: "wangwu", password: "123456", phone: "18500000008" }, // PLM 工程师（层级 1）
+  hrAdmin: { username: "hemin", password: "123456", phone: "18500000009" }, // 人事管理员（H1，层级 2，持 HRM 子树）
+  hrAssistant: { username: "suxiao", password: "123456", phone: "18500000010" }, // 人事专员（H1 职能基层，可接触系统）
 } as const;
 
 export interface CallResult {

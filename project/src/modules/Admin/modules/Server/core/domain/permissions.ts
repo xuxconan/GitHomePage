@@ -122,17 +122,17 @@ const CATALOG_ROWS = [
   { code: "gis:view", name: "物流地图", parent: "menu:gis-map", kind: "page" },
   { code: "menu:gis-shipment", name: "运货管理", parent: "menu:gis", kind: "menu", dependsOn: ["shipment:list"] },
   { code: "shipment:list", name: "运货单列表", parent: "menu:gis-shipment", kind: "page" },
-  // ── 员工列表（d8 数字孪生宿舍展示的数据接口，2026-12-16）：权限点独立于 user:list——
-  //    暂投影未删除账户的 { id, displayName }（loadEmployees 数据源演示态），将来会有真正的雇员实体随占位 HRM 落地后迁入（d8 文档 §6.1）；
-  //    S0 更名后归挂 menu:sys（系统级数据点，与人力资源占位无关）
-  { code: "employee:list", name: "员工列表", parent: "menu:sys", kind: "api" },
-  // ── HRM 占位（S0，2026-12-24）：真人力资源系统规划中——仅一个静态占位页，保持入口可点可达
-  //    （空系统无页面时 registry 不注册路由，点击会落 403）。menu:hrm 维持管理类与既有授予
-  //    （4 个管理角色照旧持有），可见群体与更名前完全一致；整支子树管理类，角色编辑器中与管理点同进退。
-  //    日后 HR 功能（雇员档案/考勤/在岗状态）在此子树下填充，本占位页退役。
+  // ── HRM（H1，2026-12-25）：真人力资源系统落地——雇员主档/部门/职位三实体在此域。
+  //    准入规则（用户裁决）：员工数据由人事部门处理——其他部门管理员收回，仅"更上级的管理员"
+  //    （业务经理 level 3）与人事管理员持有；超管经通配天然可见。种子经 HR_SUBTREE 授予。
+  //    占位页（hr:view，S0）退役于 H2 客户端批；employee:list 自 menu:sys 归队本域（DTWIN 宿舍
+  //    数据接口与员工档案同源；投影含薪水，准入随 HRM 收口）。
   { code: "menu:hrm", name: "HRM 系统", parent: null, kind: "menu", management: true, dependsOn: ["hr:view"] },
   { code: "menu:hrm-home", name: "人力资源", parent: "menu:hrm", kind: "menu", management: true, dependsOn: ["hr:view"] },
   { code: "hr:view", name: "规划中（占位页）", parent: "menu:hrm-home", kind: "page", management: true },
+  { code: "employee:list", name: "员工列表", parent: "menu:hrm", kind: "api" },
+  { code: "emp:list", name: "员工档案", parent: "menu:hrm-home", kind: "page", management: true },
+  { code: "emp:create", name: "录入员工", parent: "menu:hrm-home", kind: "api", management: true },
   // ── ESS · 个人工作台（S3，2026-12-25）：全员可见（同 DTWIN/GIS 能力展示先例，种子经 subtreeOf 全员授予）——
   //    工作台/通知中心是个人视图，页面权限点只把守菜单可见性；通知数据接口（query notifications）与
   //    notif.* 自助命令免权限点（self-scope 恒按会话身份收窄，见 notification.service/query.service）
@@ -210,6 +210,7 @@ export const COMMAND_PERMISSION = {
   "role.create": "role:create",
   "role.update": "role:edit",
   "role.delete": "role:delete",
+  "emp.create": "emp:create", // H1：人事录入员工（随机展示字段服务端生成）
 } as const satisfies Record<CommandType, Permission>;
 
 /** 免登录方法（未登录语义，领域文档 §2.11；handshake 属传输层不在命令面）——transport 路由免 token 校验的唯一清单（v1.2-r20 消重） */

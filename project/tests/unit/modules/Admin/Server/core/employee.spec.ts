@@ -47,7 +47,7 @@ describe("运行期生成与查询投影（D43）", () => {
     expect(account.workStatus).toBe("on_duty");
   });
 
-  it("employees 投影（v2.9 扩展）每行携带 id/displayName/employeeNo/workStatus，含新建账户", async () => {
+  it("employees 投影（H1 切换真实体）每行携带 id/displayName/employeeNo/workStatus；user.create 同步'待分配'雇员行", async () => {
     const h = createTestCore();
     await loginAdmin(h.core);
     const created = await call(h.core, "user.create", {
@@ -57,17 +57,18 @@ describe("运行期生成与查询投影（D43）", () => {
 
     const list = await call(h.core, "query.list", { resource: "employees" });
     expect(list.body?.code).toBe(0);
-    const rows = list.body!.data as { id: string; displayName: string; employeeNo: string; workStatus: string }[];
-    expect(rows).toHaveLength(10); // 种子 9 + 新建 1（未删除账户全员）
-    const row = rows.find((r) => r.id === id)!;
+    const rows = list.body!.data as { id: string; displayName: string; employeeNo: string; workStatus: string; userId: string | null }[];
+    expect(rows).toHaveLength(19); // 种子 18 雇员（含 7 无账户工人）+ 新建账户同步行
+    const row = rows.find((r) => r.id === `EE-${String(19).padStart(4, "0")}`)!; // 同步行 = 最新发号
     expect(row.displayName).toBe("测试员");
-    expect(row.employeeNo).toBe(employeeNoOf(h.clock.now(), id));
+    expect(row.employeeNo).toBe(employeeNoOf(h.clock.now(), id)); // 与 User.employeeNo 双写同值（方案 B 过渡）
     expect(row.workStatus).toBe("on_duty");
+    expect(row.userId).toBe(id); // id 关联（用户裁决）
   });
 });
 
 describe("存储版本（D43 起）", () => {
-  it("DB_VERSION = 8：v5 suppliers 字典、v6 shipments、v7 operationLogs、v8 notifications 站内通知进入持久化形状（版本不等即重建种子）", () => {
-    expect(DB_VERSION).toBe(8);
+  it("DB_VERSION = 9：v5 suppliers 字典、v6 shipments、v7 operationLogs、v8 notifications、v9 部门/职位/雇员进入持久化形状（版本不等即重建种子）", () => {
+    expect(DB_VERSION).toBe(9);
   });
 });

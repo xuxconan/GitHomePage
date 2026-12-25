@@ -22,6 +22,9 @@ const QUERY_RESOURCES = [
   "movements",
   "operationLogs", // 操作日志（S1，仅超管：log:list 超管专属，无任何非超管消费方）
   "notifications", // 站内通知（S3）：免权限点需登录态（self-scope），恒按 recipientId = 当前会话过滤
+  "departments", // 部门树（H1 静态字典）：登录态可查（录入表单下拉用）
+  "positions", // 职位（H1 静态字典）：登录态可查
+  "employees", // 雇员主档（H1 真实体，employee:list 把守）：DTWIN 宿舍 + HR 档案页共用
   "purchaseOrders",
   "shipments",
   "salesOrders",
@@ -79,15 +82,11 @@ export function createQueryService() {
     if (name === "users") {
       return ok(db.users.map((u) => ({ id: u.id, displayName: u.displayName })));
     }
-    // 员工列表（d8 宿舍展示的数据接口，2026-12-16）：暂投影未删除账户（雇员 = 在职账户），
-    // 真正的雇员实体将来落地，接口与权限随迁（架构 r30 / d8 文档 §6.1）；不做管理范围过滤——宿舍展示的是公司全员。
-    // v2.9（D43）：投影扩为 { id, displayName, employeeNo, workStatus }——宿舍情况窗口显示姓名+工作状态、雇员详情卡显示姓名+工号
+    // 员工列表（H1 切换真实体，d8 §6.1 预告的"接口随迁"）：全字段投影（HR 档案页消费）并附
+    // displayName 兼容字段（DTWIN 宿舍零改动）。不做管理范围过滤（HR 全局视图，同审计先例）；
+    // 投影含薪水——敏感数据由 employee:list 把守（准入随 HRM 收口：人事 + 更上级 + 超管）
     if (name === "employees") {
-      return ok(
-        db.users
-          .filter((u) => u.deleted !== true)
-          .map((u) => ({ id: u.id, displayName: u.displayName, employeeNo: u.employeeNo, workStatus: u.workStatus })),
-      );
+      return ok(db.employees.map((e) => ({ ...e, displayName: e.name })));
     }
     const source = name === "accounts" ? db.users : name === "roles" ? db.roles : db[name as DbResource];
     let rows = source as unknown as ReadonlyArray<Record<string, unknown>>;

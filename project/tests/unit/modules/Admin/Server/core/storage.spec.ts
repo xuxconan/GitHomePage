@@ -39,7 +39,7 @@ describe("storage 存储适配", () => {
     const raw = storage.get(STORAGE_KEYS.data);
     expect(raw).not.toBeNull();
     const db = JSON.parse(raw!) as { version: number; materials: unknown[] };
-    expect(db.version).toBe(DB_VERSION); // 跟随常量（v8 = S3 站内通知形状）
+    expect(db.version).toBe(DB_VERSION); // 跟随常量（v9 = H1 部门/职位/雇员形状）
     expect(db.materials).toHaveLength(5);
     expect(storage.get(STORAGE_KEYS.session)).toBeNull(); // 会话独立，不随种子写入
   });
@@ -62,7 +62,7 @@ describe("storage 存储适配", () => {
     expect(warn).toHaveBeenCalled();
     const db = JSON.parse(storage.get(STORAGE_KEYS.data)!) as { version: number; users: unknown[] };
     expect(db.version).toBe(DB_VERSION);
-    expect(db.users).toHaveLength(9); // 已重建为当前版本的种子
+    expect(db.users).toHaveLength(11); // 已重建为当前版本的种子（H1 起 11 账户）
   });
 
   it("形状非法（版本合法但缺关键集合）：告警后重建种子自愈（A16 全集校验——缺 shipments 此前每秒抛错、缺 seq 单号 NaN）", () => {
@@ -74,7 +74,7 @@ describe("storage 存储适配", () => {
     const db = JSON.parse(storage.get(STORAGE_KEYS.data)!) as { shipments: unknown[]; seq: { po: number }; users: unknown[] };
     expect(db.shipments).toEqual([]); // shipments 为合法数组（修复前 undefined → advanceShipments 迭代抛错）
     expect(db.seq.po).toBe(0); // seq 完整（修复前 undefined → PO-NaN）
-    expect(db.users).toHaveLength(9); // 已重建为完整种子
+    expect(db.users).toHaveLength(11); // 已重建为完整种子（H1 起 11 账户）
   });
 
   it("localStorage 默认适配器可用（jsdom）", () => {

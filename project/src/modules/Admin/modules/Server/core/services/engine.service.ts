@@ -4,7 +4,14 @@
 import type { BusinessResult, CommandContext, CommandType } from "../dtos";
 import { ok } from "../dtos";
 import { buildSeedDb } from "../data/seed";
-import { employeeNoOf } from "../domain/employee";
+import {
+  ADMIN_CERT_POOL,
+  DIRECTOR_CERT_POOL,
+  OPERATOR_CERT_POOL,
+  QUALITY_CERT_POOL,
+  SALARY_BANDS,
+  employeeNoOf,
+} from "../domain/employee";
 import { ERROR_CODE, fail, isDomainError, type BusinessErrorCode } from "../domain/error-codes";
 import {
   canManageAccount,
@@ -22,6 +29,8 @@ import {
   type BomLine,
   type DataScope,
   type EcoStatus,
+  type EmployeeEducation,
+  type EmployeeGender,
   type FactoryDb,
   type MaterialType,
   type ProductionOrderStatus,
@@ -873,6 +882,30 @@ export function createEngineService(
         createdAt: at,
         updatedAt: at,
       });
+      // H1（用户裁决"账号保留、id 关联雇员"）：创建账户即同步生成"待分配"雇员档案行——
+      // deptId/positionId 空串 = 待人事分配（编辑命令后续批次）；薪水 0 = 未定。保证每个账户都有
+      // 雇员行（DTWIN 宿舍/HR 列表不缺人）。User.employeeNo 与本行 employeeNo 双写同值（方案 B 过渡）。
+      db.seq.emp += 1;
+      db.employees.push({
+        id: `EE-${String(db.seq.emp).padStart(4, "0")}`,
+        name: a.displayName.trim(),
+        phone,
+        photo: "",
+        deptId: "",
+        positionId: "",
+        address: { ...db.suppliers[Math.floor(random() * db.suppliers.length)]!.address },
+        age: 18 + Math.floor(random() * 33),
+        gender: random() < 0.5 ? "male" : "female",
+        salary: 0,
+        certificates: [],
+        education: "本科", // 账户持有者学历下限（工人往上起码本科；正式档案待人事分配后修正）
+        userId: id,
+        workStatus: "on_duty",
+        employeeNo: employeeNoOf(at, id), // 与 User.employeeNo 同值（过渡期双写）
+        createdAt: at,
+        createdBy: ctx.user.id,
+        updatedAt: at,
+      });
       return { id };
     },
     "user.update": (ctx, args, db) => {
@@ -955,6 +988,41 @@ export function createEngineService(
     },
 
     // ── 系统 ──
+    // ── HRM 员工（H1，2026-12-25）：人事录入——姓名/电话/部门/职位人工填，
+    // 地址/年龄/性别/证书/学历/薪水服务端按规则随机生成（D16 同款惯例，random 注入可测）──
+    "emp.create": (ctx, args, db) => {
+      const a = (args ?? {}) as { name?: unknown; phone?: unknown; deptId?: unknown; positionId?: unknown };
+      const name = typeof a.name === "string" ? a.name.trim() : "";
+      if (name === "" || name.length > 20) fail(ERROR_CODE.VALIDATION, "employee name required (1~20 chars)");
+      const phone = typeof a.phone === "string" ? a.phone : "";
+      if (!PHONE_PATTERN.test(phone)) fail(ERROR_CODE.PHONE_FORMAT_INVALID);
+      const dept = db.departments.find((d) => d.id === a.deptId) ?? fail(ERROR_CODE.NOT_FOUND, "department not found");
+      const position = db.positions.find((p) => p.id === a.positionId) ?? fail(ERROR_CODE.NOT_FOUND, "position not found");
+      if (position.deptId !== dept.id) fail(ERROR_CODE.VALIDATION, "position not in department"); // 跨部门脏档防线
+      db.seq.emp += 1;
+      const id = `EE-${String(db.seq.emp).padStart(4, "0")}`;
+      const supplier = db.suppliers[Math.floor(random() * db.suppliers.length)]!; // 地址取世界观地址池随机
+      const age = 18 + Math.floor(random() * 33); // 18~50（用户裁决）
+      const gender: EmployeeGender = random() < 0.5 ? "male" : "female";
+      const education: EmployeeEducation = position.rank >= 2 ? (random() < 0.5 ? "本科" : "硕士") : random() < 0.5 ? "专科" : "本科";
+      const [min, max] = SALARY_BANDS[position.rank]!; // 档位基准带随机（厂长等管理档同带）
+      const salary = min + Math.floor(random() * (max - min + 1));
+      const pickCert = (pool: readonly string[]): string[] => [pool[Math.floor(random() * pool.length)]!];
+      const certificates =
+        position.name === "质检员" ? pickCert(QUALITY_CERT_POOL) // 质检必有其一（岗位资质硬要求）
+        : position.rank >= 2 ? (random() < 0.6 ? pickCert(position.rank === 3 ? ADMIN_CERT_POOL : DIRECTOR_CERT_POOL) : [])
+        : random() < 0.4 ? pickCert(OPERATOR_CERT_POOL) : [];
+      const at = now();
+      db.employees.push({
+        id, name, phone, photo: "", deptId: dept.id, positionId: position.id,
+        address: { ...supplier.address }, age, gender, salary, certificates, education,
+        userId: null, // emp.create 恒建无账户档案（车间工人/职能新增基层）；账户持有者档案由 user.create 同步生成
+        workStatus: "on_duty", employeeNo: employeeNoOf(at, id),
+        createdAt: at, createdBy: ctx.user.id, updatedAt: at,
+      });
+      return { id };
+    },
+
     "sys.reset": (ctx, args, db) => {
       // 【预留命令】规划中的服务端 GUI（模拟终端）专用入口，前端暂无调用方（勿因"零引用"删除）。
       // 就地重建种子（保持引用稳定：engine/transport 闭包持有的 db 不失效）

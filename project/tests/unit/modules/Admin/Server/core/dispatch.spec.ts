@@ -20,13 +20,16 @@ const ALL_COMMANDS: CommandType[] = [
   "eq.maintain", "eq.resume", "sys.reset",
   "user.create", "user.update", "user.resetPassword", "user.delete", "user.revealPassword",
   "role.create", "role.update", "role.delete",
+  "emp.create",
 ];
 
 describe("TARGET_RESOURCE 登记覆盖（越权防御 meta-test）", () => {
   it("全部需要目标校验的写命令都已登记——漏登记将跳过目标定位/own 数据权限/管理范围校验（横向越权风险）", () => {
     // 无目标的例外：create 类（发号即建，无既有目标）与 sys.reset（面向全库，无单一目标）
     const noTarget: readonly CommandType[] = [
-      "po.create", "so.create", "mo.create", "wo.create", "eco.create", "user.create", "role.create", "sys.reset",
+      "po.create", "so.create", "mo.create", "wo.create", "eco.create", "user.create", "role.create",
+      "emp.create", // H1：人事录入（发号即建，无既有目标）
+      "sys.reset",
     ];
     const missing = ALL_COMMANDS.filter((cmd) => !noTarget.includes(cmd) && !(cmd in TARGET_RESOURCE));
     expect(missing).toEqual([]);

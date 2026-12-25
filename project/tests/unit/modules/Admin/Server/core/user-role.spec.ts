@@ -55,12 +55,14 @@ describe("查询资源 accounts / roles / permissions（D32 全覆盖规则 / D3
 
   it("accounts / roles 只返回可管理对象：ERP 管理员只见本系统下级，业务经理与超管见全部下级", async () => {
     const s = await openSession();
-    expect(ids(await list(s, s.erp, "accounts"))).toEqual(["U-007"]); // 只有张三：MES 操作员、跨系统的车间主管都管不了
-    expect(ids(await list(s, s.erp, "roles"))).toEqual(["role-erp-clerk"]);
-    expect(ids(await list(s, s.ops, "accounts"))).toEqual(["U-003", "U-004", "U-005", "U-006", "U-007", "U-008", "U-009"]); // 管不了超管与自己
-    expect(await list(s, s.ops, "roles")).toHaveLength(7);
-    expect(await list(s, s.admin, "accounts")).toHaveLength(8);
-    expect(await list(s, s.admin, "roles")).toHaveLength(8);
+    expect(ids(await list(s, s.erp, "accounts"))).toEqual(["U-007", "U-011"]); // 张三 + 人事专员（H1：基层角色权限 ⊆ ERP 管理员，可管）
+    expect(ids(await list(s, s.erp, "roles"))).toEqual(["role-erp-clerk", "role-hr-assistant"]);
+    expect(ids(await list(s, s.ops, "accounts"))).toEqual([
+      "U-003", "U-004", "U-005", "U-006", "U-007", "U-008", "U-009", "U-010", "U-011",
+    ]); // 管不了超管与自己（H1：含人事管理员/专员）
+    expect(await list(s, s.ops, "roles")).toHaveLength(9);
+    expect(await list(s, s.admin, "accounts")).toHaveLength(10);
+    expect(await list(s, s.admin, "roles")).toHaveLength(10); // 11 角色 - 自己（canManageRole 严格低于）
   });
 
   it("账户行不带 passwordHash 与 passwordCipher（密码只能经 user.revealPassword 取回）、带派生的账户层级；permissions 返回目录扁平数组（带 parent 与依赖权限）", async () => {
@@ -85,11 +87,11 @@ describe("user.* 账户管理命令（§3.9）", () => {
     expect(code(await callAs(s.h.core, s.clerk, "role.create", clerkLike))).toBe(ERROR_CODE.FORBIDDEN);
   });
 
-  it("user.create：ERP 管理员建本系统下级 → 发号 U-010、落散列；校验失败逐项专用码且零副作用", async () => {
+  it("user.create：ERP 管理员建本系统下级 → 发号 U-012（H1 起种子占用 U-010/U-011）、落散列；校验失败逐项专用码且零副作用", async () => {
     const s = await openSession();
     const r = await callAs(s.h.core, s.erp, "user.create", newUser);
-    expect(r.body).toMatchObject({ code: OK, data: { id: "U-010" } });
-    const created = (readDataDb(s.h.storage).users as Record<string, unknown>[]).find((u) => u.id === "U-010");
+    expect(r.body).toMatchObject({ code: OK, data: { id: "U-012" } });
+    const created = (readDataDb(s.h.storage).users as Record<string, unknown>[]).find((u) => u.id === "U-012");
     expect(created).toMatchObject({
       username: "newbie", displayName: "新人", phone: "13900000001", roleIds: ["role-erp-clerk"], deleted: false,
     });
@@ -112,7 +114,7 @@ describe("user.* 账户管理命令（§3.9）", () => {
       expect(code(await callAs(s.h.core, s.erp, "user.create", args))).toBe(expected);
     }
     expect((readDataDb(s.h.storage).seq as Record<string, number>).u).toBe(seqBefore);
-    expect(readDataDb(s.h.storage).users).toHaveLength(10);
+    expect(readDataDb(s.h.storage).users).toHaveLength(12); // 11 种子账户 + 测试首段成功创建 1 个
   });
 
   it("user.update：改姓名与角色；配不上别的系统的角色 8010、手机号被占用 8008、姓名必填 8006", async () => {
@@ -329,7 +331,7 @@ describe("role.* 角色管理命令（§3.9，I16~I18）", () => {
       ...clerkLike, name: "a9", permissions: [...clerkLike.permissions, "menu:sys-permission"],
     }))).toBe(ERROR_CODE.ROLE_SUPERADMIN_ONLY);
     expect((readDataDb(s.h.storage).seq as Record<string, number>).role).toBe(seqBefore);
-    expect(readDataDb(s.h.storage).roles).toHaveLength(10);
+    expect(readDataDb(s.h.storage).roles).toHaveLength(12); // 11 种子角色 + 测试首段成功创建 1 个
   });
 
   it("权限依赖（I18）：角色管理菜单依赖 role:list 与 permission:list，缺一即 8022；补齐则可建", async () => {

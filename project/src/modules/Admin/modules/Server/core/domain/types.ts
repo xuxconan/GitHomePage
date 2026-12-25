@@ -122,6 +122,55 @@ export interface Notification {
   read: boolean;
 }
 
+/** 雇员性别 / 学历（H1，2026-12-25） */
+export type EmployeeGender = "male" | "female";
+export type EmployeeEducation = "专科" | "本科" | "硕士";
+
+/** 职位档位（H1，用户裁决）：1 基层（车间工人/职能专员）/ 2 主任 / 3 管理员。
+ *  准入规则：车间工人不接触系统（无账户）；职能基层（如人事专员）可有账户；有账户者默认 rank ≥ 2
+ *  （人事专员为职能基层例外）。 */
+export type PositionRank = 1 | 2 | 3;
+
+/** 部门（H1，静态字典同菜单表思路：种子声明、v1 无 CRUD）——部门下可再挂子部门与职位，职位只能是叶子 */
+export interface Department {
+  readonly id: string; // DEP-01（种子静态编号，非发号器）
+  readonly name: string;
+  readonly parentId: string | null; // 根部门为 null
+}
+
+/** 职位（H1，静态字典）：挂部门下（deptId 必须命中部门），rank 决定薪水基准带与证书池 */
+export interface Position {
+  readonly id: string; // POS-01
+  readonly name: string;
+  readonly deptId: string;
+  readonly rank: PositionRank;
+}
+
+/** 雇员（H1，d8 文档 §6.1 预告的真实体落地）：公司全员主档——车间工人无账户（userId null，不接触系统），
+ *  账户持有者经 userId 关联（创建账户时自动生成"待分配"档案行）。随机展示字段（地址/年龄/性别/证书/学历/薪水）
+ *  由 emp.create 服务端生成（D16 同款惯例）；photo 为占位字段（演示无实拍，恒空串，页面显示占位图）。
+ *  待分配档案：deptId/positionId 为空串（账户先行、人事后补分配——编辑命令后续批次）。 */
+export interface Employee {
+  readonly id: string; // EE-0001 递增（seq.emp）
+  name: string;
+  phone: string;
+  photo: string;
+  deptId: string; // "" = 待分配
+  positionId: string; // "" = 待分配
+  address: GeoAddress; // 供应商字典地址池随机快照（同一世界观）
+  age: number; // 18~50
+  gender: EmployeeGender;
+  salary: number; // 按职位档位基准带随机
+  certificates: string[]; // 证书名（按职位档位规则随机 0~1 张）
+  education: EmployeeEducation; // 基层专科|本科随机，主任以上本科|硕士随机
+  readonly userId: string | null; // 关联账户；工人恒 null
+  workStatus: WorkStatus; // 在岗/休息（DTWIN 宿舍展示沿用）
+  readonly employeeNo: string; // EMP{yyyymmdd}{id 序号}（employeeNoOf，随 id 唯一）
+  createdAt: number;
+  createdBy: string;
+  updatedAt: number;
+}
+
 /** 单据审计字段（领域文档 §2 前言）：各单据默认携带，操作人 = 登录用户（D12） */
 export interface AuditFields {
   createdAt: number;
@@ -279,7 +328,7 @@ export interface SessionUser {
   readonly level: number; // 账户层级 = 所挂角色最高 level（无角色 0），管理范围的判定依据（D32）
 }
 
-export type SeqKind = "po" | "so" | "mo" | "wo" | "eco" | "mv" | "log" | "nt" | "u" | "role";
+export type SeqKind = "po" | "so" | "mo" | "wo" | "eco" | "mv" | "log" | "nt" | "emp" | "u" | "role";
 
 /** 全库形状（架构文档 §5）：core 持有的唯一事实源，整体序列化进 localStorage */
 export interface FactoryDb {
@@ -301,4 +350,7 @@ export interface FactoryDb {
   ecos: Eco[];
   users: User[];
   roles: Role[];
+  departments: Department[]; // 部门树（H1，静态字典）
+  positions: Position[]; // 职位（H1，静态字典，叶子）
+  employees: Employee[]; // 雇员主档（H1）：车间工人无账户、账户持有者经 userId 关联
 }

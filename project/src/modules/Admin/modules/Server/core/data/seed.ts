@@ -4,7 +4,18 @@
 // 生产环境应加盐慢哈希（bcrypt/argon2），属真实后端职责。
 import { employeeNoOf } from "../domain/employee";
 import { subtreeOf } from "../domain/permissions";
-import type { DataScope, FactoryDb, Role, User } from "../domain/types";
+import type {
+  DataScope,
+  Department,
+  Employee,
+  EmployeeEducation,
+  EmployeeGender,
+  FactoryDb,
+  GeoAddress,
+  Position,
+  Role,
+  User,
+} from "../domain/types";
 import { DB_VERSION } from "./storage";
 
 export const ADMIN_PASSWORD_HASH =
@@ -32,9 +43,9 @@ const SYS_MANAGEMENT = [
   "menu:sys-tx", "tx:view",
 ] as const;
 
-/** HRM 占位（S0，2026-12-24）：真人力资源系统规划中——占位入口的可见群体与更名前 HRM 完全一致
- *  （同批管理角色照旧持有 menu:hrm 子树；子树全量经权限目录派生，与 SHOWCASE 同法） */
-const HRM_PLACEHOLDER = [...subtreeOf("menu:hrm")];
+/** HRM 准入（H1，2026-12-25 用户裁决）：员工数据由人事部门处理——其他部门管理员收回，
+ *  仅"更上级的管理员"（业务经理，level 3）与人事管理员持有；超管经通配天然可见 */
+const HR_SUBTREE = [...subtreeOf("menu:hrm")];
 
 /** ESS · 个人工作台（S3，2026-12-25）：全员可见（用户裁决，同 DTWIN/GIS 能力展示先例）——
  *  全部非超管种子角色各持 ESS 子树（工作台/消息通知）；超管经通配天然可见 */
@@ -55,10 +66,41 @@ function user(
   };
 }
 
+// ── 雇员种子（H1，2026-12-25）：部门树 / 职位 / 全员主档 ──
+// 世界观地址池（与供应商字典同源同一世界观，虚构地名 + 真实经纬度）；雇员住址静态取位（确定性优先）
+const ADDR: Readonly<Record<string, GeoAddress>> = {
+  luzhou: { text: "庐州市庐阳区工业南路 45 号", lng: 117.25, lat: 31.89 },
+  baoshan: { text: "上海市宝山区铁力路 58 号", lng: 121.49, lat: 31.41 },
+  gusu: { text: "苏州市姑苏区平江路 200 号", lng: 120.62, lat: 31.32 },
+  mingzhou: { text: "宁波市鄞州区首南中路 99 号", lng: 121.55, lat: 29.82 },
+  xicheng: { text: "无锡市新吴区长江路 21 号", lng: 120.37, lat: 31.55 },
+  kunshan: { text: "昆山市玉山镇前进中路 88 号", lng: 120.98, lat: 31.39 },
+  huzhou: { text: "湖州市吴兴区红旗路 101 号", lng: 120.09, lat: 30.87 },
+  tongzhou: { text: "南通市崇川区工农南路 6 号", lng: 120.86, lat: 31.98 },
+};
+
+const department = (id: string, name: string, parentId: string | null): Department =>
+  ({ id, name, parentId });
+
+const position = (id: string, name: string, deptId: string, rank: Position["rank"]): Position =>
+  ({ id, name, deptId, rank });
+
+function employee(
+  id: string, userId: string | null, name: string, phone: string, deptId: string, positionId: string,
+  address: GeoAddress, age: number, gender: EmployeeGender, salary: number, certificates: string[],
+  education: EmployeeEducation,
+): Employee {
+  return {
+    id, name, phone, photo: "", deptId, positionId, address: { ...address }, age, gender, salary,
+    certificates, education, userId, workStatus: "on_duty", employeeNo: employeeNoOf(NOW, id),
+    createdAt: NOW, createdBy: "", updatedAt: NOW,
+  };
+}
+
 export function buildSeedDb(): FactoryDb {
   return {
     version: DB_VERSION,
-    seq: { po: 0, so: 0, mo: 0, wo: 0, eco: 0, mv: 0, log: 0, nt: 0, u: 9, role: 0 }, // u=9：U-001~U-009 已被种子账户占用
+    seq: { po: 0, so: 0, mo: 0, wo: 0, eco: 0, mv: 0, log: 0, nt: 0, emp: 18, u: 11, role: 0 }, // u=11：U-001~U-011 已被种子账户占用；emp=18：EE-0001~0018 种子雇员
     materials: [
       { code: "A", name: "原材料 A", type: "raw", safetyStock: 50, price: 10 },
       { code: "B", name: "原材料 B", type: "raw", safetyStock: 50, price: 25 },
@@ -125,12 +167,12 @@ export function buildSeedDb(): FactoryDb {
       role("role-superadmin", "超级管理员", 9, "all", ["*"]),
       role("role-ops-manager", "业务经理", 3, "all", [
         ...subtreeOf("menu:erp"), ...subtreeOf("menu:mes"), ...subtreeOf("menu:plm"),
-        ...SYS_MANAGEMENT, ...HRM_PLACEHOLDER,
+        ...SYS_MANAGEMENT, ...HR_SUBTREE, // 更上级的管理员（level 3）：HRM 准入保留（H1 用户裁决）
         ...SHOWCASE, ...PORTAL_SHOWCASE,
       ]),
-      role("role-erp-admin", "ERP 管理员", 2, "all", [...subtreeOf("menu:erp"), ...SYS_MANAGEMENT, ...HRM_PLACEHOLDER, ...SHOWCASE, ...PORTAL_SHOWCASE]),
-      role("role-mes-admin", "MES 管理员", 2, "all", [...subtreeOf("menu:mes"), ...SYS_MANAGEMENT, ...HRM_PLACEHOLDER, ...SHOWCASE, ...PORTAL_SHOWCASE]),
-      role("role-plm-admin", "PLM 管理员", 2, "all", [...subtreeOf("menu:plm"), ...SYS_MANAGEMENT, ...HRM_PLACEHOLDER, ...SHOWCASE, ...PORTAL_SHOWCASE]),
+      role("role-erp-admin", "ERP 管理员", 2, "all", [...subtreeOf("menu:erp"), ...SYS_MANAGEMENT, ...SHOWCASE, ...PORTAL_SHOWCASE]), // H1：HRM 准入收回（归人事部）
+      role("role-mes-admin", "MES 管理员", 2, "all", [...subtreeOf("menu:mes"), ...SYS_MANAGEMENT, ...SHOWCASE, ...PORTAL_SHOWCASE]), // H1：HRM 准入收回（归人事部）
+      role("role-plm-admin", "PLM 管理员", 2, "all", [...subtreeOf("menu:plm"), ...SYS_MANAGEMENT, ...SHOWCASE, ...PORTAL_SHOWCASE]), // H1：HRM 准入收回（归人事部）
       // 车间主管：MES 全部 + 生产订单/库存/BOM 列表只读（跨系统角色，只有同时拥有这些权限的角色能管）
       role("role-workshop-supervisor", "车间主管", 1, "all", [
         ...subtreeOf("menu:mes"),
@@ -159,6 +201,10 @@ export function buildSeedDb(): FactoryDb {
         "menu:plm-eco", "eco:list", "eco:create", "eco:submit",
         ...SHOWCASE, ...PORTAL_SHOWCASE,
       ]),
+      // 人事部两层（H1 用户裁决）：管理员持 HRM 子树操作系统；专员为职能基层——可接触系统
+      //（处理请假/申请等事务，v1 仅 ESS），区别于车间工人（无账户）
+      role("role-hr-admin", "人事管理员", 2, "all", [...HR_SUBTREE, ...SHOWCASE, ...PORTAL_SHOWCASE]),
+      role("role-hr-assistant", "人事专员", 1, "own", [...PORTAL_SHOWCASE]),
     ],
     users: [
       user("U-001", "admin", ADMIN_PASSWORD_HASH, ADMIN_PASSWORD_CIPHER, "18500000000", "超级管理员", "role-superadmin"),
@@ -170,6 +216,59 @@ export function buildSeedDb(): FactoryDb {
       user("U-007", "zhangsan", DEMO_PASSWORD_HASH, DEMO_PASSWORD_CIPHER, "18500000006", "张三", "role-erp-clerk"),
       user("U-008", "lisi", DEMO_PASSWORD_HASH, DEMO_PASSWORD_CIPHER, "18500000007", "李四", "role-mes-operator"),
       user("U-009", "wangwu", DEMO_PASSWORD_HASH, DEMO_PASSWORD_CIPHER, "18500000008", "王五", "role-plm-engineer"),
+      user("U-010", "hemin", DEMO_PASSWORD_HASH, DEMO_PASSWORD_CIPHER, "18500000009", "何敏", "role-hr-admin"),
+      user("U-011", "suxiao", DEMO_PASSWORD_HASH, DEMO_PASSWORD_CIPHER, "18500000010", "苏晓", "role-hr-assistant"),
+    ],
+    // ── 部门树（H1 静态字典，用户裁决：部门下可挂子部门与职位，职位只能是叶子）──
+    departments: [
+      department("DEP-01", "庐州智造厂", null),
+      department("DEP-02", "总经办", "DEP-01"),
+      department("DEP-03", "采购部", "DEP-01"),
+      department("DEP-04", "制造部", "DEP-01"),
+      department("DEP-05", "工艺部", "DEP-01"),
+      department("DEP-06", "品质部", "DEP-01"),
+      department("DEP-07", "仓储部", "DEP-01"),
+      department("DEP-08", "人事部", "DEP-01"),
+    ],
+    // ── 职位（叶子；rank：1 基层 / 2 主任 / 3 管理员）──
+    positions: [
+      position("POS-01", "厂长", "DEP-01", 3),
+      position("POS-02", "运营经理", "DEP-02", 3),
+      position("POS-03", "采购管理员", "DEP-03", 3),
+      position("POS-04", "采购主任", "DEP-03", 2),
+      position("POS-05", "制造管理员", "DEP-04", 3),
+      position("POS-06", "装配车间主任", "DEP-04", 2),
+      position("POS-07", "制造主任", "DEP-04", 2),
+      position("POS-08", "一线操作工", "DEP-04", 1),
+      position("POS-09", "工艺管理员", "DEP-05", 3),
+      position("POS-10", "工艺主任", "DEP-05", 2),
+      position("POS-11", "质检员", "DEP-06", 1),
+      position("POS-12", "仓管员", "DEP-07", 1),
+      position("POS-13", "人事管理员", "DEP-08", 3),
+      position("POS-14", "人事专员", "DEP-08", 1),
+    ],
+    // ── 全员主档（18 人 = 11 账户持有者 + 7 车间工人）：账户持有者职位 ≥主任档（H1 用户裁决），
+    //    人事专员为职能基层例外（有账户）；车间工人 userId=null（不接触系统）。随机展示字段为
+    //    种子静态取位（确定性优先），emp.create 录入的走服务端随机。地址静态取自世界观地址池。
+    employees: [
+      employee("EE-0001", "U-001", "超级管理员", "18500000000", "DEP-01", "POS-01", ADDR.luzhou, 45, "male", 22000, ["注册安全工程师证书"], "硕士"),
+      employee("EE-0002", "U-002", "赵六", "18500000001", "DEP-02", "POS-02", ADDR.huzhou, 39, "male", 16500, ["高级工程师职称证书"], "本科"),
+      employee("EE-0003", "U-003", "孙七", "18500000002", "DEP-03", "POS-03", ADDR.baoshan, 41, "male", 15200, ["注册安全工程师证书"], "本科"),
+      employee("EE-0004", "U-004", "周八", "18500000003", "DEP-04", "POS-05", ADDR.luzhou, 44, "male", 15600, ["高级工程师职称证书"], "本科"),
+      employee("EE-0005", "U-005", "吴九", "18500000004", "DEP-05", "POS-09", ADDR.gusu, 40, "male", 14800, [], "硕士"),
+      employee("EE-0006", "U-006", "刘洋", "18500000005", "DEP-04", "POS-06", ADDR.luzhou, 37, "male", 11000, ["中级工程师职称证书"], "本科"),
+      employee("EE-0007", "U-007", "张三", "18500000006", "DEP-03", "POS-04", ADDR.xicheng, 32, "male", 9800, [], "本科"),
+      employee("EE-0008", "U-008", "李四", "18500000007", "DEP-04", "POS-07", ADDR.luzhou, 35, "male", 10500, ["ISO 9001 内审员证书"], "本科"),
+      employee("EE-0009", "U-009", "王五", "18500000008", "DEP-05", "POS-10", ADDR.mingzhou, 33, "male", 10200, [], "硕士"),
+      employee("EE-0010", "U-010", "何敏", "18500000009", "DEP-08", "POS-13", ADDR.luzhou, 36, "female", 14500, ["ISO 9001 内审员证书"], "本科"),
+      employee("EE-0011", "U-011", "苏晓", "18500000010", "DEP-08", "POS-14", ADDR.luzhou, 27, "female", 5800, [], "本科"),
+      employee("EE-0012", null, "冯建军", "13600002001", "DEP-04", "POS-08", ADDR.luzhou, 45, "male", 6200, ["熔化焊接与热切割特种作业操作证"], "专科"),
+      employee("EE-0013", null, "马长顺", "13600002002", "DEP-04", "POS-08", ADDR.luzhou, 42, "male", 6800, [], "专科"),
+      employee("EE-0014", null, "赵春梅", "13600002003", "DEP-04", "POS-08", ADDR.luzhou, 26, "female", 5900, ["装配钳工职业资格证"], "本科"),
+      employee("EE-0015", null, "孙玉梅", "13600002004", "DEP-06", "POS-11", ADDR.tongzhou, 31, "female", 7100, ["质量检验员（中级）职业资格证"], "本科"),
+      employee("EE-0016", null, "周建国", "13600002005", "DEP-06", "POS-11", ADDR.luzhou, 47, "male", 6600, ["ISO 9001 内审员证书"], "专科"),
+      employee("EE-0017", null, "吴天佑", "13600002006", "DEP-07", "POS-12", ADDR.kunshan, 29, "male", 6100, ["叉车驾驶证 N1"], "专科"),
+      employee("EE-0018", null, "郑小红", "13600002007", "DEP-07", "POS-12", ADDR.luzhou, 24, "female", 6400, [], "本科"),
     ],
   };
 }
