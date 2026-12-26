@@ -868,8 +868,6 @@ export function createEngineService(
         passwordCipher: a.passwordCipher, // 密码密文（D39）：仅供超管查看密码，不参与登录比对
         phone,
         displayName: a.displayName.trim(),
-        employeeNo: employeeNoOf(at, id), // 工号（v2.9/D43）：创建日期 + id 序号，随 id 唯一、创建后不可修改
-        workStatus: "on_duty", // 工作状态（v2.9/D43）：默认在岗（本期无修改命令入口）
         roleIds,
         deleted: false,
         createdAt: at,
@@ -877,10 +875,12 @@ export function createEngineService(
       });
       // H1（用户裁决"账号保留、id 关联雇员"）：创建账户即同步生成"待分配"雇员档案行——
       // deptId/positionId 空串 = 待人事分配（编辑命令后续批次）；薪水 0 = 未定。保证每个账户都有
-      // 雇员行（DTWIN 宿舍/HR 列表不缺人）。User.employeeNo 与本行 employeeNo 双写同值（方案 B 过渡）。
+      // 雇员行（DTWIN 宿舍/HR 列表不缺人）。工号/在岗状态归雇员主档（H3b：方案 B 双写过渡已完结，
+      // User 侧过渡字段已删除）。
       db.seq.emp += 1;
+      const eeId = `EE-${String(db.seq.emp).padStart(4, "0")}`;
       db.employees.push({
-        id: `EE-${String(db.seq.emp).padStart(4, "0")}`,
+        id: eeId,
         name: a.displayName.trim(),
         phone,
         photo: "",
@@ -894,7 +894,7 @@ export function createEngineService(
         education: "本科", // 账户持有者学历下限（工人往上起码本科；正式档案待人事分配后修正）
         userId: id,
         workStatus: "on_duty",
-        employeeNo: employeeNoOf(at, id), // 与 User.employeeNo 同值（过渡期双写）
+        employeeNo: employeeNoOf(at, eeId), // 工号随雇员 id（EE 序号）——与种子口径一致
         createdAt: at,
         createdBy: ctx.user.id,
         updatedAt: at,

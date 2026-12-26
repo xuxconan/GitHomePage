@@ -24,8 +24,6 @@ function makeAccount(partial: Partial<AccountRow> & { id: string }): AccountRow 
     username: "user",
     phone: "18500000099",
     displayName: "账户",
-    employeeNo: "EMP197001010099",
-    workStatus: "on_duty",
     roleIds: ["role-erp-clerk"],
     deleted: false,
     createdAt: 1700000000000,
@@ -353,8 +351,8 @@ describe("账户列表页", () => {
   it("持有 user:reveal（超管）：密码列在手机号之后、表头带标注、默认掩码，每行一个眼睛；点击之前不取回", async () => {
     loginAs(["*"]);
     const { wrapper } = await mountList();
-    // v2.9（D43）：工号列在账号之前
-    expect(headers(wrapper).slice(0, 6)).toEqual(["工号", "账号", "姓名", "手机号", "密码（密码查看功能仅用于测试员工账号）", "角色"]);
+    // H3b：工号/工作状态列随雇员实体化迁往 HRM 员工档案页（账号侧过渡列删除）
+    expect(headers(wrapper).slice(0, 5)).toEqual(["账号", "姓名", "手机号", "密码（密码查看功能仅用于测试员工账号）", "角色"]);
     expect(wrapper.findAll(".sys-account__secret-text").map((n) => n.text())).toEqual(["******", "******", "******"]);
     expect(wrapper.findAll(".sys-account__eye").map((b) => b.attributes("aria-label"))).toEqual([
       "显示 sunqi 的密码", "显示 zhangsan 的密码", "显示 multi 的密码",

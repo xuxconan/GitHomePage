@@ -18,7 +18,6 @@ import type { FilterField } from "@/components/FilterBar/index.vue";
 
 import { showToast } from "../../../../../components/Toast/toast";
 import { formatDateTime } from "../../../../../utils/format";
-import { WORK_STATUS_META as WORK_STATUS_META_DICT } from "../../../../../controller/status-meta";
 import AccountController, { MANAGEMENT_LEVEL } from "../controller";
 
 import type { AccountRow } from "../apis";
@@ -32,8 +31,6 @@ const LEVEL_META: Record<string, BadgeMeta> = {
   "non-management": { label: "非管理层", type: "info" },
 };
 
-// 工作状态 → 徽标映射（领域 v2.9/D43：on_duty 在岗 / rest 休息；本期无修改入口仅展示）——共享字典单一映射处
-const WORK_STATUS_META: Record<string, BadgeMeta> = { ...WORK_STATUS_META_DICT };
 
 const FILTERS: FilterField[] = [
   { key: "levelGroup", label: "层级", options: [
@@ -47,16 +44,14 @@ const FILTERS: FilterField[] = [
 const PASSWORD_COLUMN: DataTableColumn = { key: "password", label: "密码（密码查看功能仅用于测试员工账号）", width: 256 };
 
 /** 列定义：会话持有查看密码权限（超管专属 user:reveal）时，"密码"列出现在手机号之后；不持有时没有这一列。
- *  v2.9（D43）：工号列在账号之前（身份标识），工作状态列在层级之后（徽标展示，本期无编辑入口） */
+ *  H3b（2026-12-26）：工号/工作状态两列随雇员实体化迁往 HRM 员工档案页（字段归 Employee，账号侧过渡列删除） */
 const COLUMNS = computed<DataTableColumn[]>(() => [
-  { key: "employeeNo", label: "工号", width: 156 },
   { key: "username", label: "账号", width: 110 },
   { key: "displayName", label: "姓名", width: 100 },
   { key: "phone", label: "手机号", width: 124 },
   ...(controller.CanRevealPassword() ? [PASSWORD_COLUMN] : []),
   { key: "rolesText", label: "角色" },
   { key: "levelGroup", label: "层级", width: 140 },
-  { key: "workStatus", label: "工作状态", width: 96 },
   { key: "createdAtText", label: "创建时间", width: 150, sortable: true, sortField: "createdAt" },
 ]);
 
@@ -238,22 +233,16 @@ onMounted(() => {
         <StatusBadge :status="String(value)" :map="LEVEL_META" />
         <span class="sys-account__level">{{ row.level }} 级</span>
       </template>
-      <!-- 工作状态（领域 v2.9/D43）：徽标展示（on_duty 在岗 / rest 休息） -->
-      <template #cell-workStatus="{ value }">
-        <StatusBadge :status="String(value)" :map="WORK_STATUS_META" />
-      </template>
     </ListView>
 
     <DetailDrawer v-model="drawerVisible" :title="current ? `账户 ${current.username}` : ''" :width="520">
       <template v-if="current">
         <dl class="doc-list__meta">
-          <div><dt>工号</dt><dd>{{ current.employeeNo }}</dd></div>
           <div><dt>账号</dt><dd>{{ current.username }}</dd></div>
           <div><dt>姓名</dt><dd>{{ current.displayName }}</dd></div>
           <div><dt>手机号</dt><dd>{{ current.phone }}</dd></div>
           <div><dt>角色</dt><dd>{{ controller.RoleNamesOf(current.roleIds) }}</dd></div>
           <div><dt>层级</dt><dd>{{ controller.LevelTextOf(current.level) }}</dd></div>
-          <div><dt>工作状态</dt><dd>{{ WORK_STATUS_META[current.workStatus]?.label ?? current.workStatus }}</dd></div>
           <div><dt>创建时间</dt><dd>{{ formatDateTime(current.createdAt) }}</dd></div>
         </dl>
 

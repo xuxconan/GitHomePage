@@ -284,8 +284,8 @@ export interface User {
   passwordCipher: string; // 密码密文（D39，仅演示环境）：可逆加密的密码，供超管"查看密码"时解密显示；与 passwordHash 同步写入（I19），不参与登录比对
   phone: string; // 未删除账户内唯一，短信登录标识（D17）；账户管理里可修改
   displayName: string;
-  readonly employeeNo: string; // 工号（v2.9/D43）：创建时生成 EMP{yyyymmdd}{id 序号 4 位}（employeeNoOf），随 id 唯一、创建后不可修改、不参与登录
-  workStatus: WorkStatus; // 工作状态（v2.9/D43）：创建默认 on_duty；本期无修改命令入口，仅查询展示
+  // H3b（2026-12-26）：employeeNo/workStatus 已随雇员实体化迁往 Employee（账号↔雇员经 userId 关联，
+  // 方案 B 双写过渡完成——工号与在岗状态是"人"的属性，归属雇员主档；DTWIN/员工档案页已消费真实体）
   roleIds: string[];
   deleted: boolean; // 软删除标记（D33，口径同 D25）：删除后不可登录、不可被管理
   createdAt: number;

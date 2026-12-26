@@ -19,13 +19,14 @@ describe("工号规则 employeeNoOf（D43）", () => {
   });
 });
 
-describe("种子工号与工作状态（D43）", () => {
-  it("9 账户工号按规则顺序生成（EMP197001010001~0009）且全部在岗", () => {
+describe("种子工号与工作状态（D43/H3b 归雇员主档）", () => {
+  it("18 雇员工号按规则顺序生成且全部在岗；账户侧不再携带 employeeNo/workStatus", () => {
     const db = buildSeedDb();
-    expect(db.users.map((u) => u.employeeNo)).toEqual(db.users.map((u) => employeeNoOf(u.createdAt, u.id)));
-    expect(db.users[0]!.employeeNo).toBe("EMP197001010001");
-    expect(db.users[8]!.employeeNo).toBe("EMP197001010009");
-    expect(db.users.every((u) => u.workStatus === "on_duty")).toBe(true);
+    expect(db.employees.map((e) => e.employeeNo)).toEqual(db.employees.map((e) => employeeNoOf(e.createdAt, e.id)));
+    expect(db.employees[0]!.employeeNo).toBe("EMP197001010001");
+    expect(db.employees[17]!.employeeNo).toBe("EMP197001010018");
+    expect(db.employees.every((e) => e.workStatus === "on_duty")).toBe(true);
+    expect(db.users.every((u) => !("employeeNo" in u) && !("workStatus" in u))).toBe(true); // H3b：过渡字段已删
   });
 });
 
@@ -42,9 +43,17 @@ describe("运行期生成与查询投影（D43）", () => {
 
     const accounts = await call(h.core, "query.list", { resource: "accounts" });
     expect(accounts.body?.code).toBe(0);
-    const account = (accounts.body!.data as { id: string; employeeNo: string; workStatus: string }[]).find((r) => r.id === id)!;
-    expect(account.employeeNo).toBe(employeeNoOf(h.clock.now(), id)); // 创建即落工号（时钟未被推进前后的口径一致）
-    expect(account.workStatus).toBe("on_duty");
+    // H3b：工号/在岗状态归雇员主档（employees 投影按 userId 关联），accounts 账户投影不再携带
+    const staff = await call(h.core, "query.list", { resource: "employees" });
+    expect(staff.body?.code).toBe(0);
+    const empRow = (staff.body!.data as { id: string; userId: string | null; employeeNo: string; workStatus: string }[]).find(
+      (r2) => r2.userId === id,
+    )!;
+    expect(empRow.employeeNo).toBe(employeeNoOf(h.clock.now(), empRow.id)); // 同步行工号 = 建档时钟 + EE 序号
+    expect(empRow.workStatus).toBe("on_duty");
+    const account = (accounts.body!.data as { id: string }[]).find((r2) => r2.id === id)!;
+    expect(account).toBeDefined();
+    expect("employeeNo" in account).toBe(false); // 账户投影不再携带过渡字段
   });
 
   it("employees 投影（H1 切换真实体）每行携带 id/displayName/employeeNo/workStatus；user.create 同步'待分配'雇员行", async () => {
@@ -61,14 +70,14 @@ describe("运行期生成与查询投影（D43）", () => {
     expect(rows).toHaveLength(19); // 种子 18 雇员（含 7 无账户工人）+ 新建账户同步行
     const row = rows.find((r) => r.id === `EE-${String(19).padStart(4, "0")}`)!; // 同步行 = 最新发号
     expect(row.displayName).toBe("测试员");
-    expect(row.employeeNo).toBe(employeeNoOf(h.clock.now(), id)); // 与 User.employeeNo 双写同值（方案 B 过渡）
+    expect(row.employeeNo).toBe(employeeNoOf(h.clock.now(), row.id)); // 工号随雇员 id（EE 序号，与种子口径一致）
     expect(row.workStatus).toBe("on_duty");
     expect(row.userId).toBe(id); // id 关联（用户裁决）
   });
 });
 
 describe("存储版本（D43 起）", () => {
-  it("DB_VERSION = 9：v5 suppliers 字典、v6 shipments、v7 operationLogs、v8 notifications、v9 部门/职位/雇员进入持久化形状（版本不等即重建种子）", () => {
-    expect(DB_VERSION).toBe(9);
+  it("DB_VERSION = 10：v9 部门/职位/雇员、v10 User.employeeNo/workStatus 过渡字段删除（版本不等即重建种子）", () => {
+    expect(DB_VERSION).toBe(10);
   });
 });

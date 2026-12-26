@@ -60,8 +60,6 @@ function user(
 ): User {
   return {
     id, username, passwordHash, passwordCipher, phone, displayName,
-    employeeNo: employeeNoOf(NOW, id), // 工号（v2.9/D43）：种子 createdAt=0 → EMP197001010001 起，规则一致性优先
-    workStatus: "on_duty", // 工作状态（v2.9/D43）：默认在岗
     roleIds: [roleId], deleted: false, createdAt: NOW, updatedAt: NOW,
   };
 }

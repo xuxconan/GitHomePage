@@ -62,7 +62,7 @@ describe("permissions 权限映射", () => {
   it("会话快照：权限取并集、数据范围取最宽、层级取最高（登录时固化）", () => {
     const clerk: User = {
       id: "U-002", username: "clerk", passwordHash: "x", passwordCipher: "x",
-      phone: "13000000000", displayName: "专员", employeeNo: "EMP197001010002", workStatus: "on_duty",
+      phone: "13000000000", displayName: "专员",
       roleIds: ["a", "b"],
       deleted: false, createdAt: 0, updatedAt: 0,
     };
