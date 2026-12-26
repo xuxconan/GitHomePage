@@ -1,43 +1,81 @@
-// HRM 员工域（H1）：emp.create 全量守卫（校验/随机生成规则/权限/W1 原子）+ user.create 同步
-// "待分配"雇员行 + 查询面（employees 真实体投影/employee:list 把守/departments/positions 登录态）。
+// HRM 员工域（H1/H2 修订）：emp.create 全字段人工录入——逐项校验矩阵 + 全字段落档 + 权限 +
+// W1 原子 + user.create 同步"待分配"行 + 查询面（employees 真实体投影/employee:list 把守/字典资源）。
+// 随机生成仅属于种子初始数据（种子静态取位），业务录入不产生任何随机值（H2 用户裁决修订）。
 import { describe, expect, it } from "vitest";
 
 import { call, createTestCore, loginAdmin, loginAs, readDataDb, SEED_ACCOUNTS, type TestHarness } from "./harness";
-import {
-  ADMIN_CERT_POOL,
-  DIRECTOR_CERT_POOL,
-  OPERATOR_CERT_POOL,
-  QUALITY_CERT_POOL,
-} from "@/modules/Admin/modules/Server/core/domain/employee";
 import type { Employee } from "@/modules/Admin/modules/Server/core";
 
 interface DbSnapshot {
   employees: Employee[];
   users: Array<{ id: string }>;
-  suppliers: ReadonlyArray<{ address: { text: string } }>;
 }
 
 const employeesOf = (h: TestHarness): Employee[] => (readDataDb(h.storage) as unknown as DbSnapshot).employees;
-const suppliersOf = (h: TestHarness): DbSnapshot["suppliers"] => (readDataDb(h.storage) as unknown as DbSnapshot).suppliers;
 
-const HR_ARGS = { name: "测试员工", phone: "13900001111", deptId: "DEP-04", positionId: "POS-08" };
+/** 全字段合法入参（逐项校验用例在此基础上覆写目标字段） */
+const HR_ARGS = {
+  name: "测试员工", phone: "13900001111", deptId: "DEP-04", positionId: "POS-08",
+  address: "庐州市庐阳区工业南路 45 号", age: 30, gender: "male", salary: 6200,
+  certificates: ["装配钳工职业资格证"], education: "专科",
+};
 
-describe("emp.create（H1 人事录入）", () => {
-  it("参数校验：姓名缺失 1005 / 电话格式 8003 / 部门不存在 1004 / 职位不存在 1004 / 职位跨部门 1005", async () => {
+describe("emp.create（H1/H2 人事录入，全字段人工填写）", () => {
+  it("逐项校验矩阵：姓名/电话/部门/职位/住址/年龄/性别/薪水/证书/学历非法各自专用码，零副作用", async () => {
     const h = createTestCore();
     await loginAdmin(h.core);
     const cases: Array<{ args: Record<string, unknown>; code: number }> = [
-      { args: { ...HR_ARGS, name: "" }, code: 1005 },
-      { args: { ...HR_ARGS, phone: "12345" }, code: 8003 },
-      { args: { ...HR_ARGS, deptId: "DEP-99" }, code: 1004 },
-      { args: { ...HR_ARGS, positionId: "POS-99" }, code: 1004 },
-      { args: { ...HR_ARGS, positionId: "POS-13" }, code: 1005 }, // 人事管理员职位挂在 DEP-08，跨部门
+      { args: { ...HR_ARGS, name: "" }, code: 1005 }, // 姓名必填
+      { args: { ...HR_ARGS, name: "一二三四五六七八九十一二三四五六七八九十①" }, code: 1005 }, // 超 20 字
+      { args: { ...HR_ARGS, phone: "12345" }, code: 8003 }, // 手机号格式
+      { args: { ...HR_ARGS, deptId: "DEP-99" }, code: 1004 }, // 部门不存在
+      { args: { ...HR_ARGS, positionId: "POS-99" }, code: 1004 }, // 职位不存在
+      { args: { ...HR_ARGS, positionId: "POS-13" }, code: 1005 }, // 人事管理员职位挂 DEP-08，跨部门
+      { args: { ...HR_ARGS, address: "" }, code: 1005 }, // 住址必填
+      { args: { ...HR_ARGS, age: 15 }, code: 1005 }, // 年龄下界
+      { args: { ...HR_ARGS, age: 66 }, code: 1005 }, // 年龄上界
+      { args: { ...HR_ARGS, age: 30.5 }, code: 1005 }, // 须整数
+      { args: { ...HR_ARGS, gender: "unknown" }, code: 1005 }, // 性别枚举
+      { args: { ...HR_ARGS, salary: 0 }, code: 1005 }, // 薪水须正整数
+      { args: { ...HR_ARGS, salary: 8000.5 }, code: 1005 }, // 须整数
+      { args: { ...HR_ARGS, certificates: ["电工证", "电工证"] }, code: 1005 }, // 证书去重
+      { args: { ...HR_ARGS, certificates: ["一", "二", "三", "四", "五", "六"] }, code: 1005 }, // 上限 5 张
+      { args: { ...HR_ARGS, education: "博士" }, code: 1005 }, // 学历枚举
     ];
     for (const { args, code } of cases) {
       const r = await call(h.core, "emp.create", args);
       expect(r.body?.code).toBe(code);
     }
-    expect(employeesOf(h)).toHaveLength(18); // 种子 18 雇员；零新增
+    expect(employeesOf(h)).toHaveLength(18); // 全部被拦：种子 18 雇员零新增
+  });
+
+  it("全字段人工落档：入参原样存储（住址文本 + 坐标置 0）、userId null、工号按建档日生成、审计归操作者", async () => {
+    const h = createTestCore();
+    await loginAdmin(h.core);
+    const r = await call(h.core, "emp.create", HR_ARGS);
+    expect(r.body?.code).toBe(0);
+    const rows = employeesOf(h);
+    expect(rows).toHaveLength(19);
+    const row = rows.at(-1)!;
+    expect(row.id).toBe("EE-0019");
+    expect(row).toMatchObject({
+      name: "测试员工",
+      phone: "13900001111",
+      photo: "", // 占位字段恒空串
+      deptId: "DEP-04",
+      positionId: "POS-08",
+      address: { text: "庐州市庐阳区工业南路 45 号", lng: 0, lat: 0 }, // 雇员不参与地图动线，坐标置 0
+      age: 30,
+      gender: "male",
+      salary: 6200,
+      certificates: ["装配钳工职业资格证"],
+      education: "专科",
+      userId: null, // emp.create 恒建无账户档案
+      workStatus: "on_duty",
+      createdBy: "U-001",
+    });
+    expect(row.employeeNo).toMatch(/^EMP\d{12}$/);
+    expect(row.employeeNo.endsWith("0019")).toBe(true); // id 序号对齐
   });
 
   it("权限：ERP 专员无 emp:create → 1001；人事管理员（U-010）可录入（H1 准入收口验证）", async () => {
@@ -46,67 +84,13 @@ describe("emp.create（H1 人事录入）", () => {
     await loginAs(h.core, SEED_ACCOUNTS.erpClerk);
     const denied = await call(h.core, "emp.create", HR_ARGS);
     expect(denied.body?.code).toBe(1001); // FORBIDDEN（emp:create 管理类，专员不持有）
-    expect(employeesOf(h)).toHaveLength(18); // 种子 18 雇员；零新增
+    expect(employeesOf(h)).toHaveLength(18);
 
     h.clock.advance(61_000);
     await loginAs(h.core, SEED_ACCOUNTS.hrAdmin); // 人事管理员（H1 种子账户）
     const ok = await call(h.core, "emp.create", HR_ARGS);
     expect(ok.body?.code).toBe(0);
     expect(employeesOf(h).at(-1)).toMatchObject({ name: "测试员工", deptId: "DEP-04", createdBy: "U-010" });
-  });
-
-  it("随机生成规则（操作工）：年龄 18~50 / 薪水在 rank1 基准带 / 学历专科|本科 / 证书 ⊆ 操作池且 ≤1 张 / 地址出自世界观池 / userId null", async () => {
-    const h = createTestCore();
-    await loginAdmin(h.core);
-    for (let i = 0; i < 12; i += 1) {
-      const r = await call(h.core, "emp.create", { ...HR_ARGS, name: `操作工${i}` });
-      expect(r.body?.code).toBe(0);
-    }
-    const rows = employeesOf(h).filter((e) => e.name.startsWith("操作工"));
-    expect(rows).toHaveLength(12);
-    for (const e of rows) {
-      expect(e.age).toBeGreaterThanOrEqual(18);
-      expect(e.age).toBeLessThanOrEqual(50);
-      expect(["male", "female"]).toContain(e.gender);
-      expect(e.salary).toBeGreaterThanOrEqual(5500); // rank1 基准带
-      expect(e.salary).toBeLessThanOrEqual(7500);
-      expect(["专科", "本科"]).toContain(e.education);
-      expect(e.certificates.length).toBeLessThanOrEqual(1);
-      for (const c of e.certificates) expect(OPERATOR_CERT_POOL).toContain(c);
-      expect(suppliersOf(h).some((s) => s.address.text === e.address.text)).toBe(true);
-      expect(e.userId).toBeNull(); // emp.create 恒建无账户档案
-      expect(e.employeeNo).toMatch(/^EMP\d{12}$/);
-      expect(e.employeeNo.endsWith(e.id.slice(3))).toBe(true); // id 序号对齐
-    }
-  });
-
-  it("档位差异：质检员必有证书 ∈ 质检池；管理档学历本科|硕士、薪水 rank3 带、证书 ∈ 管理池（60%）", async () => {
-    const h = createTestCore();
-    await loginAdmin(h.core);
-    await call(h.core, "emp.create", { name: "质检员甲", phone: "13900002222", deptId: "DEP-06", positionId: "POS-11" });
-    await call(h.core, "emp.create", { name: "管理员甲", phone: "13900002223", deptId: "DEP-03", positionId: "POS-03" });
-    const rows = employeesOf(h);
-    const qc = rows.find((e) => e.name === "质检员甲")!;
-    const admin = rows.find((e) => e.name === "管理员甲")!;
-    expect(qc.certificates).toHaveLength(1); // 质检必有其一
-    expect(QUALITY_CERT_POOL).toContain(qc.certificates[0]);
-    expect(["本科", "硕士"]).toContain(admin.education); // 主任以上起码本科
-    expect(admin.salary).toBeGreaterThanOrEqual(13000);
-    expect(admin.salary).toBeLessThanOrEqual(18000);
-    if (admin.certificates.length > 0) expect(ADMIN_CERT_POOL).toContain(admin.certificates[0]);
-    void DIRECTOR_CERT_POOL;
-  });
-
-  it("主任档证书 ∈ 主任池（60% 概率规则，12 次采样覆盖有/无两分支）", async () => {
-    const h = createTestCore();
-    await loginAdmin(h.core);
-    for (let i = 0; i < 12; i += 1) {
-      await call(h.core, "emp.create", { name: `主任${i}`, phone: String(13900003000 + i), deptId: "DEP-03", positionId: "POS-04" });
-    }
-    const rows = employeesOf(h).filter((e) => e.name.startsWith("主任"));
-    expect(rows.some((e) => e.certificates.length === 1)).toBe(true);
-    expect(rows.some((e) => e.certificates.length === 0)).toBe(true);
-    for (const e of rows) for (const c of e.certificates) expect(DIRECTOR_CERT_POOL).toContain(c);
   });
 
   it("W1 原子：emp.create 成功后盘上立即可见雇员行（与命令同盘）", async () => {
@@ -129,10 +113,10 @@ describe("emp.create（H1 人事录入）", () => {
       roleIds: [],
     });
     expect(r.body?.code).toBe(0);
-    const newUserId = (r.body!.data as { id: string }).id;
     const rows = employeesOf(h);
     expect(rows).toHaveLength(before + 1);
     const linked = rows.at(-1)!;
+    const newUserId = (r.body!.data as { id: string }).id;
     expect(linked.userId).toBe(newUserId);
     expect(linked.deptId).toBe(""); // 待人事分配
     expect(linked.positionId).toBe("");
@@ -155,7 +139,7 @@ describe("员工查询面（H1）", () => {
     await loginAdmin(h2.core);
     const ok = await call(h2.core, "query.list", { resource: "employees", sort: { field: "createdAt", order: "asc" } });
     expect(ok.body?.code).toBe(0);
-    const rows = ok.body!.data as (Employee & { displayName: string })[]; // displayName = 真实体切换的 DTWIN 兼容字段
+    const rows = ok.body!.data as (Employee & { displayName: string })[];
     expect(rows).toHaveLength(18);
     expect(rows.every((e) => typeof e.displayName === "string" && e.displayName === e.name)).toBe(true);
     expect(rows[0]).toMatchObject({ id: "EE-0001", employeeNo: "EMP197001010001", positionId: "POS-01" });

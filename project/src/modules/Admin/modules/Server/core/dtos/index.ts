@@ -1,7 +1,7 @@
 // 对外 DTO 全集（架构文档 §3）：core 唯一出口 index.ts 会转出口需要的类型。
 // 只含类型与两个极简构造器——业务逻辑一律不落在本层。
 import type { BusinessErrorCode } from "../domain/error-codes";
-import type { DataScope, SessionUser } from "../domain/types";
+import type { DataScope, EmployeeEducation, EmployeeGender, SessionUser } from "../domain/types";
 
 export type { SessionUser } from "../domain/types";
 export type { BusinessErrorCode } from "../domain/error-codes";
@@ -124,12 +124,19 @@ export interface ChangePasswordArgs {
   newPassword: string;
 }
 
-/** emp.create 入参（H1）：姓名/电话/部门/职位人工填；地址/年龄/性别/证书/学历/薪水服务端按规则随机生成 */
+/** emp.create 入参（H1，用户裁决修订）：全部字段业务人工填写——随机生成仅属于种子初始数据
+ *  （地址为住址文本；雇员不参与地图动线，GeoAddress 坐标由服务端置 0） */
 export interface EmpCreateArgs {
   name: string;
   phone: string;
   deptId: string;
   positionId: string;
+  address: string;
+  age: number;
+  gender: EmployeeGender;
+  salary: number;
+  certificates: string[];
+  education: EmployeeEducation;
 }
 
 /** query.list 入参：资源名 ∈ QUERY_RESOURCES（见 query.service） */

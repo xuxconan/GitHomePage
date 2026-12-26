@@ -59,7 +59,7 @@ describe("router 动态菜单路由（v1.2-r8）", () => {
     await settleFor(() => router.hasRoute("erp-purchase-list")); // 守卫拉菜单注册
     expect(router.hasRoute("erp-purchase-list")).toBe(true);
     expect(router.hasRoute("sys-account-list")).toBe(true); // S0 更名：原 hrm-account-list → sys-account-list
-    expect(router.hasRoute("hrm-home")).toBe(true); // S0 占位：HRM 单页占位系统同样注册
+    expect(router.hasRoute("hrm-emp-list")).toBe(true); // H2：HRM 员工档案页（占位页退役）
     expect(router.hasRoute("ess-workbench")).toBe(true); // S4：ESS 个人工作台（入口最前位）
     expect(router.hasRoute("ess-notif-center")).toBe(true); // S4：ESS 通知中心
     expect(router.hasRoute("sys-tx-overview")).toBe(true); // S2：交易监控（管理类）

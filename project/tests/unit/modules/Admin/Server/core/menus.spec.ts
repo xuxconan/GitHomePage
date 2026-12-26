@@ -60,14 +60,14 @@ describe("filterMenus 权限过滤（纯函数）", () => {
     expect(pageNames(out)).toEqual(["账户列表", "账户新建", "角色列表", "角色新建", "交易总览"]);
   });
 
-  it("HRM 占位子树（S0）：单页静态'规划中'保持入口可点可达；管理层持 menu:hrm 即整组可见", () => {
+  it("HRM 员工管理子树（H2，占位页退役）：单页员工档案；准入收口（H1）——人事管理员/更上级可见，部门管理员不可见", () => {
     const hrm = MENU_TREE.filter((n) => n.permission === "menu:hrm");
     expect(hrm[0]!.children).toHaveLength(1);
-    expect(pageNames(hrm)).toEqual(["规划中"]);
+    expect(pageNames(hrm)).toEqual(["员工档案"]);
 
-    const manager = ["menu:hrm", "menu:hrm-home", "hr:view"];
-    const out = filterMenus(hrm, manager);
-    expect(pageNames(out)).toEqual(["规划中"]);
+    const hr = ["menu:hrm", "menu:hrm-home", "emp:list", "emp:create"]; // 人事管理员（H1 种子 role-hr-admin）
+    expect(pageNames(filterMenus(hrm, hr))).toEqual(["员工档案"]);
+    expect(pageNames(filterMenus(hrm, ["menu:erp", "po:list"]))).toEqual([]); // 部门管理员收回（准入收口）
   });
 
   it("组权限缺失但页面权限存在 → 组整支剔除（组点必要）", () => {

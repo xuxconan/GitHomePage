@@ -122,14 +122,12 @@ const CATALOG_ROWS = [
   { code: "gis:view", name: "物流地图", parent: "menu:gis-map", kind: "page" },
   { code: "menu:gis-shipment", name: "运货管理", parent: "menu:gis", kind: "menu", dependsOn: ["shipment:list"] },
   { code: "shipment:list", name: "运货单列表", parent: "menu:gis-shipment", kind: "page" },
-  // ── HRM（H1，2026-12-25）：真人力资源系统落地——雇员主档/部门/职位三实体在此域。
+  // ── HRM（H1 实体化 + H2 页面，2026-12-25）：雇员主档/部门/职位三实体在此域，占位页（hr:view，S0）退役。
   //    准入规则（用户裁决）：员工数据由人事部门处理——其他部门管理员收回，仅"更上级的管理员"
   //    （业务经理 level 3）与人事管理员持有；超管经通配天然可见。种子经 HR_SUBTREE 授予。
-  //    占位页（hr:view，S0）退役于 H2 客户端批；employee:list 自 menu:sys 归队本域（DTWIN 宿舍
-  //    数据接口与员工档案同源；投影含薪水，准入随 HRM 收口）。
-  { code: "menu:hrm", name: "HRM 系统", parent: null, kind: "menu", management: true, dependsOn: ["hr:view"] },
-  { code: "menu:hrm-home", name: "人力资源", parent: "menu:hrm", kind: "menu", management: true, dependsOn: ["hr:view"] },
-  { code: "hr:view", name: "规划中（占位页）", parent: "menu:hrm-home", kind: "page", management: true },
+  //    employee:list 自 menu:sys 归队本域（DTWIN 宿舍数据接口与员工档案同源；投影含薪水，准入随 HRM 收口）。
+  { code: "menu:hrm", name: "HRM 系统", parent: null, kind: "menu", management: true, dependsOn: ["emp:list"] },
+  { code: "menu:hrm-home", name: "员工管理", parent: "menu:hrm", kind: "menu", management: true, dependsOn: ["emp:list"] },
   { code: "employee:list", name: "员工列表", parent: "menu:hrm", kind: "api" },
   { code: "emp:list", name: "员工档案", parent: "menu:hrm-home", kind: "page", management: true },
   { code: "emp:create", name: "录入员工", parent: "menu:hrm-home", kind: "api", management: true },

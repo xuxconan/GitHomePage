@@ -8,33 +8,3 @@ export function employeeNoOf(createdAt: number, id: string): string {
   return `EMP${ymd}${digits.padStart(4, "0")}`;
 }
 
-// ── 雇员随机生成规则常量（H1，2026-12-25）：emp.create 服务端随机落账的单一事实源 ──
-// 证书池按职位/档位（制造业常见资质）；概率规则在 engine emp.create 内（操作工 40%、质检员必有、
-// 主任 60%、管理员 60%——随机注入可测）。
-
-/** 基层操作池：一线操作工 / 仓管员共用 */
-export const OPERATOR_CERT_POOL: readonly string[] = [
-  "低压电工特种作业操作证",
-  "熔化焊接与热切割特种作业操作证",
-  "叉车驾驶证 N1",
-  "装配钳工职业资格证",
-];
-
-/** 质检员池：质检员必有其一 */
-export const QUALITY_CERT_POOL: readonly string[] = [
-  "质量检验员（中级）职业资格证",
-  "ISO 9001 内审员证书",
-];
-
-/** 主任池 */
-export const DIRECTOR_CERT_POOL: readonly string[] = ["中级工程师职称证书", "ISO 9001 内审员证书"];
-
-/** 管理员池 */
-export const ADMIN_CERT_POOL: readonly string[] = ["注册安全工程师证书", "高级工程师职称证书"];
-
-/** 薪水基准带（按职位档位，随机落带内整数；厂长等管理档同带） */
-export const SALARY_BANDS: Readonly<Record<number, readonly [number, number]>> = {
-  1: [5500, 7500],
-  2: [9000, 12000],
-  3: [13000, 18000],
-};

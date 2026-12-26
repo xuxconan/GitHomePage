@@ -98,7 +98,7 @@ describe("权限目录（D34：扁平数组 + parent + dependsOn）", () => {
     expect(rootOf("workbench:view")).toBe("menu:portal"); // S3：ESS 个人工作台（全员）
     expect(rootOf("po:audit")).toBe("menu:erp");
     expect(rootOf("sys:reset")).toBe("menu:sys"); // S0 更名：系统级命令随 SYS 更名归位
-    expect(rootOf("hr:view")).toBe("menu:hrm"); // S0 占位：HRM 子树只剩静态占位页
+    expect(rootOf("emp:list")).toBe("menu:hrm"); // H2：HRM 子树 = 员工档案页
     expect(rootOf("dtwin:view")).toBe("menu:dtwin");
     expect(rootOf("gis:view")).toBe("menu:gis");
     expect(rootOf("not-exist")).toBeNull();
@@ -121,7 +121,7 @@ describe("权限目录（D34：扁平数组 + parent + dependsOn）", () => {
     expect(PERMISSION_MAP.get("menu:sys-tx")?.dependsOn).toEqual(["tx:view"]); // S1：授予交易监控必须同时授页面
     expect(PERMISSION_MAP.get("menu:sys-log")?.dependsOn).toEqual(["log:list"]); // S1：操作日志组依赖页面点
     expect(PERMISSION_MAP.get("menu:portal")?.dependsOn).toEqual(["workbench:view", "notif:view"]); // S3：ESS 双页依赖封闭
-    expect(PERMISSION_MAP.get("menu:hrm")?.dependsOn).toEqual(["hr:view"]); // S0 占位：授予 HRM 菜单必须同时授占位页（依赖封闭同 menu:dtwin）
+    expect(PERMISSION_MAP.get("menu:hrm")?.dependsOn).toEqual(["emp:list"]); // H2：授予 HRM 菜单必须同时授员工档案页（依赖封闭同 menu:dtwin）
     expect(PERMISSION_MAP.get("menu:erp-purchase")?.dependsOn).toEqual(["po:list"]);
     expect(PERMISSION_MAP.get("menu:gis")?.dependsOn).toEqual(["gis:view", "shipment:list"]); // d9 G4b：GIS 与运货单强关联（用户裁决）
   });
@@ -152,7 +152,7 @@ describe("权限目录（D34：扁平数组 + parent + dependsOn）", () => {
     const management = PERMISSION_CATALOG.filter((p) => p.management).map((p) => p.code).sort();
     expect(management).toEqual([
       "emp:create", "emp:list", // H1：员工档案页/录入（管理类，挂 menu:hrm-home）
-      "hr:view", "menu:hrm", "menu:hrm-home", // S0 占位：整支管理类——可见群体与更名前一致，角色编辑器与管理点同进退
+      "menu:hrm", "menu:hrm-home", // H2：占位页退役后仅系统点与组点
       "menu:sys", "menu:sys-account", "menu:sys-role", "menu:sys-tx",
       "role:create", "role:delete", "role:edit", "role:list",
       "tx:view",
@@ -171,6 +171,6 @@ describe("权限目录（D34：扁平数组 + parent + dependsOn）", () => {
     expect(sys).not.toContain("sys:reset");
     const hrm = subtreeOf("menu:hrm"); // H1：占位页 + 员工数据接口（自 menu:sys 归队）——emp:list/emp:create 属
     // menu:hrm-home 子树却在目录中排其后（先序只约束 parent 先于 child），subtreeOf 按目录顺序输出
-    expect(hrm).toEqual(["menu:hrm", "menu:hrm-home", "hr:view", "employee:list", "emp:list", "emp:create"]);
+    expect(hrm).toEqual(["menu:hrm", "menu:hrm-home", "employee:list", "emp:list", "emp:create"]); // H2：占位页 hr:view 退役
   });
 });

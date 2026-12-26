@@ -4,14 +4,7 @@
 import type { BusinessResult, CommandContext, CommandType } from "../dtos";
 import { ok } from "../dtos";
 import { buildSeedDb } from "../data/seed";
-import {
-  ADMIN_CERT_POOL,
-  DIRECTOR_CERT_POOL,
-  OPERATOR_CERT_POOL,
-  QUALITY_CERT_POOL,
-  SALARY_BANDS,
-  employeeNoOf,
-} from "../domain/employee";
+import { employeeNoOf } from "../domain/employee";
 import { ERROR_CODE, fail, isDomainError, type BusinessErrorCode } from "../domain/error-codes";
 import {
   canManageAccount,
@@ -988,10 +981,14 @@ export function createEngineService(
     },
 
     // ── 系统 ──
-    // ── HRM 员工（H1，2026-12-25）：人事录入——姓名/电话/部门/职位人工填，
-    // 地址/年龄/性别/证书/学历/薪水服务端按规则随机生成（D16 同款惯例，random 注入可测）──
+    // ── HRM 员工（H1，2026-12-25；H2 修订）：人事录入——全部字段业务人工填写
+    // （随机生成仅属于种子初始数据，用户裁决修订），服务端逐项校验后落档 ──
     "emp.create": (ctx, args, db) => {
-      const a = (args ?? {}) as { name?: unknown; phone?: unknown; deptId?: unknown; positionId?: unknown };
+      const a = (args ?? {}) as {
+        name?: unknown; phone?: unknown; deptId?: unknown; positionId?: unknown;
+        address?: unknown; age?: unknown; gender?: unknown; salary?: unknown;
+        certificates?: unknown; education?: unknown;
+      };
       const name = typeof a.name === "string" ? a.name.trim() : "";
       if (name === "" || name.length > 20) fail(ERROR_CODE.VALIDATION, "employee name required (1~20 chars)");
       const phone = typeof a.phone === "string" ? a.phone : "";
@@ -999,23 +996,35 @@ export function createEngineService(
       const dept = db.departments.find((d) => d.id === a.deptId) ?? fail(ERROR_CODE.NOT_FOUND, "department not found");
       const position = db.positions.find((p) => p.id === a.positionId) ?? fail(ERROR_CODE.NOT_FOUND, "position not found");
       if (position.deptId !== dept.id) fail(ERROR_CODE.VALIDATION, "position not in department"); // 跨部门脏档防线
+      const address = typeof a.address === "string" ? a.address.trim() : "";
+      if (address === "" || address.length > 60) fail(ERROR_CODE.VALIDATION, "address required (1~60 chars)");
+      const age = a.age;
+      if (typeof age !== "number" || !Number.isInteger(age) || age < 16 || age > 65) {
+        fail(ERROR_CODE.VALIDATION, "age must be an integer in 16~65");
+      }
+      const gender = a.gender;
+      if (gender !== "male" && gender !== "female") fail(ERROR_CODE.VALIDATION, "gender must be male|female");
+      const salary = a.salary;
+      if (typeof salary !== "number" || !Number.isInteger(salary) || salary <= 0) {
+        fail(ERROR_CODE.VALIDATION, "salary must be a positive integer");
+      }
+      const certificates = Array.isArray(a.certificates)
+        ? a.certificates.filter((c): c is string => typeof c === "string" && c.trim() !== "").map((c) => c.trim())
+        : [];
+      if (certificates.length > 5 || new Set(certificates).size !== certificates.length) {
+        fail(ERROR_CODE.VALIDATION, "certificates must be unique strings, at most 5");
+      }
+      const education = a.education;
+      if (education !== "专科" && education !== "本科" && education !== "硕士") {
+        fail(ERROR_CODE.VALIDATION, "education must be 专科|本科|硕士");
+      }
       db.seq.emp += 1;
       const id = `EE-${String(db.seq.emp).padStart(4, "0")}`;
-      const supplier = db.suppliers[Math.floor(random() * db.suppliers.length)]!; // 地址取世界观地址池随机
-      const age = 18 + Math.floor(random() * 33); // 18~50（用户裁决）
-      const gender: EmployeeGender = random() < 0.5 ? "male" : "female";
-      const education: EmployeeEducation = position.rank >= 2 ? (random() < 0.5 ? "本科" : "硕士") : random() < 0.5 ? "专科" : "本科";
-      const [min, max] = SALARY_BANDS[position.rank]!; // 档位基准带随机（厂长等管理档同带）
-      const salary = min + Math.floor(random() * (max - min + 1));
-      const pickCert = (pool: readonly string[]): string[] => [pool[Math.floor(random() * pool.length)]!];
-      const certificates =
-        position.name === "质检员" ? pickCert(QUALITY_CERT_POOL) // 质检必有其一（岗位资质硬要求）
-        : position.rank >= 2 ? (random() < 0.6 ? pickCert(position.rank === 3 ? ADMIN_CERT_POOL : DIRECTOR_CERT_POOL) : [])
-        : random() < 0.4 ? pickCert(OPERATOR_CERT_POOL) : [];
       const at = now();
       db.employees.push({
         id, name, phone, photo: "", deptId: dept.id, positionId: position.id,
-        address: { ...supplier.address }, age, gender, salary, certificates, education,
+        address: { text: address, lng: 0, lat: 0 }, // 雇员不参与地图动线，坐标恒 0
+        age, gender, salary, certificates, education,
         userId: null, // emp.create 恒建无账户档案（车间工人/职能新增基层）；账户持有者档案由 user.create 同步生成
         workStatus: "on_duty", employeeNo: employeeNoOf(at, id),
         createdAt: at, createdBy: ctx.user.id, updatedAt: at,

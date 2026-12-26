@@ -1,0 +1,112 @@
+// 员工档案页样式（H2）：列表骨架复用 doc-list；本文件承载首字头像占位/档案键值/录入表单私有样式，
+// 颜色一律消费主题变量（HRM 品红 300° 主题，S5.5 全子系统配色）。
+@use "../../../../../../styles/page.scss";
+
+.emp {
+  &__avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    margin-right: 8px;
+    border-radius: 50%;
+    background: var(--color-accent-soft);
+    color: var(--color-accent);
+    font-size: 14px;
+    vertical-align: middle;
+
+    &.is-large {
+      width: 56px;
+      height: 56px;
+      margin-right: 0;
+      font-size: 24px;
+    }
+  }
+
+  &__name {
+    vertical-align: middle;
+    color: var(--color-text);
+  }
+
+  &__no {
+    margin-left: 8px;
+    font-size: 12px;
+    color: var(--color-text-dim);
+    vertical-align: middle;
+  }
+
+  &__profile {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+
+  &__profile-name {
+    margin: 0 0 4px;
+    font-size: 18px;
+    color: var(--color-text);
+  }
+
+  &__meta {
+    margin: 0 0 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+
+    div {
+      display: flex;
+      gap: 12px;
+    }
+
+    dt {
+      flex: 0 0 84px;
+      color: var(--color-text-dim);
+    }
+
+    dd {
+      margin: 0;
+      color: var(--color-text);
+    }
+  }
+
+  &__form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  &__field {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+
+    span {
+      flex: 0 0 84px;
+      font-size: 13px;
+      color: var(--color-text-dim);
+    }
+
+    input,
+    select {
+      flex: 1;
+      padding: 6px 10px;
+      border: 1px solid var(--color-border);
+      border-radius: 4px;
+      background: var(--color-bg-soft);
+      color: var(--color-text);
+
+      &:disabled {
+        opacity: 0.6;
+        cursor: default;
+      }
+    }
+  }
+
+  &__hint {
+    margin: 0;
+    font-size: 12px;
+    color: var(--color-text-dim);
+  }
+}

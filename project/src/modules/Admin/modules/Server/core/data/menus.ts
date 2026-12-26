@@ -342,20 +342,20 @@ export const MENU_TREE: readonly MenuNode[] = [
     ],
   },
   {
-    // HRM · 人力资源（S0 占位，2026-12-24）：真 HR 系统规划中——单页静态占位保持入口可点可达
-    // （空系统无页面时 registry 不注册路由，点击会落 403）；单页系统 ModuleLayout 不渲染侧边栏；
-    // 可见群体 = menu:hrm 持有者（4 个管理角色，与更名前一致）。日后 HR 功能在此子树下填充。
+    // HRM · 人力资源（H2 真实系统落地，2026-12-25）：员工档案管理——准入收口（H1 用户裁决：
+    // 人事管理员 + 更上级业务经理 + 超管；三部门管理员收回）；单页系统 ModuleLayout 不渲染侧边栏；
+    // S0 占位页（hr:view）随本批退役。
     name: "HRM · 人力资源",
     permission: "menu:hrm",
     children: [
       {
-        name: "人力资源",
+        name: "员工管理",
         permission: "menu:hrm-home",
         children: [
           {
-            name: "规划中",
-            permission: "hr:view",
-            route: { path: "hrm/home", name: "hrm-home", component: "HRM/modules/Home/views/Home.vue" },
+            name: "员工档案",
+            permission: "emp:list",
+            route: { path: "hrm/emp/list", name: "hrm-emp-list", component: "HRM/modules/Emp/views/List.vue" },
             isPage: true,
           },
         ],
