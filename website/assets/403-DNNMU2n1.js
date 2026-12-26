@@ -1,0 +1,1 @@
+import{B as e}from"./index-CULK63SJ.js";var t={};function n(e,t){return`403`}var r=e(t,[[`render`,n]]);export{r as default};

@@ -1,0 +1,1 @@
+(function(){System.register([`./index-legacy-doA4kpGJ.js`],function(e,t){var n,r;function i(e,t){return`401`}return{setters:[function(e){n=e.B}],execute:function(){r={},e(`default`,n(r,[[`render`,i]]))}}})})();
