@@ -34,6 +34,11 @@ export interface ProductDetailState {
 export interface EmployeeDetailState {
   name: string;
   employeeNo: string;
+  deptName: string; // H2:部门翻名（待分配档案 → 待分配）
+  positionName: string; // H2:职位翻名（待分配档案 → —）
+  genderAge: string; // H2:"男 · 32 岁"
+  education: string; // H2:学历
+  workStatusText: string; // H2:在岗/休息
 }
 
 /** 设备信息卡(showEquipmentBasic 简卡 / showEquipmentInfo 详情卡;跟随坐标由组件取 mousePos) */

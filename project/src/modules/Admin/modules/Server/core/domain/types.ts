@@ -298,12 +298,11 @@ export interface UserName {
   readonly displayName: string;
 }
 
-/** 雇员列表的一行（query.list("employees")，r30/v2.9-D43）：数字孪生宿舍展示用的账户投影（雇员 = 在职账户） */
-export interface EmployeeProfile {
-  readonly id: string;
+/** 雇员列表的一行（query.list("employees")，H1 实体化）：真实体全字段 + displayName 兼容字段
+ *  （DTWIN 宿舍/雇员卡消费 displayName/employeeNo/workStatus 等；薪水等敏感字段由 employee:list
+ *  把守，准入随 HRM 收口——H2 起仅人事 + 更上级 + 超管） */
+export interface EmployeeProfile extends Employee {
   readonly displayName: string;
-  readonly employeeNo: string;
-  readonly workStatus: WorkStatus;
 }
 
 export type DataScope = "all" | "department" | "own";

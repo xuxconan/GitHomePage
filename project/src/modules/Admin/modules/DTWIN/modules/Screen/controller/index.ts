@@ -6,7 +6,7 @@
 import * as THREE from "three";
 
 import type { CameraPose } from "../engine/camera-rig";
-import type { EmployeeProfile, Equipment, InventoryItem, Material, WorkOrder } from "../../../../Server/core";
+import type { Department, EmployeeProfile, Equipment, InventoryItem, Material, Position, WorkOrder } from "../../../../Server/core";
 import type { ExprVars } from "../engine/callback-expr";
 import type { TwinSetting } from "../engine/schema";
 import type { FullOrbit, Vec3 } from "../engine/orbit";
@@ -24,7 +24,7 @@ import { locate as locateNode, setSubtreeOpacity, setSubtreeVisible } from "../e
 import { TwinWorld } from "../engine/world";
 import { Animator } from "../engine/animator";
 
-import { QueryEmployees, QueryEquipments, QueryInventoryItems, QueryMaterials, QueryWorkOrders } from "../apis";
+import { QueryDepartments, QueryEmployees, QueryPositions, QueryEquipments, QueryInventoryItems, QueryMaterials, QueryWorkOrders } from "../apis";
 import { ModelState } from "./model";
 import type { EquipmentCardState, LeftPanelState } from "./model";
 
@@ -57,6 +57,29 @@ class Controller {
   private materialSlots: Array<{ name: string; object: THREE.Object3D; data: Material }> = [];
   private productSlots: Array<{ name: string; object: THREE.Object3D; data: Material }> = [];
   private employeeSlots: Array<{ name: string; object: THREE.Object3D; data: EmployeeProfile }> = [];
+  /** 部门/职位字典（H2 雇员卡与宿舍行翻名用）：雇员类数据装载或宿舍面板展开时拉取一次 */
+  private deptDict: Department[] = [];
+  private posDict: Position[] = [];
+  private dictsLoaded = false;
+
+  /** 字典装载（雇员类装载/宿舍面板展开前调用一次；失败静默——翻名兜底回显 id） */
+  private async EnsureDicts(): Promise<void> {
+    if (this.dictsLoaded) return;
+    const [d, p] = await Promise.all([QueryDepartments(), QueryPositions()]);
+    if (d.code === 0) this.deptDict = d.data as Department[];
+    if (p.code === 0) this.posDict = p.data as Position[];
+    this.dictsLoaded = true;
+  }
+
+  private deptNameOf(deptId: string): string {
+    if (deptId === "") return "待分配";
+    return this.deptDict.find((d) => d.id === deptId)?.name ?? deptId;
+  }
+
+  private positionNameOf(positionId: string): string {
+    if (positionId === "") return "—";
+    return this.posDict.find((p) => p.id === positionId)?.name ?? positionId;
+  }
   private equipmentsLoaded = false;
   private materialsLoaded = false;
   private productsLoaded = false;
@@ -177,9 +200,15 @@ class Controller {
         return;
       }
       const slot = this.employeeSlots.find((s) => s.name === (node as THREE.Object3D).name);
+      const data = slot?.data;
       ModelState.employeeDetail = {
-        name: slot?.data.displayName ?? (node as THREE.Object3D).name,
-        employeeNo: slot?.data.employeeNo ?? "—",
+        name: data?.displayName ?? (node as THREE.Object3D).name,
+        employeeNo: data?.employeeNo ?? "—",
+        deptName: data ? this.deptNameOf(data.deptId) : "—", // H2：更多员工信息（字典未及装载时回显 id 兜底）
+        positionName: data ? this.positionNameOf(data.positionId) : "—",
+        genderAge: data ? `${data.gender === "male" ? "男" : "女"} · ${data.age} 岁` : "—",
+        education: data?.education ?? "—",
+        workStatusText: data?.workStatus === "on_duty" ? "在岗" : "休息",
       };
     },
 
@@ -328,6 +357,7 @@ class Controller {
         return;
       }
       case "employees": {
+        await this.EnsureDicts();
         const r = await QueryEmployees();
         if (r.code !== 0) throw new Error(`员工数据获取失败: code=${r.code}`);
         const list = r.data as EmployeeProfile[];
@@ -854,13 +884,18 @@ class Controller {
       ModelState.leftPanel = null;
       return;
     }
+    await this.EnsureDicts(); // H2：宿舍行带部门后缀
     const r = await QueryEmployees();
     if (r.code !== 0) throw new Error("员工数据获取失败");
-    // 宿舍行 = 姓名 + 工作状态(v2.9/D43):不显示数量(人不可能有多个),数量仅仓库行使用
+    // 宿舍行 = 姓名（部门）+ 工作状态(v2.9/D43；H2 增部门后缀):不显示数量(人不可能有多个),数量仅仓库行使用
     ModelState.leftPanel = {
       kind: "dormitory",
       title: this.stack[this.stack.length - 1]?.group.layer_name ?? "员工宿舍",
-      rows: (r.data as EmployeeProfile[]).map((e) => ({ name: e.displayName, qty: 1, status: e.workStatus })),
+      rows: (r.data as EmployeeProfile[]).map((e) => ({
+        name: `${e.displayName}（${this.deptNameOf(e.deptId)}）`,
+        qty: 1,
+        status: e.workStatus,
+      })),
       capacity: DEMO_CAPACITY,
     };
   }

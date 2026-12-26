@@ -171,7 +171,7 @@ describe("Callbacks 注册表分发", () => {
   it("showMaterialInfo/showProductInfo/showEmployeeInfo 的 false 分支:对应详情卡置 null", () => {
     ModelState.materialDetail = { name: "x", price: 1 };
     ModelState.productDetail = { name: "y", price: 2 };
-    ModelState.employeeDetail = { name: "z", employeeNo: "E" };
+    ModelState.employeeDetail = { name: "z", employeeNo: "E", deptName: "", positionName: "", genderAge: "", education: "", workStatusText: "" };
     c.Callbacks.showMaterialInfo(false);
     c.Callbacks.showProductInfo(false);
     c.Callbacks.showEmployeeInfo(false);
@@ -191,9 +191,13 @@ describe("Callbacks 注册表分发", () => {
     expect(ModelState.materialDetail).toEqual({ name: "", price: null });
     const emp = new THREE.Group();
     emp.name = "Employee1";
-    (c as any).employeeSlots = [{ name: emp.name, object: emp, data: { id: "E", displayName: "张三", employeeNo: "EMP001", workStatus: "on_duty" } as EmployeeProfile }];
+    (c as any).employeeSlots = [{ name: emp.name, object: emp, data: { id: "E", displayName: "张三", employeeNo: "EMP001", workStatus: "on_duty", deptId: "DEP-03", positionId: "POS-04", gender: "male", age: 32, education: "本科" } as EmployeeProfile }];
     c.Callbacks.showEmployeeInfo(true, emp);
-    expect(ModelState.employeeDetail).toEqual({ name: "张三", employeeNo: "EMP001" });
+    // H2 扩展：字典未装载（单测无部门数据）→ 翻名兜底回显 id；性别/年龄/学历/在岗状态随真实体就绪
+    expect(ModelState.employeeDetail).toEqual({
+      name: "张三", employeeNo: "EMP001", deptName: "DEP-03", positionName: "POS-04",
+      genderAge: "男 · 32 岁", education: "本科", workStatusText: "在岗",
+    });
   });
 
   it("showEquipmentBasic 坐标缺失 → 清空;正常形态 → 简卡(displayName/status 取设备快照)", () => {
