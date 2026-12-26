@@ -12,6 +12,11 @@ import NotifController from "@/modules/Admin/modules/ESS/modules/Notif/controlle
 
 import type { Notification } from "@/modules/Admin/modules/Server/core";
 
+beforeEach(() => {
+  // S5 铃铛随 NavBar 挂载即拉通知：全文件默认 mock 成功（铃铛专项 describe 内再覆写数据）
+  vi.mocked(notifApis.QueryNotifications).mockResolvedValue({ code: 0, data: [] });
+});
+
 // S5 铃铛轮询依赖通知查询——apis 层整体 mock（stub 传输层带随机延迟，组件挂载测试不依赖真实时序）
 vi.mock("@/modules/Admin/modules/ESS/modules/Notif/apis", () => ({
   QueryNotifications: vi.fn(),

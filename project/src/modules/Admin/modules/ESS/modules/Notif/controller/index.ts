@@ -92,20 +92,19 @@ class Controller {
   }
 
   /** 静默重查（S5 NavBar 铃铛轮询/路由切换刷新共用；A7 对齐 Shipment.Refresh）——不动 Loading 交互态，
-   *  页内命令后走 MarkRead/MarkAllRead 的 reload；铃铛与通知中心共用同一单例快照（badge 自动随页内已读操作更新） */
+   *  页内命令后走 MarkRead/MarkAllRead 的 reload；铃铛与通知中心共用同一单例快照（badge 自动随页内已读操作更新）。
+   *  后台轮询语义：任何偶发异常静默吞掉（不设 Error/不上抛）——badge 只是提示器，轮询失败等下一拍即可，
+   *  上抛会成为未处理 rejection 打断构建（H3c 实测） */
   async Refresh(): Promise<void> {
     const seq = ++this.reqSeq;
-    this.Error = "";
     try {
       const result = await QueryNotifications();
       if (seq !== this.reqSeq) return;
       if (result.code === 0) {
         this.Notifications = result.data as Notification[];
-      } else {
-        this.Error = this.MessageOf(result);
       }
-    } finally {
-      void seq;
+    } catch {
+      // 静默：后台轮询失败等下一拍
     }
   }
 
