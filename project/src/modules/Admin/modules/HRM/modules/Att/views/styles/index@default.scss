@@ -1,0 +1,10 @@
+// 考勤域页样式（D10）：列表骨架复用 doc-list（@use 共享 page.scss），本文件仅承载域私有补充；
+// 颜色一律消费主题变量（HRM 品红 300° 主题），语义色除外。
+@use "../../../../../../styles/page.scss";
+
+.att-placeholder {
+  padding: 40px 0;
+  text-align: center;
+  color: var(--color-text-dim);
+  font-size: 14px;
+}

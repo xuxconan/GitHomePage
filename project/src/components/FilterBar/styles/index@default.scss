@@ -32,6 +32,22 @@
     }
   }
 
+  // 原生日期输入（D10）：样式与下拉同框（color-scheme: dark 下原生控件自动深色）
+  &__date {
+    height: 30px;
+    padding: 0 8px;
+    border: 1px solid var(--color-border);
+    border-radius: 4px;
+    background: var(--color-card);
+    color: var(--color-text);
+    font-size: 13px;
+
+    &:focus {
+      outline: none;
+      border-color: var(--color-accent);
+    }
+  }
+
   &__btn {
     padding: 6px 16px;
     border: 1px solid var(--color-border);

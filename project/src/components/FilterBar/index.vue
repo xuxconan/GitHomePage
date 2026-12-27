@@ -11,6 +11,8 @@ export interface FilterField {
   /** 筛选键（对应行数据字段名） */
   key: string;
   label: string;
+  /** 控件类型：select（缺省）= options 下拉；date（D10）= 原生日期输入（yyyy-MM-dd，空串 = 不限） */
+  type?: "select" | "date";
   options: FilterOption[];
 }
 
@@ -43,6 +45,7 @@ function setField(key: string, value: string): void {
     <label v-for="field in fields" :key="field.key" class="filter-bar__field">
       <span class="filter-bar__label">{{ field.label }}</span>
       <select
+        v-if="(field.type ?? 'select') === 'select'"
         class="filter-bar__select"
         :value="modelValue[field.key] ?? ''"
         :aria-label="field.label"
@@ -50,6 +53,14 @@ function setField(key: string, value: string): void {
       >
         <option v-for="opt in field.options" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
       </select>
+      <input
+        v-else
+        class="filter-bar__date"
+        type="date"
+        :value="modelValue[field.key] ?? ''"
+        :aria-label="field.label"
+        @change="setField(field.key, ($event.target as HTMLInputElement).value)"
+      />
     </label>
     <template v-if="queryable">
       <button class="filter-bar__btn is-primary" type="button" :disabled="loading" @click="emit('query')">筛选</button>
