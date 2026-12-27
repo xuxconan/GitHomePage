@@ -21,6 +21,7 @@ import OplogController from "../../SYS/modules/Oplog/controller";
 import EssWorkbenchController from "../../ESS/modules/Workbench/controller";
 import EssNotifController from "../../ESS/modules/Notif/controller";
 import EssLeaveController from "../../ESS/modules/Leave/controller";
+import { startLeaveSync } from "../../ESS/modules/Leave/sync";
 import EmpController from "../../HRM/modules/Emp/controller";
 import TwinController from "../../DTWIN/modules/Screen/controller";
 import GisMapController from "../../GIS/modules/Map/controller";
@@ -128,6 +129,7 @@ class Controller {
       this.Permissions = [...result.data.user.permissions]; // SessionPayload.user.permissions（readonly → 拷贝）
       this.DisplayName = result.data.user.displayName; // 会话昵称（响应式，NavBar 用户菜单显示名）
       this.ResetAll(); // 清理链（r26）：切换账号防御——登录成功即初始化全项目数据（幂等）
+      void startLeaveSync(); // D11：登录进入 Admin 系统即同步请假在岗状态并排定时器（ResetAll 刚刚停过旧调度）
       // 记住凭据（v1.2-r19）：勾选 → 加密写入并刷新 7 天有效期；未勾选 → 删除本地缓存
       if (this.Remember) await SaveRememberInfo(this.Username, this.Phone);
       else ClearRememberInfo();

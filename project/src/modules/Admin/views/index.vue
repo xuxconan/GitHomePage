@@ -1,14 +1,24 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, onMounted, onUnmounted } from "vue";
 import { useRoute } from "vue-router";
 
 import ButtonLayout from "@/components/ButtonLayout/index.vue";
 import LoginController from "../modules/Login/controller";
+import { startLeaveSync, stopLeaveSync } from "../modules/ESS/modules/Leave/sync"; // D11：请假在岗状态同步调度
 
 const route = useRoute();
 
 // 路网数据注入已上移至 main.ts 应用启动（2026-12-24 修复）：demo 运货单在 auth.login 内生成、
 // 早于本壳挂载——壳内加载会使登录生成的运货单全部直线兜底（W1 落盘后还被固化）。
+
+// D11：进入 Admin 系统时同步员工请假在岗状态（on_duty↔leave）并按 nextBoundaryAt 排定时器；
+// 未登录（停在登录页）不发请求（登录成功后由 LoginController 触发）；离开壳/登出/会话失效由 stop 清理。
+onMounted(() => {
+  if (LoginController.Inst.HasSession()) void startLeaveSync();
+});
+onUnmounted(() => {
+  stopLeaveSync();
+});
 
 
 // 父路由本身（/admin）显示子模块入口，命中子模块时渲染其页面

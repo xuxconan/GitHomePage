@@ -6,6 +6,7 @@ import AdminController from "../../../../../controller";
 import { LEAVE_TYPES, type BusinessResult, type LeaveProfile, type LeaveRequest, type LeaveStatus } from "../../../../Server/core";
 
 import { ApplyLeave, AuditLeave, QueryLeaveProfile, QueryLeaveRequests } from "../apis";
+import { startLeaveSync, stopLeaveSync } from "../sync";
 
 import Model from "./model";
 
@@ -68,6 +69,7 @@ class Controller {
     this.Acting = false;
     this.Error = "";
     this.reqSeq = 0;
+    stopLeaveSync(); // D11：登出/会话失效/切换账号时清在岗状态同步定时器
   }
 
   /** 业务结果 → 用户文案（0 = 无错误） */
@@ -151,6 +153,7 @@ class Controller {
       if (msg) return msg;
       this.ResetForm();
       await this.reload();
+      void startLeaveSync(); // 申请成功后重排边界（新通过的请假单可能即将开始）
       return "";
     } finally {
       this.Acting = false;
@@ -166,6 +169,7 @@ class Controller {
       const msg = this.MessageOf(result);
       if (msg) return msg;
       await this.reload();
+      void startLeaveSync(); // 审批通过后立即同步在岗状态（当前时段内的请假立即置"请假"）并重排边界
       return "";
     } finally {
       this.Acting = false;
