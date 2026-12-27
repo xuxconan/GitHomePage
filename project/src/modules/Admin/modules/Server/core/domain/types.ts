@@ -305,6 +305,18 @@ export interface EmployeeProfile extends Employee {
   readonly displayName: string;
 }
 
+/** 考勤打卡记录（D10，2026-12-27，仅展示数据）：无命令面无增删改，由 attendance.service
+ *  ensure 语义生成（登录触发、缺则生成/跨工作日则清空重生成，锚定真实时钟）。三要素快照
+ *  （编号/姓名/时刻）+ employeeId 关联键——姓名可被编辑改掉，状态页按天聚合用 id 才稳；
+ *  时间字段沿用流水类惯例 `at`，排序白名单零改动即 `at desc` 最新在前。 */
+export interface Attendance {
+  readonly id: string; // ATT-0001 递增（seq.att）
+  readonly employeeId: string;
+  readonly employeeNo: string; // 快照（用户口径三要素之一）
+  readonly name: string; // 快照（同 OperationLog.displayName 惯例）
+  readonly at: number; // 打卡时刻
+}
+
 export type DataScope = "all" | "department" | "own";
 export interface Role {
   readonly id: string; // 内置角色为语义 id（role-superadmin 等）；页面创建的为 ROLE-0001 递增
@@ -328,7 +340,7 @@ export interface SessionUser {
   readonly level: number; // 账户层级 = 所挂角色最高 level（无角色 0），管理范围的判定依据（D32）
 }
 
-export type SeqKind = "po" | "so" | "mo" | "wo" | "eco" | "mv" | "log" | "nt" | "emp" | "u" | "role";
+export type SeqKind = "po" | "so" | "mo" | "wo" | "eco" | "mv" | "log" | "nt" | "emp" | "u" | "role" | "att";
 
 /** 全库形状（架构文档 §5）：core 持有的唯一事实源，整体序列化进 localStorage */
 export interface FactoryDb {
@@ -353,4 +365,5 @@ export interface FactoryDb {
   departments: Department[]; // 部门树（H1，静态字典）
   positions: Position[]; // 职位（H1，静态字典，叶子）
   employees: Employee[]; // 雇员主档（H1）：车间工人无账户、账户持有者经 userId 关联
+  attendances: Attendance[]; // 考勤打卡记录（D10，仅展示）：attendance.service ensure 生成，种子恒空
 }

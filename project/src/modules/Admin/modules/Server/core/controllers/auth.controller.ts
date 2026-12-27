@@ -72,6 +72,8 @@ export function createAuthController(deps: {
   random: () => number;
   now: () => number;
   demo: { ensureDemoData(user: SessionUser): void };
+  /** 考勤演示数据 ensure（D10）：demo ensure 之后调用（demo 分支②重建种子会清空 attendances，后跑恰好补生成） */
+  attendance: { ensureAttendance(): void };
   engine: Engine;
 }): AuthController {
   /** 某账户名下的全部 token（按账户的索引，供会话吊销用；索引随每次签发续期，恒不早于其中的 token 过期） */
@@ -130,6 +132,7 @@ export function createAuthController(deps: {
       const db = deps.getDb();
       const seedAdmin = db.users.find((u) => u.username === "admin") ?? db.users[0]!;
       deps.demo.ensureDemoData(buildSessionUser(seedAdmin, rolesOf(seedAdmin, db.roles)));
+      deps.attendance.ensureAttendance(); // 考勤演示数据 ensure（D10）：demo 之后（重建种子清空 attendances 后恰好补生成）
       const account = deps.getDb().users.find((u) => !u.deleted && u.id === user.id)
         ?? fail(ERROR_CODE.AUTH_FAILED, "account removed by demo rebuild"); // 自建账户遇②重建：诚实失败
       // 登录成功才消费验证码（一次性）

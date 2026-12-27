@@ -343,8 +343,8 @@ export const MENU_TREE: readonly MenuNode[] = [
   },
   {
     // HRM · 人力资源（H2 真实系统落地，2026-12-25）：员工档案管理——准入收口（H1 用户裁决：
-    // 人事管理员 + 更上级业务经理 + 超管；三部门管理员收回）；单页系统 ModuleLayout 不渲染侧边栏；
-    // S0 占位页（hr:view）随本批退役。
+    // 人事管理员 + 更上级业务经理 + 超管；三部门管理员收回）；S0 占位页（hr:view）随本批退役。
+    // D10（2026-12-27）起增考勤管理组，HRM 变多页系统（ModuleLayout 自动渲染侧边栏）。
     name: "HRM · 人力资源",
     permission: "menu:hrm",
     children: [
@@ -356,6 +356,26 @@ export const MENU_TREE: readonly MenuNode[] = [
             name: "员工档案",
             permission: "emp:list",
             route: { path: "hrm/emp/list", name: "hrm-emp-list", component: "HRM/modules/Emp/views/List.vue" },
+            isPage: true,
+          },
+        ],
+      },
+      {
+        // 考勤管理（D10）：考勤记录（展示打卡流水）/ 考勤状态（按天派生全员出勤），
+        // attendances 查询资源由 att:list 把守（两页面点 dependsOn 均含它，依赖封闭）
+        name: "考勤管理",
+        permission: "menu:hrm-att",
+        children: [
+          {
+            name: "考勤记录",
+            permission: "att:list",
+            route: { path: "hrm/att/list", name: "hrm-att-list", component: "HRM/modules/Att/views/List.vue" },
+            isPage: true,
+          },
+          {
+            name: "考勤状态",
+            permission: "att:status",
+            route: { path: "hrm/att/status", name: "hrm-att-status", component: "HRM/modules/Att/views/Daily.vue" },
             isPage: true,
           },
         ],

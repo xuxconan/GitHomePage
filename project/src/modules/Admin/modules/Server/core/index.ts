@@ -8,6 +8,7 @@ import { DB_VERSION, localStorageAdapter, STORAGE_KEYS, type StorageAdapter } fr
 import type { FactoryDb } from "./domain/types";
 import { createAuthController, type SessionPayload } from "./controllers/auth.controller";
 import { createAuditService } from "./services/audit.service";
+import { createAttendanceService } from "./services/attendance.service";
 import { createDemoService } from "./services/demo.service";
 import { createEngineService } from "./services/engine.service";
 import { createInventoryService } from "./services/inventory.service";
@@ -82,6 +83,7 @@ function loadDb(storage: StorageAdapter): FactoryDb | null {
       Array.isArray(parsed.inventoryItems) && Array.isArray(parsed.movements) &&
       Array.isArray(parsed.operationLogs) && Array.isArray(parsed.notifications) &&
       Array.isArray(parsed.departments) && Array.isArray(parsed.positions) && Array.isArray(parsed.employees) &&
+      Array.isArray(parsed.attendances) &&
       Array.isArray(parsed.shipments) &&
       Array.isArray(parsed.purchaseOrders) && Array.isArray(parsed.salesOrders) &&
       Array.isArray(parsed.productionOrders) && Array.isArray(parsed.workOrders);
@@ -147,7 +149,15 @@ export function createCore(deps: CoreDeps = {}): Core {
     persistGenerated: persistDb, // 生成成功立即落盘（W1 连带：内存与盘一致，锁内取最新无损）
     notifications, // S3：生成尾部补代表性演示通知
   });
-  const auth = createAuthController({ getDb: () => db, storage: d.storage, hash: d.hash, vault: d.vault, sms, kv, random: d.random, now, demo, engine });
+  // 考勤演示数据生成器（D10）：ensure 三态（空→生成 / 跨工作日→重生成 / 新鲜→跳过），
+  // 锚定真实时钟 realNow（虚拟时钟只属于 demo 单据生成）；仅展示数据直写集合不经命令总线
+  const attendance = createAttendanceService({
+    getDb: () => db,
+    realNow: d.now,
+    random: d.random,
+    persistGenerated: persistDb, // 生成成功立即落盘（W1 连带，同 demo）
+  });
+  const auth = createAuthController({ getDb: () => db, storage: d.storage, hash: d.hash, vault: d.vault, sms, kv, random: d.random, now, demo, attendance, engine });
 
   /** 本页最近一次落盘的内容快照：锁内"取最新"的判据（W1）——盘上内容与之不一致 = 他页改写过 */
   let lastPersistedJson: string | null = null;
@@ -276,6 +286,7 @@ export type {
   Bom,
   BomLine,
   BomStatus,
+  Attendance,
   DataScope,
   Department,
   Eco,

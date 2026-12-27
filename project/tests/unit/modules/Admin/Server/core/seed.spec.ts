@@ -104,7 +104,7 @@ describe("seed 种子数据", () => {
   });
 
   it("序列与单据：从零起步，首单号 -0001 起", () => {
-    expect(db.seq).toEqual({ po: 0, so: 0, mo: 0, wo: 0, eco: 0, mv: 0, log: 0, nt: 0, emp: 18, u: 11, role: 0 });
+    expect(db.seq).toEqual({ po: 0, so: 0, mo: 0, wo: 0, eco: 0, mv: 0, log: 0, nt: 0, emp: 18, u: 11, role: 0, att: 0 }); // D10：att 考勤发号器
     expect(db.purchaseOrders).toEqual([]);
     expect(db.salesOrders).toEqual([]);
     expect(db.productionOrders).toEqual([]);

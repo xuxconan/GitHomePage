@@ -77,7 +77,7 @@ describe("运行期生成与查询投影（D43）", () => {
 });
 
 describe("存储版本（D43 起）", () => {
-  it("DB_VERSION = 10：v9 部门/职位/雇员、v10 User.employeeNo/workStatus 过渡字段删除（版本不等即重建种子）", () => {
-    expect(DB_VERSION).toBe(10);
+  it("DB_VERSION = 11：v9 部门/职位/雇员、v10 User 过渡字段删除、v11 attendances 考勤集合（版本不等即重建种子）", () => {
+    expect(DB_VERSION).toBe(11);
   });
 });

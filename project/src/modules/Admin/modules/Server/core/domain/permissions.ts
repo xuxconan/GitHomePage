@@ -131,6 +131,11 @@ const CATALOG_ROWS = [
   { code: "employee:list", name: "员工列表", parent: "menu:hrm", kind: "api" },
   { code: "emp:list", name: "员工档案", parent: "menu:hrm-home", kind: "page", management: true },
   { code: "emp:create", name: "录入员工", parent: "menu:hrm-home", kind: "api", management: true },
+  // ── HRM 考勤（D10，2026-12-27）：考勤数据与考勤页强关联（att:list 把守 attendances 查询资源，
+  //    两页面点 dependsOn 均含 att:list 依赖封闭同 GIS 先例）；准入随 HR_SUBTREE（人事 + 更上级 + 超管）
+  { code: "menu:hrm-att", name: "考勤管理", parent: "menu:hrm", kind: "menu", management: true, dependsOn: ["att:list"] },
+  { code: "att:list", name: "考勤记录", parent: "menu:hrm-att", kind: "page", management: true },
+  { code: "att:status", name: "考勤状态", parent: "menu:hrm-att", kind: "page", management: true, dependsOn: ["att:list"] },
   // ── ESS · 个人工作台（S3，2026-12-25）：全员可见（同 DTWIN/GIS 能力展示先例，种子经 subtreeOf 全员授予）——
   //    工作台/通知中心是个人视图，页面权限点只把守菜单可见性；通知数据接口（query notifications）与
   //    notif.* 自助命令免权限点（self-scope 恒按会话身份收窄，见 notification.service/query.service）

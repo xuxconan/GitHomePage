@@ -25,6 +25,7 @@ const QUERY_RESOURCES = [
   "departments", // 部门树（H1 静态字典）：登录态可查（录入表单下拉用）
   "positions", // 职位（H1 静态字典）：登录态可查
   "employees", // 雇员主档（H1 真实体，employee:list 把守）：DTWIN 宿舍 + HR 档案页共用
+  "attendances", // 考勤打卡记录（D10，仅展示，att:list 把守）：HRM 考勤记录/状态两页消费
   "purchaseOrders",
   "shipments",
   "salesOrders",
@@ -35,7 +36,6 @@ const QUERY_RESOURCES = [
   "accounts",
   "roles",
   "permissions",
-  "employees",
 ] as const;
 
 type QueryResource = (typeof QUERY_RESOURCES)[number];
@@ -52,6 +52,7 @@ const RESOURCE_PERMISSION: Partial<Record<QueryResource, Permission>> = {
   roles: "role:list",
   permissions: "permission:list",
   employees: "employee:list",
+  attendances: "att:list", // D10：考勤数据与考勤页强关联（两页面点 dependsOn 均含 att:list，依赖封闭同 GIS 先例）
 };
 
 /** 排序字段白名单（D24）：仅业务时间维度；order ∈ asc/desc 在调用处校验。

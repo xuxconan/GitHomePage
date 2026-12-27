@@ -98,7 +98,7 @@ function employee(
 export function buildSeedDb(): FactoryDb {
   return {
     version: DB_VERSION,
-    seq: { po: 0, so: 0, mo: 0, wo: 0, eco: 0, mv: 0, log: 0, nt: 0, emp: 18, u: 11, role: 0 }, // u=11：U-001~U-011 已被种子账户占用；emp=18：EE-0001~0018 种子雇员
+    seq: { po: 0, so: 0, mo: 0, wo: 0, eco: 0, mv: 0, log: 0, nt: 0, emp: 18, u: 11, role: 0, att: 0 }, // u=11：U-001~U-011 已被种子账户占用；emp=18：EE-0001~0018 种子雇员；att：考勤发号（D10，ensure 生成时起用）
     materials: [
       { code: "A", name: "原材料 A", type: "raw", safetyStock: 50, price: 10 },
       { code: "B", name: "原材料 B", type: "raw", safetyStock: 50, price: 25 },
@@ -268,5 +268,6 @@ export function buildSeedDb(): FactoryDb {
       employee("EE-0017", null, "吴天佑", "13600002006", "DEP-07", "POS-12", ADDR.kunshan, 29, "male", 6100, ["叉车驾驶证 N1"], "专科"),
       employee("EE-0018", null, "郑小红", "13600002007", "DEP-07", "POS-12", ADDR.luzhou, 24, "female", 6400, [], "本科"),
     ],
+    attendances: [], // 考勤打卡记录（D10）：种子恒空——attendance.service ensure 按真实时钟生成（锚定当前系统时间，不进种子 NOW=0 确定性原则）
   };
 }

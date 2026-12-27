@@ -151,8 +151,9 @@ describe("权限目录（D34：扁平数组 + parent + dependsOn）", () => {
     expect(PERMISSION_MAP.get("tx:view")).toMatchObject({ superadminOnly: false, management: true, kind: "page", parent: "menu:sys-tx" });
     const management = PERMISSION_CATALOG.filter((p) => p.management).map((p) => p.code).sort();
     expect(management).toEqual([
+      "att:list", "att:status", // D10：考勤两页（挂 menu:hrm-att，管理类随 HRM 域）
       "emp:create", "emp:list", // H1：员工档案页/录入（管理类，挂 menu:hrm-home）
-      "menu:hrm", "menu:hrm-home", // H2：占位页退役后仅系统点与组点
+      "menu:hrm", "menu:hrm-att", "menu:hrm-home", // H2 占位页退役后仅系统点与组点；D10 增考勤管理组
       "menu:sys", "menu:sys-account", "menu:sys-role", "menu:sys-tx",
       "role:create", "role:delete", "role:edit", "role:list",
       "tx:view",
@@ -170,7 +171,11 @@ describe("权限目录（D34：扁平数组 + parent + dependsOn）", () => {
     expect(sys).not.toContain("menu:sys-permission");
     expect(sys).not.toContain("sys:reset");
     const hrm = subtreeOf("menu:hrm"); // H1：占位页 + 员工数据接口（自 menu:sys 归队）——emp:list/emp:create 属
-    // menu:hrm-home 子树却在目录中排其后（先序只约束 parent 先于 child），subtreeOf 按目录顺序输出
-    expect(hrm).toEqual(["menu:hrm", "menu:hrm-home", "employee:list", "emp:list", "emp:create"]); // H2：占位页 hr:view 退役
+    // menu:hrm-home 子树却在目录中排其后（先序只约束 parent 先于 child），subtreeOf 按目录顺序输出；
+    // D10 尾部增考勤管理组三点
+    expect(hrm).toEqual([
+      "menu:hrm", "menu:hrm-home", "employee:list", "emp:list", "emp:create",
+      "menu:hrm-att", "att:list", "att:status", // D10：考勤管理
+    ]); // H2：占位页 hr:view 退役
   });
 });

@@ -3,17 +3,17 @@
 import { describe, expect, it } from "vitest";
 
 import { MENU_TREE, filterMenus, type MenuNode } from "@/modules/Admin/modules/Server/core/data/menus";
-import { PERMISSION_CATALOG } from "@/modules/Admin/modules/Server/core/domain/permissions";
+import { PERMISSION_CATALOG, subtreeOf } from "@/modules/Admin/modules/Server/core/domain/permissions";
 import { call, createTestCore, loginAdmin, type TestHarness } from "./harness";
 
 const pageNames = (nodes: readonly MenuNode[]): string[] =>
   nodes.flatMap((n) => (n.children ? pageNames(n.children) : [n.name]));
 
 describe("filterMenus 权限过滤（纯函数）", () => {
-  it("超管 [\"*\"] 直通：27 个页面全可见、八系统组齐全（S4 起 ESS 员工自助入列，入口最前）", () => {
+  it("超管 [\"*\"] 直通：29 个页面全可见、八系统组齐全（D10 起 HRM 考勤两页入列）", () => {
     const out = filterMenus(MENU_TREE, ["*"]);
     expect(out).toHaveLength(8);
-    expect(pageNames(out)).toHaveLength(27);
+    expect(pageNames(out)).toHaveLength(29);
   });
 
   it("ESS 子树（S4）：工作台/消息通知两组各 1 页；全员可见点（种子经 PORTAL_SHOWCASE 授予）", () => {
@@ -60,13 +60,16 @@ describe("filterMenus 权限过滤（纯函数）", () => {
     expect(pageNames(out)).toEqual(["账户列表", "账户新建", "角色列表", "角色新建", "交易总览"]);
   });
 
-  it("HRM 员工管理子树（H2，占位页退役）：单页员工档案；准入收口（H1）——人事管理员/更上级可见，部门管理员不可见", () => {
+  it("HRM 子树（H2 员工档案 + D10 考勤管理）：两组三页；准入收口（H1）——人事管理员/更上级可见，部门管理员不可见", () => {
     const hrm = MENU_TREE.filter((n) => n.permission === "menu:hrm");
-    expect(hrm[0]!.children).toHaveLength(1);
-    expect(pageNames(hrm)).toEqual(["员工档案"]);
+    expect(hrm[0]!.children).toHaveLength(2); // D10：员工管理 + 考勤管理
+    expect(pageNames(hrm)).toEqual(["员工档案", "考勤记录", "考勤状态"]);
 
-    const hr = ["menu:hrm", "menu:hrm-home", "emp:list", "emp:create"]; // 人事管理员（H1 种子 role-hr-admin）
+    expect(pageNames(filterMenus(hrm, subtreeOf("menu:hrm")))).toEqual(["员工档案", "考勤记录", "考勤状态"]); // 种子人事管理员持全子树
+    const hr = ["menu:hrm", "menu:hrm-home", "emp:list", "emp:create"]; // 仅持员工管理组 → 考勤组整支剔除
     expect(pageNames(filterMenus(hrm, hr))).toEqual(["员工档案"]);
+    const att = ["menu:hrm", "menu:hrm-att", "att:list", "att:status"]; // 仅持考勤组（D10）
+    expect(pageNames(filterMenus(hrm, att))).toEqual(["考勤记录", "考勤状态"]);
     expect(pageNames(filterMenus(hrm, ["menu:erp", "po:list"]))).toEqual([]); // 部门管理员收回（准入收口）
   });
 
@@ -75,9 +78,9 @@ describe("filterMenus 权限过滤（纯函数）", () => {
     expect(out).toHaveLength(0);
   });
 
-  it("菜单表完整性：27 页面、组权限点均在权限目录清单（三类零遗漏）", () => {
+  it("菜单表完整性：29 页面、组权限点均在权限目录清单（三类零遗漏）", () => {
     const pages = pageNames(MENU_TREE);
-    expect(pages).toHaveLength(27);
+    expect(pages).toHaveLength(29);
     const perms = new Set<string>(PERMISSION_CATALOG.map((p) => p.code));
     const walk = (nodes: readonly MenuNode[]): void => {
       for (const n of nodes) {
@@ -105,6 +108,6 @@ describe("auth.menus 集成（token 语义）", () => {
     await loginAdmin(h.core);
     const r = await call(h.core, "auth.menus");
     expect(r.body?.code).toBe(0);
-    expect(pageNames(r.body!.data as MenuNode[])).toHaveLength(27);
+    expect(pageNames(r.body!.data as MenuNode[])).toHaveLength(29);
   });
 });
