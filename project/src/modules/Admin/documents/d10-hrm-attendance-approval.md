@@ -99,7 +99,7 @@ EMP_RESIGNED:       8027  // 已离职员工档案只读，不可编辑或重复
 ### 2.4 查询面（query.service.ts）
 
 - `QUERY_RESOURCES` 增 `"attendances"`、`"employeeAudits"`；`RESOURCE_PERMISSION` 增 `attendances: "att:list"`、`employeeAudits: "emp:audit"`。顺手清理存量瑕疵：`"employees"` 在数组里重复登记了两次（类型联合去重后无害），去重。
-- **`employees` 投影调整**：按 `approvalId` join `employeeAudits`——**op=create 的行服务端剔除**（安全默认：DTWIN 宿舍、DTWIN 3D 雇员层、未来消费方零改动即满足"待审批入职不可见"）；其余行照常返回（待审批 update/dismiss 行的数据就是编辑前/在职）并附派生字段 `pendingOp: "update" | "dismiss" | null`（客户端打徽标用；approvalId 随全字段投影自然携带）。含薪水的敏感口径不变，仍由 `employee:list` 把守。
+- **`employees` 投影调整（v1.2 用户口径修订）**：按 `approvalId` join `employeeAudits`——待审批入职（op=create）的员工表只建**空壳行**（仅 `id` + `approvalId`，其余字段占位空值），查询投影用 `audit.data` 提案字段覆盖展示（"显示时候显示待审批表的数据"），附 `pendingOp: "create"`；update/dismiss 行照常返回原值（编辑前/在职）并附 `pendingOp`（徽标/详情 diff 用）；无待审批为 null（approvalId 随全字段投影自然携带）。**DTWIN 等展示消费方须过滤 `pendingOp === "create"`**（待审批入职不出现于宿舍/车间），HRM 列表/详情可见（审核入口在详情抽屉）。含薪水的敏感口径不变，仍由 `employee:list` 把守。
 - `attendances` 资源：登录态 + `att:list`，排序调用方传 `{ field: "at", order: "desc" }`（白名单已有 `at`，零改动）。无 dataScope 语义（打卡记录无 createdBy，同 movements 先例不受限）。
 - `employeeAudits` 资源：返回待审批行原样（create 的 data 自带全部提案字段；update/dismiss 行由客户端持 employees 快照 join 展示）。
 
@@ -163,12 +163,12 @@ ESS 工作台"待我审核"纳入 emp 队列（增量需求，可选后续）；
 - 筛选增"在岗状态"（在岗/休息/已离职）；列增"状态"（StatusBadge：在岗 info / 休息 warning / 已离职 danger）+ 姓名格挂"待审批"徽标（`pendingOp` 存在时）。
 - **DetailDrawer 操作区**（ERP 抽屉操作先例）：`编辑`（v-perm emp:edit，隐藏条件：pending 或 resigned）、`辞退`（v-perm emp:dismiss，确认弹窗，隐藏条件同上）。
 - **编辑表单**：复用 FormDialog（title 编辑员工），预填当前行全字段 + 在岗状态下拉（仅 在岗/休息 两选项）；提交走 `controller.Update()`（客户端预检同录入矩阵）→ 成功 Toast"已提交编辑审批，待审核"（不是"已保存"——语义是提案）。录入表单成功文案同步改为"已提交入职审批，待审核"。
-- **待审批面板**（`v-perm emp:audit`，列表上方或独立段）：数据 = `employeeAudits` 资源；每行显示 工号/姓名/op 文案（入职审批/编辑审批/辞退审批）+ 提案摘要（create 展示完整提案字段；update 展示"关键字段: 原值 → 新值"的简单 diff 行）+ `通过/驳回` 按钮 → `controller.Audit(id, pass)` → 重查 employees + audits。
+- **详情抽屉审核（v1.2 用户口径修订，对齐 ERP 审核风格）**：列表上方不设审批面板——待审批条目照常留在员工列表（姓名格挂"待审批·入职/编辑/辞退"徽标），点击进 `DetailDrawer` 看审核内容，底部统一"审核通过 / 审核驳回"按钮（`v-perm emp:audit` + `CanAudit()`）→ `controller.Audit(id, pass)` → 重查 employees + audits 并收起抽屉。审核内容：**新建**——显示待审批表提案数据（投影已覆盖空壳行）；**编辑**——审批人持 `audits` 快照时展示提案值，变更字段高亮（原值删除线 → 新值警示色），非审批人看员工行原值并提示等待审批；**辞退**——显示员工表信息（无 diff）。`employeeAudits` 资源仍由 `emp:audit` 把守（仅审批人拉取装载）。
 - controller/model：EmpController 扩展（Audits 快照 + Update/Dismiss/Audit 方法 + 编辑表单态复用现有 Name/Phone/… 字段 + EditId 记录编辑目标）。apis 增 `QueryEmployeeAudits()`、`UpdateEmployee()`、`DismissEmployee()`、`AuditEmployee()`。
 
 ### 3.4 DTWIN（在职过滤）
 
-- `ToggleDormitoryPanel` 宿舍行与雇员层装载（controller `case "employees"`）两处过滤 `workStatus !== "resigned"`（已离职不应出现在宿舍/车间场景；待审批 create 行已由服务端剔除，此处理零改动）。
+- `ToggleDormitoryPanel` 宿舍行与雇员层装载（controller `case "employees"`）两处过滤 `workStatus !== "resigned"` 与 `pendingOp !== "create"`（已离职不进宿舍/车间；待审批入职空壳行在投影中以提案数据展示，DTWIN 须自行过滤——v1.2 修订）。
 - `workStatusText` 两处映射（controller 雇员详情卡 + SidePanel）增 `"resigned" → "已离职"`。
 - controller.spec 适配（employee 快照 fixture 视需要补 resigned 用例）。
 
@@ -219,3 +219,4 @@ ESS 工作台"待我审核"纳入 emp 队列（增量需求，可选后续）；
 |---|---|---|
 | 2026-12-27 | v1.0 | 初稿冻结（用户四裁决 + 分析期两机制裁决；S1~S8 步骤划分，断点续做约定成文） |
 | 2026-12-27 | v1.1 | 实施收官（S1~S8 全部落地）：dc6975f 文档 / ae2722e S2 服务端考勤 / 7f4d807 S3 考勤记录页 / 94a7e79 S4 考勤状态页 / bb3624c S5 审批流后端 / 1ce34ee S6 员工编辑·辞退·审批面板 / f1e17c1 S7 DTWIN 在岗过滤 / 本笔 S8 收尾登记（架构文档 r42）；门禁 81 文件 665 用例全绿 + type-check 零；上线（build:github + 产物提交）待用户确认后执行 |
+| 2026-12-27 | v1.2 | **审核 UI 修订（用户裁决，S6 返工）**：审核入口从列表上方独立面板移入员工详情抽屉（对齐 ERP 审核风格）——待审批条目留在列表→点开抽屉看审核内容→底部审核通过/审核驳回；**新建**改为员工表空壳行（仅 id+approvalId）+ employees 投影以提案数据覆盖展示（pendingOp=create），DTWIN 过滤 pendingOp=create；**编辑**变更字段高亮（原值 → 新值，不合规）；**辞退**显示员工表信息；employeeAudits 资源仍 emp:audit 把守；门禁 81 文件 668 用例全绿 + type-check 零 |

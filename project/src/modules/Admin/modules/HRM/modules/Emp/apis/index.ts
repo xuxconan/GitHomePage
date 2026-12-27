@@ -1,5 +1,6 @@
 // 员工档案业务 API（MVC apis 层，H2；D10 审批流扩展）：query.list（employees 真实体全字段投影，
-// employee:list 把守；D10 附 pendingOp 派生徽标字段）+ departments/positions 静态字典（登录态）
+// employee:list 把守；D10 附 pendingOp 派生徽标字段：create 待审批入职的空壳行在投影中以提案数据
+// 展示 / update / dismiss；null = 无待审批）+ departments/positions 静态字典（登录态）
 // + emp.create/update/dismiss/audit（管理类；人事变动经待审批单生效——通过才覆盖/归档，驳回还原/真删）。
 import type {
   Department,
@@ -11,10 +12,14 @@ import type {
 } from "../../../../Server/core";
 import { transportStub } from "../../../../../stub";
 
-/** 员工列表行（D10）：服务端在全字段投影上附 pendingOp（待审批变动类型徽标：update/dismiss；null = 无待审批） */
-export type EmployeeRow = Employee & { readonly pendingOp?: "update" | "dismiss" | null };
+/** 员工列表行（D10）：服务端在全字段投影上附 displayName（兼容字段）与 pendingOp（待审批变动类型徽标——
+ *  create 待审批入职、update 编辑、dismiss 辞退；null = 无待审批） */
+export type EmployeeRow = Employee & {
+  readonly displayName?: string;
+  readonly pendingOp?: "create" | "update" | "dismiss" | null;
+};
 
-/** 全员档案列表（HR 全局视图，不做管理范围过滤；创建时间倒序；待审批 create 行服务端已剔除） */
+/** 全员档案列表（HR 全局视图，不做管理范围过滤；创建时间倒序；待审批 create 行以提案数据展示） */
 export function QueryEmployees() {
   return transportStub.request<EmployeeRow[]>("query.list", { resource: "employees", sort: { field: "createdAt", order: "desc" } });
 }

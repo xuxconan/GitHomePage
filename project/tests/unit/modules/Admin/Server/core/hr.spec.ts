@@ -49,15 +49,31 @@ describe("emp.create（H1/H2 人事录入，全字段人工填写）", () => {
     expect(employeesOf(h)).toHaveLength(18); // 全部被拦：种子 18 雇员零新增
   });
 
-  it("全字段人工落档：入参原样存储（住址文本 + 坐标置 0）、userId null、工号按建档日生成、审计归操作者", async () => {
+  it("全字段人工落档（D10 空壳行→审批通过覆盖）：员工表只建 id+approvalId 空壳；提案在待审批表；通过后入参原样落档", async () => {
     const h = createTestCore();
     await loginAdmin(h.core);
     const r = await call(h.core, "emp.create", HR_ARGS);
     expect(r.body?.code).toBe(0);
     const rows = employeesOf(h);
     expect(rows).toHaveLength(19);
-    const row = rows.at(-1)!;
-    expect(row.id).toBe("EE-0019");
+    const shell = rows.at(-1)!;
+    expect(shell.id).toBe("EE-0019");
+    // D10 用户口径（空壳行）：仅 id + 关联待审批 id，其余字段占位空值——展示时以待审批表数据为准
+    expect(shell).toMatchObject({
+      name: "", phone: "", deptId: "", positionId: "", age: 0, salary: 0,
+      workStatus: "on_duty", approvalId: "EA-0001",
+      userId: null, // emp.create 恒建无账户档案
+      createdBy: "U-001",
+    });
+    expect(shell.employeeNo).toMatch(/^EMP\d{12}$/);
+    expect(shell.employeeNo.endsWith("0019")).toBe(true); // id 序号对齐
+    const audits = (readDataDb(h.storage) as unknown as { employeeAudits: Array<{ op: string; data: Record<string, unknown> | null }> }).employeeAudits;
+    expect(audits).toHaveLength(1);
+    expect(audits[0]).toMatchObject({ op: "create", data: { name: "测试员工", deptId: "DEP-04" } }); // 提案全量在待审批表
+
+    // 审批通过：提案覆盖员工行（入参原样落档）
+    expect((await call(h.core, "emp.audit", { id: "EE-0019", pass: true })).body?.code).toBe(0);
+    const row = employeesOf(h).find((e) => e.id === "EE-0019")!;
     expect(row).toMatchObject({
       name: "测试员工",
       phone: "13900001111",
@@ -70,12 +86,12 @@ describe("emp.create（H1/H2 人事录入，全字段人工填写）", () => {
       salary: 6200,
       certificates: ["装配钳工职业资格证"],
       education: "专科",
-      userId: null, // emp.create 恒建无账户档案
+      userId: null,
       workStatus: "on_duty",
+      approvalId: null,
       createdBy: "U-001",
     });
     expect(row.employeeNo).toMatch(/^EMP\d{12}$/);
-    expect(row.employeeNo.endsWith("0019")).toBe(true); // id 序号对齐
   });
 
   it("权限：ERP 专员无 emp:create → 1001；人事管理员（U-010）可录入（H1 准入收口验证）", async () => {
@@ -90,15 +106,19 @@ describe("emp.create（H1/H2 人事录入，全字段人工填写）", () => {
     await loginAs(h.core, SEED_ACCOUNTS.hrAdmin); // 人事管理员（H1 种子账户）
     const ok = await call(h.core, "emp.create", HR_ARGS);
     expect(ok.body?.code).toBe(0);
-    expect(employeesOf(h).at(-1)).toMatchObject({ name: "测试员工", deptId: "DEP-04", createdBy: "U-010" });
+    const audits = (readDataDb(h.storage) as unknown as { employeeAudits: Array<{ op: string; data: { name: string; deptId: string } | null }> }).employeeAudits;
+    expect(audits.at(-1)).toMatchObject({ op: "create", data: { name: "测试员工", deptId: "DEP-04" } }); // 提案以待审批表为准
+    expect(employeesOf(h).at(-1)).toMatchObject({ id: "EE-0019", approvalId: "EA-0001", createdBy: "U-010" });
   });
 
-  it("W1 原子：emp.create 成功后盘上立即可见雇员行（与命令同盘）", async () => {
+  it("W1 原子：emp.create 成功后盘上立即可见空壳员工行 + 待审批单（与命令同盘）", async () => {
     const h = createTestCore();
     await loginAdmin(h.core);
     await call(h.core, "emp.create", HR_ARGS);
-    const onDisk = (readDataDb(h.storage) as unknown as DbSnapshot).employees;
-    expect(onDisk.filter((e) => e.name === "测试员工")).toHaveLength(1);
+    const onDisk = readDataDb(h.storage) as unknown as DbSnapshot & { employeeAudits: Array<{ id: string; op: string }> };
+    expect(onDisk.employees.filter((e) => e.approvalId === "EA-0001")).toHaveLength(1);
+    expect(onDisk.employeeAudits).toHaveLength(1);
+    expect(onDisk.employeeAudits[0]).toMatchObject({ id: "EA-0001", op: "create" });
   });
 
   it("user.create 同步生成'待分配'雇员行（id 关联）：deptId/positionId 空、薪水 0、education 本科", async () => {
@@ -168,23 +188,29 @@ describe("人事审批流（D10）", () => {
     certificates: [], education: "本科", workStatus: "rest",
   };
 
-  it("create 即待审批：盘上行在但查询隐藏（待审批入职 DTWIN 不可见）；通过才可见，驳回真删除", async () => {
+  it("create 即待审批：员工表空壳行 + 查询投影以提案数据展示（pendingOp=create）；通过才落档，驳回真删除", async () => {
     const h = createTestCore();
     await loginAdmin(h.core); // admin 通配：录入与审批皆可（守卫与身份解耦的用例另起）
     await call(h.core, "emp.create", HR_ARGS);
-    expect(employeesOf(h)).toHaveLength(19); // 员工行即刻落库
-    let rows = (await call(h.core, "query.list", { resource: "employees" })).body!.data as Employee[];
-    expect(rows).toHaveLength(18); // 查询面对 op=create 整行隐藏（安全默认：全部消费方零改动不可见）
+    expect(employeesOf(h)).toHaveLength(19); // 员工表空壳行即刻落库（仅 id + approvalId）
+    const shell = employeesOf(h).find((e) => e.id === "EE-0019")!;
+    expect(shell).toMatchObject({ name: "", deptId: "", approvalId: "EA-0001" });
+    let rows = (await call(h.core, "query.list", { resource: "employees" })).body!.data as Array<Employee & { displayName: string; pendingOp: string | null }>;
+    expect(rows).toHaveLength(19);
+    const pending = rows.find((e) => e.id === "EE-0019")!;
+    // 显示时候显示待审批表的数据（投影用提案覆盖空壳行）；pendingOp=create 供 DTWIN 等消费方过滤
+    expect(pending).toMatchObject({ pendingOp: "create", name: "测试员工", displayName: "测试员工", deptId: "DEP-04", age: 30 });
     const audits = (readDataDb(h.storage) as unknown as { employeeAudits: Array<{ op: string }> }).employeeAudits;
     expect(audits).toHaveLength(1);
     expect(audits[0]!.op).toBe("create");
 
     const ok = await call(h.core, "emp.audit", { id: "EE-0019", pass: true });
     expect(ok.body?.code).toBe(0);
-    rows = (await call(h.core, "query.list", { resource: "employees" })).body!.data as Employee[];
-    expect(rows).toHaveLength(19); // 通过才算入职（可见）
+    rows = (await call(h.core, "query.list", { resource: "employees" })).body!.data as Array<Employee & { displayName: string; pendingOp: string | null }>;
+    expect(rows).toHaveLength(19);
+    expect(rows.find((e) => e.id === "EE-0019")).toMatchObject({ name: "测试员工", pendingOp: null, approvalId: null });
     const hired = employeesOf(h).find((e) => e.id === "EE-0019")!;
-    expect(hired).toMatchObject({ workStatus: "on_duty", approvalId: null, createdBy: "U-001" });
+    expect(hired).toMatchObject({ name: "测试员工", workStatus: "on_duty", approvalId: null, createdBy: "U-001" });
     expect((readDataDb(h.storage) as unknown as { employeeAudits: unknown[] }).employeeAudits).toHaveLength(0);
 
     // 驳回分支：再建一人并驳回 → 真删除（用户口径）

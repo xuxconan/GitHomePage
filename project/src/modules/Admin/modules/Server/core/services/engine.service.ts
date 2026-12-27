@@ -1050,8 +1050,9 @@ export function createEngineService(
     // ── 系统 ──
     // ── HRM 员工（H1，2026-12-25；H2 修订）：人事录入——全部字段业务人工填写
     // （随机生成仅属于种子初始数据，用户裁决修订），服务端逐项校验后落档。
-    // D10 起录入即待审批（用户提案）：员工行与待审批单同时落库（行挂 approvalId）——
-    // 读路径对 op=create 整行隐藏（安全默认：DTWIN 宿舍/雇员层等消费方零改动不可见），审批通过才算入职 ──
+    // D10 起录入即待审批（用户提案）：待审批数据存 employeeAudits（完整提案）；员工表只建
+    // **空壳行**（仅 id + 关联待审批 id，其余字段占位空值）——查询投影对 create 行以提案数据
+    // 覆盖展示（"显示时候显示待审核表的数据"）；审批通过把提案覆盖到员工行，驳回真删空壳行 ──
     "emp.create": (ctx, args, db) => {
       const draft = { ...readEmployeeCore(db, args), workStatus: "on_duty" as const }; // 入职恒在岗（休息由入职后编辑提案调整）
       db.seq.emp += 1;
@@ -1064,10 +1065,12 @@ export function createEngineService(
         submittedBy: ctx.user.id, submittedAt: at,
       });
       db.employees.push({
-        id, ...cloneDraft(draft), workStatus: "on_duty",
-        photo: "", // 占位字段（演示无实拍，恒空串）
+        id, // 空壳行（D10 用户口径）：仅 id + 关联待审批 id，其余字段占位空值——展示时以待审批表数据为准
+        name: "", phone: "", photo: "", deptId: "", positionId: "",
+        address: { text: "", lng: 0, lat: 0 },
+        age: 0, gender: "male", salary: 0, certificates: [], education: "本科",
         userId: null, // emp.create 恒建无账户档案（车间工人/职能新增基层）；账户持有者档案由 user.create 同步生成
-        employeeNo: employeeNoOf(at, id), approvalId: auditId,
+        workStatus: "on_duty", employeeNo: employeeNoOf(at, id), approvalId: auditId,
         createdAt: at, createdBy: ctx.user.id, updatedAt: at,
       });
       return { id, auditId };

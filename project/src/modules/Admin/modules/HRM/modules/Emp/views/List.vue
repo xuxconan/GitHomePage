@@ -1,8 +1,11 @@
 <script setup lang="ts">
 // 员工档案页（H2；D10 审批流扩展）：全员主档列表（部门/档位/在岗状态筛选 + 待分配标记）
 // + FormDialog 录入/编辑（同一表单：编辑时回填并含在岗状态；提交即提案，待审批通过才生效）
-// + DetailDrawer 完整档案与编辑/辞退入口 + 待审批面板（emp:audit 持有者：通过/驳回）。
-// 照片为占位字段（服务端恒空串），页面统一渲染首字头像占位图。
+// + DetailDrawer 完整档案与操作区。
+// D10 审核风格对齐 ERP：待审批条目照常留在列表（姓名格挂 待审批·入职/编辑/辞退 徽标），
+// 点击进详情抽屉看审核内容，底部统一 审核通过 / 审核驳回 按钮（emp:audit 持有者）——
+// 新建：员工行为空壳，投影已用待审批表提案数据展示；编辑：变更字段高亮（原值 → 新值）；
+// 辞退：显示员工表信息。照片为占位字段（服务端恒空串），页面统一渲染首字头像占位图。
 import { computed, onMounted, ref } from "vue";
 
 import DetailDrawer from "@/components/DetailDrawer/index.vue";
@@ -130,9 +133,11 @@ function canModify(e: EmployeeRow): boolean {
   return !e.pendingOp && e.workStatus !== "resigned";
 }
 
-/** 待审批状态文案（徽标/提示用） */
+/** 待审批类型文案（徽标/提示用）：入职 / 编辑 / 辞退 */
 function pendingText(e: EmployeeRow): string {
-  return e.pendingOp === "dismiss" ? "辞退" : "编辑";
+  if (e.pendingOp === "create") return "入职";
+  if (e.pendingOp === "dismiss") return "辞退";
+  return "编辑";
 }
 
 // ── 录入/编辑表单（同一 FormDialog：editId 非空 = 编辑模式） ──
@@ -190,70 +195,82 @@ async function submitDismiss(): Promise<void> {
   drawerVisible.value = false;
 }
 
-// ── 待审批面板（emp:audit 持有者：通过/驳回；职责分离决议 #2） ──
-const AUDIT_OP_LABEL: Record<string, string> = { create: "入职审批", update: "编辑审批", dismiss: "辞退审批" };
-
-interface AuditRow {
-  id: string;
-  employeeId: string;
-  opLabel: string;
-  name: string;
-  employeeNo: string;
-  summary: string[];
-}
-
-/** 审批队列展示行：create 展示完整提案（员工行被服务端隐藏，取提案字段）；
- *  update 与原值逐字段对比出变更行；dismiss 展示当前状态 → 已离职 */
-const auditRows = computed<AuditRow[]>(() =>
-  controller.Audits.map((a: EmployeeAudit) => {
-    const emp = controller.Employees.find((e) => e.id === a.employeeId);
-    const d = a.data;
-    const base: AuditRow = {
-      id: a.id,
-      employeeId: a.employeeId,
-      opLabel: AUDIT_OP_LABEL[a.op] ?? a.op,
-      name: d?.name ?? emp?.name ?? "—",
-      employeeNo: emp?.employeeNo ?? a.employeeId, // 待审批入职行不在列表：以员工 id 标识（新员工）
-      summary: [],
-    };
-    if (a.op === "dismiss") {
-      base.summary = [`当前状态：${WORK_STATUS_TEXT[emp?.workStatus ?? ""] ?? "—"} → 已离职（审批通过后归档）`];
-      return base;
-    }
-    if (!d) return base;
-    if (a.op === "create") {
-      base.summary = [
-        `部门/职位：${controller.DeptNameOf(d.deptId)} / ${controller.PositionNameOf(d.positionId)}`,
-        `电话：${d.phone} · 年龄：${d.age} · 性别：${GENDER_TEXT[d.gender] ?? d.gender}`,
-        `住址：${d.address.text}`,
-        `学历：${d.education} · 月薪：¥${d.salary.toLocaleString()}`,
-        `证书：${d.certificates.length > 0 ? d.certificates.join("、") : "无"} · 入职状态：在岗`,
-      ];
-      return base;
-    }
-    // update：与原值逐字段对比
-    const diff: string[] = [];
-    const push = (label: string, before: string, after: string): void => {
-      if (before !== after) diff.push(`${label}：${before} → ${after}`);
-    };
-    if (emp) {
-      push("姓名", emp.name, d.name);
-      push("电话", emp.phone, d.phone);
-      push("部门", controller.DeptNameOf(emp.deptId), controller.DeptNameOf(d.deptId));
-      push("职位", controller.PositionNameOf(emp.positionId), controller.PositionNameOf(d.positionId));
-      push("住址", emp.address.text, d.address.text);
-      push("年龄", String(emp.age), String(d.age));
-      push("性别", GENDER_TEXT[emp.gender] ?? emp.gender, GENDER_TEXT[d.gender] ?? d.gender);
-      push("月薪", `¥${emp.salary.toLocaleString()}`, `¥${d.salary.toLocaleString()}`);
-      push("学历", emp.education, d.education);
-      push("证书", emp.certificates.length ? emp.certificates.join("、") : "无", d.certificates.length ? d.certificates.join("、") : "无");
-      push("在岗状态", WORK_STATUS_TEXT[emp.workStatus] ?? emp.workStatus, WORK_STATUS_TEXT[d.workStatus] ?? d.workStatus);
-    }
-    base.summary = diff.length > 0 ? diff : ["（无字段变化）"];
-    return base;
-  }),
+// ── 详情抽屉审核内容（D10） ──
+/** 当前详情行对应的待审批单（审批人视角才有快照——emp:audit 才装载 controller.Audits） */
+const pendingAudit = computed<EmployeeAudit | null>(() =>
+  current.value ? controller.Audits.find((a) => a.employeeId === current.value!.id) ?? null : null,
 );
 
+interface DetailField {
+  key: string;
+  label: string;
+  value: string;
+  before: string;
+  changed: boolean;
+}
+
+/** 展示值采集（员工行与编辑提案同构，便于逐字段 diff） */
+function detailValuesOf(src: {
+  deptId: string;
+  positionId: string;
+  phone: string;
+  address: { text: string };
+  age: number;
+  gender: string;
+  education: string;
+  salary: number;
+  certificates: string[];
+  workStatus: string;
+}): Record<string, string> {
+  return {
+    dept: controller.DeptNameOf(src.deptId),
+    position: controller.PositionNameOf(src.positionId),
+    rank: controller.RankTextOf(src.positionId),
+    phone: src.phone,
+    address: src.address.text,
+    age: `${src.age} 岁`,
+    gender: GENDER_TEXT[src.gender] ?? src.gender,
+    education: src.education,
+    salary: src.salary > 0 ? `¥${src.salary.toLocaleString()}` : "待定",
+    certificates: src.certificates.length > 0 ? src.certificates.join("、") : "无",
+    workStatus: WORK_STATUS_TEXT[src.workStatus] ?? src.workStatus,
+  };
+}
+
+const DETAIL_FIELDS: Array<{ key: string; label: string }> = [
+  { key: "dept", label: "部门" },
+  { key: "position", label: "职位" },
+  { key: "rank", label: "档位" },
+  { key: "phone", label: "联系电话" },
+  { key: "address", label: "住址" },
+  { key: "age", label: "年龄" },
+  { key: "gender", label: "性别" },
+  { key: "education", label: "学历" },
+  { key: "salary", label: "月薪" },
+  { key: "certificates", label: "证书" },
+  { key: "workStatus", label: "在岗状态" },
+];
+
+/** 详情展示字段：
+ *  - 待审批编辑（审批人持提案快照）：展示提案值，变更字段高亮（原值 → 新值）；
+ *  - 待审批入职：员工表为空壳行，查询投影已用待审批表提案数据覆盖（直接展示即"显示待审核表的数据"）；
+ *  - 待审批辞退 / 普通 / 已离职：展示员工表信息（无 diff） */
+const detailFields = computed<DetailField[]>(() => {
+  const e = current.value;
+  if (!e) return [];
+  const draft = e.pendingOp === "update" ? pendingAudit.value?.data ?? null : null;
+  const cur = detailValuesOf(e);
+  const next = draft ? detailValuesOf(draft) : cur;
+  return DETAIL_FIELDS.map(({ key, label }) => ({
+    key,
+    label,
+    value: next[key] ?? "—",
+    before: cur[key] ?? "—",
+    changed: draft !== null && (next[key] ?? "—") !== (cur[key] ?? "—"),
+  }));
+});
+
+/** 审核裁决（emp.audit，emp:audit 持有者）：通过即应用/归档/入职，驳回即还原/真删；裁决后收起抽屉 */
 async function audit(employeeId: string, pass: boolean): Promise<void> {
   const error = await controller.Audit(employeeId, pass);
   if (error) {
@@ -261,6 +278,7 @@ async function audit(employeeId: string, pass: boolean): Promise<void> {
     return;
   }
   showToast(pass ? "已通过审批" : "已驳回审批", "info");
+  drawerVisible.value = false; // 裁决后员工行/审批队列已变——收起旧快照抽屉（重查已由 controller 完成）
 }
 
 onMounted(() => {
@@ -275,26 +293,6 @@ onMounted(() => {
     </div>
     <p v-if="controller.Error" class="doc-list__error">{{ controller.Error }}</p>
 
-    <section v-if="controller.CanAudit() && auditRows.length > 0" class="emp__audits">
-      <h3 class="emp__audits-title">待审批人事变动（{{ auditRows.length }}）</h3>
-      <ul class="emp__audits-list">
-        <li v-for="a in auditRows" :key="a.id" class="emp__audit">
-          <div class="emp__audit-head">
-            <span class="emp__audit-op">{{ a.opLabel }}</span>
-            <span class="emp__name">{{ a.name }}</span>
-            <span class="emp__no">{{ a.employeeNo }}</span>
-          </div>
-          <ul class="emp__audit-diff">
-            <li v-for="line in a.summary" :key="line">{{ line }}</li>
-          </ul>
-          <div class="emp__audit-ops">
-            <button class="doc-list__op is-primary" type="button" :disabled="controller.Acting" @click="audit(a.employeeId, true)">通过</button>
-            <button class="doc-list__op is-danger" type="button" :disabled="controller.Acting" @click="audit(a.employeeId, false)">驳回</button>
-          </div>
-        </li>
-      </ul>
-    </section>
-
     <ListView
       :columns="COLUMNS"
       :rows="tableRows"
@@ -308,7 +306,7 @@ onMounted(() => {
         <button v-perm="'emp:create'" class="doc-list__new" type="button" @click="openForm">录入员工</button>
       </template>
       <template #cell-name="{ row }">
-        <span class="emp__avatar" aria-hidden="true">{{ (row as EmployeeRow).name.slice(0, 1) }}</span>
+        <span class="emp__avatar" aria-hidden="true">{{ ((row as EmployeeRow).name || "?").slice(0, 1) }}</span>
         <span class="emp__name">{{ (row as EmployeeRow).name }}</span>
         <span class="emp__no">{{ (row as EmployeeRow).employeeNo }}</span>
         <span v-if="(row as EmployeeRow).pendingOp" class="emp__pending">
@@ -422,32 +420,46 @@ onMounted(() => {
     <DetailDrawer v-model="drawerVisible" :title="current ? `员工档案 · ${current.name}` : ''" :width="480">
       <template v-if="current">
         <div class="emp__profile">
-          <span class="emp__avatar is-large" aria-hidden="true">{{ current.name.slice(0, 1) }}</span>
+          <span class="emp__avatar is-large" aria-hidden="true">{{ (current.name || "?").slice(0, 1) }}</span>
           <div>
-            <p class="emp__profile-name">{{ current.name }}</p>
+            <p class="emp__profile-name">
+              {{ current.name }}
+              <span v-if="current.pendingOp" class="emp__pending">待审批·{{ pendingText(current) }}</span>
+            </p>
             <p class="emp__no">{{ current.employeeNo }}</p>
           </div>
         </div>
+        <p v-if="current.pendingOp" class="emp__pending-tip">
+          <template v-if="current.pendingOp === 'create'">入职待审批：以下为待审批表提案数据，审批通过后正式入职，驳回则删除。</template>
+          <template v-else-if="current.pendingOp === 'update'">编辑待审批：<span class="emp__new">高亮</span>为变更字段（原值 → 新值），审批通过后才应用。</template>
+          <template v-else>辞退待审批：以下为员工当前档案信息，审批通过后状态置为已离职并归档。</template>
+        </p>
         <dl class="emp__meta">
-          <div><dt>部门</dt><dd>{{ controller.DeptNameOf(current.deptId) }}</dd></div>
-          <div><dt>职位</dt><dd>{{ controller.PositionNameOf(current.positionId) }}</dd></div>
-          <div><dt>档位</dt><dd>{{ controller.RankTextOf(current.positionId) }}</dd></div>
-          <div><dt>联系电话</dt><dd>{{ current.phone }}</dd></div>
-          <div><dt>住址</dt><dd>{{ current.address.text }}</dd></div>
-          <div><dt>年龄 / 性别</dt><dd>{{ current.age }} 岁 / {{ current.gender === "male" ? "男" : "女" }}</dd></div>
-          <div><dt>学历</dt><dd>{{ current.education }}</dd></div>
-          <div><dt>月薪</dt><dd>{{ current.salary > 0 ? `¥${current.salary.toLocaleString()}` : "待定" }}</dd></div>
-          <div><dt>证书</dt><dd>{{ current.certificates.length > 0 ? current.certificates.join("、") : "无" }}</dd></div>
-          <div><dt>在岗状态</dt><dd>{{ WORK_STATUS_TEXT[current.workStatus] ?? current.workStatus }}</dd></div>
+          <div v-for="f in detailFields" :key="f.key">
+            <dt>{{ f.label }}</dt>
+            <dd :class="{ 'is-changed': f.changed }">
+              <template v-if="f.changed">
+                <span class="emp__old">{{ f.before }}</span>
+                <span class="emp__arrow">→</span>
+                <span class="emp__new">{{ f.value }}</span>
+              </template>
+              <template v-else>{{ f.value }}</template>
+            </dd>
+          </div>
           <div><dt>建档时间</dt><dd>{{ formatDateTime(current.createdAt) }}</dd></div>
         </dl>
-        <div v-if="canModify(current)" class="doc-list__ops" :class="{ 'is-acting': controller.Acting }">
+        <!-- 待审批：审核通过/审核驳回（emp:audit 持有者；风格对齐 ERP——抽屉底部审批按钮） -->
+        <div v-if="current.pendingOp && controller.CanAudit()" class="doc-list__ops" :class="{ 'is-acting': controller.Acting }">
+          <button v-perm="'emp:audit'" class="doc-list__op is-primary" type="button" :disabled="controller.Acting" @click="audit(current.id, true)">审核通过</button>
+          <button v-perm="'emp:audit'" class="doc-list__op is-danger" type="button" :disabled="controller.Acting" @click="audit(current.id, false)">审核驳回</button>
+        </div>
+        <p v-else-if="current.pendingOp" class="doc-list__hint">
+          该员工有待审批的{{ pendingText(current) }}变动，请等待审批人处理。
+        </p>
+        <div v-else-if="canModify(current)" class="doc-list__ops" :class="{ 'is-acting': controller.Acting }">
           <button v-perm="'emp:edit'" class="doc-list__op is-primary" type="button" :disabled="controller.Acting" @click="openEdit">编辑</button>
           <button v-perm="'emp:dismiss'" class="doc-list__op is-danger" type="button" :disabled="controller.Acting" @click="askDismiss">辞退</button>
         </div>
-        <p v-else-if="current.pendingOp" class="doc-list__hint">
-          该员工有待审批的{{ pendingText(current) }}变动，审批完成后方可再次操作。
-        </p>
       </template>
     </DetailDrawer>
   </main>

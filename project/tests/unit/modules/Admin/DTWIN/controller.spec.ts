@@ -553,15 +553,16 @@ describe("D10 已离职过滤(审批流联动)", () => {
         phone: "", photo: "", address: { text: "", lng: 0, lat: 0 }, age: 30, gender: "male", salary: 1000,
         certificates: [], education: "本科", userId: null, approvalId: null, createdAt: 0, createdBy: "", updatedAt: 0,
       }) as EmployeeProfile;
-    const list = [mk("EE-0001", "在职者", "on_duty"), mk("EE-0002", "休息者", "rest"), mk("EE-0003", "离职者", "resigned")];
+    const pendingCreate = { ...mk("EE-0004", "待入职者", "on_duty"), pendingOp: "create" };
+    const list = [mk("EE-0001", "在职者", "on_duty"), mk("EE-0002", "休息者", "rest"), mk("EE-0003", "离职者", "resigned"), pendingCreate];
     vi.mocked(apis.QueryEmployees).mockResolvedValue({ code: 0, data: list } as never);
 
     await (c as any).LoadDynamic("employees", null, null);
-    expect((c as any).employeeSlots).toHaveLength(2); // 已离职不进车间场景
+    expect((c as any).employeeSlots).toHaveLength(2); // 已离职 + 待审批入职（pendingOp=create）均不进车间场景
     expect((c as any).employeeSlots.map((s: { data: EmployeeProfile }) => s.data.workStatus)).toEqual(["on_duty", "rest"]);
 
     await (c as any).ToggleDormitoryPanel(true);
-    expect(ModelState.leftPanel!.rows).toHaveLength(2); // 已离职不进宿舍
+    expect(ModelState.leftPanel!.rows).toHaveLength(2); // 已离职 + 待审批入职均不进宿舍
     expect(ModelState.leftPanel!.rows.map((r) => r.status)).toEqual(["on_duty", "rest"]);
 
     const inNode = new THREE.Group();

@@ -334,6 +334,9 @@ export interface UserName {
  *  把守，准入随 HRM 收口——H2 起仅人事 + 更上级 + 超管） */
 export interface EmployeeProfile extends Employee {
   readonly displayName: string;
+  /** D10 待审批变动类型（employees 查询投影附带）：create = 待审批入职（员工表空壳行，展示数据来自待审批表，
+   *  消费方须过滤——待审批入职不进 DTWIN 宿舍/车间）/ update / dismiss；null = 无待审批 */
+  readonly pendingOp?: "create" | "update" | "dismiss" | null;
 }
 
 /** 考勤打卡记录（D10，2026-12-27，仅展示数据）：无命令面无增删改，由 attendance.service

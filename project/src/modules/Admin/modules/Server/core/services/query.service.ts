@@ -88,18 +88,25 @@ export function createQueryService() {
     // 员工列表（H1 切换真实体，d8 §6.1 预告的"接口随迁"）：全字段投影（HR 档案页消费）并附
     // displayName 兼容字段（DTWIN 宿舍零改动）。不做管理范围过滤（HR 全局视图，同审计先例）；
     // 投影含薪水——敏感数据由 employee:list 把守（准入随 HRM 收口：人事 + 更上级 + 超管）。
-    // D10 审批态：待审批入职（op=create）整行隐藏——安全默认，DTWIN 等全部消费方零改动即"不可见"；
-    // update/dismiss 待审批行照常返回（行数据即编辑前/在职），附 pendingOp 派生字段供档案页打徽标
+    // D10 审批态（用户口径修订）：待审批入职（op=create）的员工行为空壳（仅 id+approvalId），
+    // 查询投影以提案数据覆盖展示（"显示待审核表的数据"）并附 pendingOp=create——HRM 列表/详情
+    // 可见（审核入口在详情抽屉）；DTWIN 等展示消费方须自行过滤 pendingOp=create（待审批入职不出现）。
+    // update/dismiss 待审批行照常返回原值（编辑前/在职），附 pendingOp 供徽标/详情 diff
     if (name === "employees") {
       const auditOf = (approvalId: string | null) =>
         approvalId === null ? undefined : db.employeeAudits.find((x) => x.id === approvalId);
       return ok(
-        db.employees
-          .filter((e) => auditOf(e.approvalId)?.op !== "create")
-          .map((e) => {
-            const op = auditOf(e.approvalId)?.op;
-            return { ...e, displayName: e.name, pendingOp: op === "update" || op === "dismiss" ? op : null };
-          }),
+        db.employees.map((e) => {
+          const audit = auditOf(e.approvalId);
+          const op = audit?.op;
+          // create 空壳行：以提案字段覆盖展示（id/approvalId/employeeNo/建档审计字段保留员工行自身值）
+          const view = op === "create" && audit?.data ? { ...e, ...audit.data } : e;
+          return {
+            ...view,
+            displayName: view.name,
+            pendingOp: op === "create" || op === "update" || op === "dismiss" ? op : null,
+          };
+        }),
       );
     }
     const source = name === "accounts" ? db.users : name === "roles" ? db.roles : db[name as DbResource];

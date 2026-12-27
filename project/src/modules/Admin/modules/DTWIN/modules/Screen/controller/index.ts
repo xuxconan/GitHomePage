@@ -363,8 +363,9 @@ class Controller {
         await this.EnsureDicts();
         const r = await QueryEmployees();
         if (r.code !== 0) throw new Error(`员工数据获取失败: code=${r.code}`);
-        // D10：已离职（resigned）不进入车间场景（归档假删除）；待审批入职行已由服务端投影剔除
-        const list = (r.data as EmployeeProfile[]).filter((e) => e.workStatus !== "resigned");
+        // D10：已离职（resigned）不进入车间场景（归档假删除）；待审批入职（pendingOp=create）也不出现
+        // （该空壳行在 employees 投影中以提案数据展示供 HRM 审核，DTWIN 须自行过滤）
+        const list = (r.data as EmployeeProfile[]).filter((e) => e.workStatus !== "resigned" && e.pendingOp !== "create");
         const instances: THREE.Object3D[] = [];
         for (let i = 0; i < list.length; i++) {
           const inst = await instantiatePrefab(this.prefabFileOf(EMPLOYEE_PREFAB_KEY));
@@ -892,11 +893,14 @@ class Controller {
     const r = await QueryEmployees();
     if (r.code !== 0) throw new Error("员工数据获取失败");
     // 宿舍行 = 姓名（部门）+ 工作状态(v2.9/D43；H2 增部门后缀):不显示数量(人不可能有多个),数量仅仓库行使用;
-    // D10：已离职（resigned）不进宿舍（待审批入职行已由服务端投影剔除；待审批辞退行仍显示原在职状态）
+    // D10：已离职（resigned）不进宿舍；待审批入职（pendingOp=create）不出现（同 3D 雇员层）；
+    // 待审批辞退行仍显示原在职状态（员工行未被改动）
     ModelState.leftPanel = {
       kind: "dormitory",
       title: this.stack[this.stack.length - 1]?.group.layer_name ?? "员工宿舍",
-      rows: (r.data as EmployeeProfile[]).filter((e) => e.workStatus !== "resigned").map((e) => ({
+      rows: (r.data as EmployeeProfile[])
+        .filter((e) => e.workStatus !== "resigned" && e.pendingOp !== "create")
+        .map((e) => ({
         name: `${e.displayName}（${this.deptNameOf(e.deptId)}）`,
         qty: 1,
         status: e.workStatus,

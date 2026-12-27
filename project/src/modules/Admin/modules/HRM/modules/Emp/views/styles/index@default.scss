@@ -121,61 +121,35 @@
     vertical-align: middle;
   }
 
-  // ── 待审批人事变动面板（D10，emp:audit 持有者）──
-  &__audits {
-    margin-bottom: 16px;
-    padding: 12px 14px;
-    border: 1px solid var(--color-border);
-    border-radius: 6px;
-    background: var(--color-card);
-  }
-
-  &__audits-title {
-    margin: 0 0 10px;
-    font-size: 14px;
-    color: var(--color-text);
-  }
-
-  &__audits-list {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  &__audit {
-    padding: 10px 12px;
-    border: 1px solid var(--color-border);
+  // 待审批提示行（D10）：详情抽屉头部说明（按 create/update/dismiss 分文案）
+  &__pending-tip {
+    margin: 0 0 12px;
+    padding: 8px 10px;
+    border: 1px solid #d0a050; // 语义色 warning（待审批）
     border-radius: 4px;
-    background: var(--color-bg-soft);
-  }
-
-  &__audit-head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  &__audit-op {
-    padding: 1px 8px;
-    border-radius: 10px;
-    background: var(--color-accent-soft);
-    color: var(--color-accent);
+    background: rgba(208, 160, 80, 0.08);
+    color: #d0a050;
     font-size: 12px;
+    line-height: 1.6;
   }
 
-  &__audit-diff {
-    margin: 8px 0;
-    padding-left: 18px;
-    font-size: 13px;
+  // 编辑待审批的变更字段高亮（D10）：原值弱化删除线 → 新值警示色（与其他字段明显区分）
+  &__old {
     color: var(--color-text-dim);
-    line-height: 1.7;
+    text-decoration: line-through;
   }
 
-  &__audit-ops {
-    display: flex;
-    gap: 10px;
+  &__arrow {
+    margin: 0 4px;
+    color: var(--color-text-dim);
+  }
+
+  &__new {
+    color: #d0a050; // 语义色 warning：变更后的新值
+    font-weight: 600;
+  }
+
+  &__meta dd.is-changed {
+    color: #d0a050;
   }
 }
