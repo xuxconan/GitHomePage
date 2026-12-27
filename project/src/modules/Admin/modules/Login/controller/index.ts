@@ -20,6 +20,7 @@ import TxmonController from "../../SYS/modules/Txmon/controller";
 import OplogController from "../../SYS/modules/Oplog/controller";
 import EssWorkbenchController from "../../ESS/modules/Workbench/controller";
 import EssNotifController from "../../ESS/modules/Notif/controller";
+import EssLeaveController from "../../ESS/modules/Leave/controller";
 import EmpController from "../../HRM/modules/Emp/controller";
 import TwinController from "../../DTWIN/modules/Screen/controller";
 import GisMapController from "../../GIS/modules/Map/controller";
@@ -152,6 +153,7 @@ class Controller {
     OplogController.Inst.Reset(); // 操作日志(S2):审计快照归零
     EssWorkbenchController.Inst.Reset(); // ESS 工作台(S4):个人聚合快照归零
     EssNotifController.Inst.Reset(); // ESS 通知中心(S4):通知快照归零
+    EssLeaveController.Inst.Reset(); // ESS 请假域(D11):上下文/请假单快照与表单归零
     EmpController.Inst.Reset(); // HRM 员工档案(H2):档案快照与录入表单归零
     TwinController.Inst.Reset(); // DTWIN 大屏(r28):引擎销毁 + 数据态归零
     GisMapController.Inst.Reset(); // GIS 物流地图(d9):数据态归零

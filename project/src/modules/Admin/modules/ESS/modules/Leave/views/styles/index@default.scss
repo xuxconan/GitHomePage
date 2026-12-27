@@ -1,10 +1,204 @@
-// 请假域页样式（D11）：列表骨架复用 doc-list（@use 共享 page.scss），本文件承载域私有补充；
+// 请假域页样式（D11）：列表骨架复用 doc-list；本文件承载申请卡片/审批流程区/详情键值私有样式；
 // 颜色一律消费主题变量（ESS 青绿 90° 主题），语义色除外。
-@use "../../../../../../../styles/page.scss";
+@use "../../../../../../styles/page.scss";
 
-.leave-placeholder {
-  padding: 40px 0;
-  text-align: center;
+.leave-page {
+  max-width: 760px;
+}
+
+.leave-summary {
+  margin: 0 0 12px;
+  font-size: 13px;
   color: var(--color-text-dim);
-  font-size: 14px;
+
+  b {
+    color: var(--color-accent);
+  }
+}
+
+.leave-card {
+  padding: 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-card);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+
+  &__head {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  &__title {
+    margin: 0;
+    font-size: 18px;
+    color: var(--color-text);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  &__who {
+    margin: 0;
+    font-size: 13px;
+    color: var(--color-text-dim);
+  }
+
+  &__footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+}
+
+.leave-annual {
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.leave-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.leave-field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  > span {
+    flex: 0 0 104px;
+    font-size: 13px;
+    color: var(--color-text-dim);
+  }
+
+  input,
+  select,
+  textarea {
+    flex: 1;
+    min-width: 0;
+    padding: 7px 10px;
+    border: 1px solid var(--color-border);
+    border-radius: 4px;
+    background: var(--color-bg-soft);
+    color: var(--color-text);
+    font-size: 13px;
+    font-family: inherit;
+
+    &:focus {
+      outline: none;
+      border-color: var(--color-accent);
+    }
+  }
+
+  textarea {
+    resize: vertical;
+  }
+
+  &--top {
+    align-items: flex-start;
+  }
+}
+
+.leave-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--color-text);
+
+  input {
+    margin-top: 2px;
+  }
+
+  span {
+    line-height: 1.5;
+    color: var(--color-text-dim);
+  }
+}
+
+.leave-approval {
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-bg-soft);
+
+  &__title {
+    margin: 0 0 10px;
+    font-size: 14px;
+    color: var(--color-text);
+  }
+
+  &__row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 13px;
+  }
+
+  &__label {
+    flex: 0 0 104px;
+    color: var(--color-text-dim);
+  }
+
+  &__leader {
+    color: var(--color-text);
+    font-weight: 600;
+  }
+
+  // 申请页审批结果留空占位（非输入框：提示需直属领导审批）
+  &__result {
+    flex: 0 1 140px;
+    height: 18px;
+    border-bottom: 1px dashed var(--color-border);
+  }
+
+  &__state {
+    color: var(--color-text);
+  }
+}
+
+.leave-hint {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--color-text-dim);
+  line-height: 1.6;
+
+  &--warn {
+    color: #d0a050; // 语义色 warning
+  }
+}
+
+.leave-detail {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  div {
+    display: flex;
+    gap: 12px;
+  }
+
+  dt {
+    flex: 0 0 96px;
+    font-size: 13px;
+    color: var(--color-text-dim);
+  }
+
+  dd {
+    margin: 0;
+    font-size: 13px;
+    color: var(--color-text);
+    word-break: break-word;
+  }
+}
+
+.leave-approve-ops {
+  padding-top: 0;
 }
