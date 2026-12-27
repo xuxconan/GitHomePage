@@ -28,8 +28,8 @@ import { QueryDepartments, QueryEmployees, QueryPositions, QueryEquipments, Quer
 import { ModelState } from "./model";
 import type { EquipmentCardState, LeftPanelState } from "./model";
 
-/** 工作状态文案（D10 三态：resigned = 辞退审批通过后的归档态） */
-const WORK_STATUS_TEXT: Readonly<Record<string, string>> = { on_duty: "在岗", rest: "休息", resigned: "已离职" };
+/** 工作状态文案（D11 三态：on_duty 在岗 / leave 请假（请假系统驱动）/ resigned 已离职（归档态）） */
+const WORK_STATUS_TEXT: Readonly<Record<string, string>> = { on_duty: "在岗", leave: "请假", resigned: "已离职" };
 
 const POLL_INTERVAL_MS = 10000;
 /** 进层相机自动取景的距离系数(盒对角半径 × 系数;目视校准——0.55 略空,0.7 贴近满屏) */

@@ -165,7 +165,9 @@ export interface Employee {
   certificates: string[]; // 证书名（按职位档位规则随机 0~1 张）
   education: EmployeeEducation; // 基层专科|本科随机，主任以上本科|硕士随机
   readonly userId: string | null; // 关联账户；工人恒 null
-  workStatus: WorkStatus; // 在岗/休息（DTWIN 宿舍展示沿用）；已离职 = 辞退审批通过后的归档态
+  workStatus: WorkStatus; // 在岗/请假/已离职（D11：rest 退役——在岗↔请假由请假系统自动驱动；resigned = 辞退审批通过后的归档态）
+  annualLeaveDays: number; // 剩余年假（天，0.5 粒度）：初始 10；终审通过的年假/优先年假请假单扣减，不会低于 0（D11）
+  leaderId: string | null; // 直属领导 employee id（D11：员工录入/编辑表单可选；请假单审批人；null = 未配置）
   readonly employeeNo: string; // EMP{yyyymmdd}{id 序号}（employeeNoOf，随 id 唯一）
   approvalId: string | null; // 待审批事项 id（D10，用户提案）：非 null = 有待审批人事变动——员工行在待审批期保持原值，通过时才被 audit.data 覆盖
   createdAt: number;
@@ -173,8 +175,8 @@ export interface Employee {
   updatedAt: number;
 }
 
-/** 人事变动提案字段（D10）：emp.create 与 emp.update 共用校验矩阵；workStatus 仅 在岗/休息
- *  （已离职只能由辞退产生，决议 #4） */
+/** 人事变动提案字段（D10；D11 修订）：emp.create 与 emp.update 共用校验矩阵；
+ *  在岗状态不再由员工编辑控制（D11 撤销 D10 决议 #4，改由请假系统驱动）；新增直属领导 leaderId（可选） */
 export interface EmployeeDraft {
   name: string;
   phone: string;
@@ -186,7 +188,7 @@ export interface EmployeeDraft {
   salary: number;
   certificates: string[];
   education: EmployeeEducation;
-  workStatus: Exclude<WorkStatus, "resigned">;
+  leaderId: string | null;
 }
 
 export type EmployeeAuditOp = "create" | "update" | "dismiss";
@@ -306,7 +308,7 @@ export interface Eco extends AuditFields {
   status: EcoStatus;
 }
 
-export type WorkStatus = "on_duty" | "rest" | "resigned"; // 工作状态（v2.9/D43；D10 扩展）：在岗 / 休息 / 已离职——resigned 仅 emp.audit 通过 dismiss 时产生（归档假删除，行保留）
+export type WorkStatus = "on_duty" | "leave" | "resigned"; // 工作状态（v2.9/D43；D10 扩展；D11 修订）：在岗 / 请假 / 已离职——leave 由 leave.sync 按已通过请假单自动切换；resigned 仅 emp.audit 通过 dismiss 时产生（归档假删除，行保留）
 
 export interface User {
   readonly id: string; // U-001 递增
@@ -337,6 +339,37 @@ export interface EmployeeProfile extends Employee {
   /** D10 待审批变动类型（employees 查询投影附带）：create = 待审批入职（员工表空壳行，展示数据来自待审批表，
    *  消费方须过滤——待审批入职不进 DTWIN 宿舍/车间）/ update / dismiss；null = 无待审批 */
   readonly pendingOp?: "create" | "update" | "dismiss" | null;
+}
+
+/** 请假类型（D11，用户裁决扩展集）：下拉必选——单一事实源，服务端校验与前端下拉共用 */
+export const LEAVE_TYPES = ["事假", "病假", "年假", "婚假", "产假", "陪产假", "丧假", "调休", "其他"] as const;
+export type LeaveType = (typeof LEAVE_TYPES)[number];
+export type LeaveHalf = "am" | "pm"; // 上午（09:00–12:00）/ 下午（13:00–17:00）
+export type LeaveStatus = "pending" | "approved" | "rejected"; // 待直属领导审批 / 已通过 / 已驳回
+
+/** 请假单（D11）：半天格模型——startDate+startHalf+days(0.5 步进) 为源，startAt/endAt 为派生快照
+ *  （首半天格起点/末半天格终点，展示排序用）；跨周末以纯函数 leaveSlots 计算的半天格集合做重叠/活跃判定。
+ *  单级审批（用户裁决简化）：提交→pending（通知直属领导 leaderId）→直属领导通过 approved / 驳回 rejected。
+ *  不带 createdBy 字段：避免 dataScope=own 横拦审批人（审批人非创建人），可见性由 leaveRequests 资源专用过滤控制。 */
+export interface LeaveRequest {
+  readonly id: string; // LV-0001 递增（seq.lv）
+  readonly employeeId: string; // 申请人 employee id
+  readonly employeeNo: string; // 申请人工号快照
+  readonly employeeName: string; // 申请人姓名快照
+  readonly type: LeaveType;
+  readonly startDate: string; // yyyy-MM-dd（工作日）
+  readonly startHalf: LeaveHalf;
+  readonly days: number; // 0.5 的整数倍，> 0，≤ 365
+  readonly reason: string; // 事由（1~200 字）
+  readonly useAnnualFirst: boolean; // 优先使用年假（与 type=年假 任一命中即扣年假）
+  readonly leaderId: string; // 直属领导 employee id（提交时快照）
+  readonly leaderName: string; // 直属领导姓名快照
+  status: LeaveStatus;
+  reviewedAt: number | null; // 直属领导裁决时刻（null = 未审；结果看 status）
+  readonly submittedAt: number;
+  updatedAt: number;
+  readonly startAt: number; // 首半天格起点（ms）
+  readonly endAt: number; // 末半天格终点（ms）
 }
 
 /** 考勤打卡记录（D10，2026-12-27，仅展示数据）：无命令面无增删改，由 attendance.service
@@ -374,7 +407,7 @@ export interface SessionUser {
   readonly level: number; // 账户层级 = 所挂角色最高 level（无角色 0），管理范围的判定依据（D32）
 }
 
-export type SeqKind = "po" | "so" | "mo" | "wo" | "eco" | "mv" | "log" | "nt" | "emp" | "u" | "role" | "att" | "ea";
+export type SeqKind = "po" | "so" | "mo" | "wo" | "eco" | "mv" | "log" | "nt" | "emp" | "u" | "role" | "att" | "ea" | "lv";
 
 /** 全库形状（架构文档 §5）：core 持有的唯一事实源，整体序列化进 localStorage */
 export interface FactoryDb {
@@ -401,4 +434,5 @@ export interface FactoryDb {
   employees: Employee[]; // 雇员主档（H1）：车间工人无账户、账户持有者经 userId 关联
   attendances: Attendance[]; // 考勤打卡记录（D10，仅展示）：attendance.service ensure 生成，种子恒空
   employeeAudits: EmployeeAudit[]; // 人事变动待审批单（D10）：员工行 approvalId 关联，审批完成即删行
+  leaveRequests: LeaveRequest[]; // 请假单（D11）：leave.apply 提交，直属领导单级审批，种子恒空
 }

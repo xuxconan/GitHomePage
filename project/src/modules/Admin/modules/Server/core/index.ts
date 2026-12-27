@@ -83,7 +83,7 @@ function loadDb(storage: StorageAdapter): FactoryDb | null {
       Array.isArray(parsed.inventoryItems) && Array.isArray(parsed.movements) &&
       Array.isArray(parsed.operationLogs) && Array.isArray(parsed.notifications) &&
       Array.isArray(parsed.departments) && Array.isArray(parsed.positions) && Array.isArray(parsed.employees) &&
-      Array.isArray(parsed.attendances) && Array.isArray(parsed.employeeAudits) &&
+      Array.isArray(parsed.attendances) && Array.isArray(parsed.employeeAudits) && Array.isArray(parsed.leaveRequests) &&
       Array.isArray(parsed.shipments) &&
       Array.isArray(parsed.purchaseOrders) && Array.isArray(parsed.salesOrders) &&
       Array.isArray(parsed.productionOrders) && Array.isArray(parsed.workOrders);
@@ -282,12 +282,17 @@ export type { LockAdapter } from "./locks"; // 跨标签页写锁适配器（W1�
 export type { RoadGraph, RoadNetPayload, RoutePolylineResult } from "./services/roadnet"; // 路网算法类型（G4a/G4b）
 export type { MenuNode } from "./data/menus";
 export type { PermissionDef, PermissionKind } from "./domain/permissions";
+export { LEAVE_TYPES } from "./domain/types"; // D11：请假类型单一事实源（前端下拉消费）
 export type {
   Bom,
   BomLine,
   BomStatus,
   Attendance,
   DataScope,
+  LeaveHalf,
+  LeaveRequest,
+  LeaveStatus,
+  LeaveType,
   Department,
   Eco,
   Equipment,

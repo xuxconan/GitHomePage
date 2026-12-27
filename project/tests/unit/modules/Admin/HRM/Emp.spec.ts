@@ -49,9 +49,9 @@ const MOCK_POSITIONS: Position[] = [
   { id: "POS-14", name: "人事专员", deptId: "DEP-08", rank: 1 },
 ];
 const MOCK_EMPLOYEES: Employee[] = [
-  { id: "EE-0001", userId: "U-001", name: "超级管理员", phone: "18500000000", photo: "", deptId: "DEP-01", positionId: "POS-01", address: ADDR, age: 45, gender: "male", salary: 22000, certificates: ["注册安全工程师证书"], education: "硕士", workStatus: "on_duty", approvalId: null, employeeNo: "EMP197001010001", createdAt: T0, createdBy: "", updatedAt: T0 },
-  { id: "EE-0002", userId: null, name: "冯建军", phone: "13600002001", photo: "", deptId: "DEP-04", positionId: "POS-08", address: ADDR, age: 45, gender: "male", salary: 6200, certificates: ["熔化焊接与热切割特种作业操作证"], education: "专科", workStatus: "on_duty", approvalId: null, employeeNo: "EMP197001010012", createdAt: T0 + 60_000, createdBy: "", updatedAt: T0 + 60_000 },
-  { id: "EE-0003", userId: "U-020", name: "待分配户", phone: "18500000099", photo: "", deptId: "", positionId: "", address: ADDR, age: 30, gender: "female", salary: 0, certificates: [], education: "本科", workStatus: "on_duty", approvalId: null, employeeNo: "EMP197001010020", createdAt: T0 + 120_000, createdBy: "U-001", updatedAt: T0 + 120_000 },
+  { id: "EE-0001", userId: "U-001", name: "超级管理员", phone: "18500000000", photo: "", deptId: "DEP-01", positionId: "POS-01", address: ADDR, age: 45, gender: "male", salary: 22000, certificates: ["注册安全工程师证书"], education: "硕士", workStatus: "on_duty", annualLeaveDays: 10, leaderId: null, approvalId: null, employeeNo: "EMP197001010001", createdAt: T0, createdBy: "", updatedAt: T0 },
+  { id: "EE-0002", userId: null, name: "冯建军", phone: "13600002001", photo: "", deptId: "DEP-04", positionId: "POS-08", address: ADDR, age: 45, gender: "male", salary: 6200, certificates: ["熔化焊接与热切割特种作业操作证"], education: "专科", workStatus: "on_duty", annualLeaveDays: 10, leaderId: null, approvalId: null, employeeNo: "EMP197001010012", createdAt: T0 + 60_000, createdBy: "", updatedAt: T0 + 60_000 },
+  { id: "EE-0003", userId: "U-020", name: "待分配户", phone: "18500000099", photo: "", deptId: "", positionId: "", address: ADDR, age: 30, gender: "female", salary: 0, certificates: [], education: "本科", workStatus: "on_duty", annualLeaveDays: 10, leaderId: null, approvalId: null, employeeNo: "EMP197001010020", createdAt: T0 + 120_000, createdBy: "U-001", updatedAt: T0 + 120_000 },
 ];
 
 /** 会话夹具（仅提供权限串——CanAudit 读取用） */
@@ -85,7 +85,7 @@ function resetModel(): void {
   c.Salary = "";
   c.Certificates = "";
   c.Education = "";
-  c.WorkStatus = "on_duty";
+  c.LeaderId = "";
   c.Loading = false;
   c.Acting = false;
   c.Error = "";
@@ -192,7 +192,7 @@ describe("员工档案页视图（H2）", () => {
     await inputs[4]!.setValue("6200");
     await inputs[5]!.setValue("装配钳工职业资格证、ISO 9001 内审员证书");
     const selects = dialog.findAll("select");
-    expect(selects).toHaveLength(4); // 部门/职位/性别/学历（录入无在岗状态下拉）
+    expect(selects).toHaveLength(5); // 部门/职位/性别/学历/直属领导（D11：录入也可选直属领导）
     await selects[0]!.setValue("DEP-03");
     // 部门下拉体现树状：先序遍历（根在前、子部门带树枝符号；全角缩进经 text().trim() 去除，浏览器内保留）
     const deptOptions = selects[0]!.findAll("option").map((o) => o.text());
@@ -219,6 +219,7 @@ describe("员工档案页视图（H2）", () => {
       salary: 6200,
       certificates: ["装配钳工职业资格证", "ISO 9001 内审员证书"],
       education: "专科",
+      leaderId: null,
     });
     expect(vi.mocked(apis.QueryEmployees)).toHaveBeenCalledTimes(2); // 命令后整体重查
     expect(useToasts().items.some((t) => t.message === "已提交入职审批，待审核")).toBe(true);
@@ -273,33 +274,40 @@ describe("员工档案页审批流 UI（D10）", () => {
     resetModel();
   });
 
-  it("编辑表单：预填当前档案 + 在岗状态下拉（仅 在岗/休息）→ 提交 UpdateEmployee 提案", async () => {
+  it("编辑表单（D11）：预填档案 + 直属领导下拉（候选=在职有账户员工，排除本人）→ 提交 UpdateEmployee（不含在岗状态）", async () => {
     const wrapper = await mountList(["*"]);
     await wrapper.findAll(".data-table__row")[0]!.trigger("click");
     await wrapper.findAll(".doc-list__op")[0]!.trigger("click"); // 编辑
     const dialog = wrapper.find(".emp__form");
-    expect(dialog.text()).toContain("在岗状态");
-    expect(dialog.findAll("select")).toHaveLength(5); // 部门/职位/性别/学历/在岗状态
-    const inputs = dialog.findAll("input");
+    expect(dialog.text()).toContain("直属领导");
+    expect(dialog.text()).toContain("在岗状态由请假系统自动维护");
     const selects = dialog.findAll("select");
+    expect(selects).toHaveLength(5); // 部门/职位/性别/学历/直属领导（在岗状态已不可编辑）
+    const inputs = dialog.findAll("input");
     expect((inputs[0]!.element as HTMLInputElement).value).toBe("超级管理员");
-    expect((selects[4]!.element as HTMLSelectElement).value).toBe("on_duty");
-    expect(selects[4]!.findAll("option").map((o) => o.text())).toEqual(["在岗", "休息"]); // 已离职只能辞退产生（决议 #4）
+    const leaderSelect = selects[4]!;
+    expect((leaderSelect.element as HTMLSelectElement).value).toBe(""); // 该行 leaderId 为 null → 暂不设置
+    const opts = leaderSelect.findAll("option").map((o) => o.text());
+    expect(opts[0]).toBe("暂不设置");
+    expect(opts).toContain("待分配户（EMP197001010020）"); // 有账户候选
+    expect(opts.some((t) => t.includes("冯建军"))).toBe(false); // 无账户员工不可选（审批需登录）
+    expect(opts.some((t) => t.includes("超级管理员"))).toBe(false); // 排除本人
 
-    await selects[4]!.setValue("rest");
+    await leaderSelect.setValue("EE-0003");
     await inputs[4]!.setValue("23000"); // 月薪
     await wrapper.find(".form-dialog__btn--primary").trigger("click");
     await flushPromises();
     expect(vi.mocked(apis.UpdateEmployee)).toHaveBeenCalledWith(expect.objectContaining({
       id: "EE-0001",
       name: "超级管理员",
-      workStatus: "rest",
+      leaderId: "EE-0003",
       salary: 23000,
       deptId: "DEP-01",
       positionId: "POS-01",
       education: "硕士",
       certificates: ["注册安全工程师证书"],
     }));
+    expect(vi.mocked(apis.UpdateEmployee).mock.calls[0]![0]).not.toHaveProperty("workStatus"); // D11：在岗状态不可编辑
     expect(vi.mocked(apis.QueryEmployees)).toHaveBeenCalledTimes(2);
     expect(useToasts().items.some((t) => t.message === "已提交编辑审批，待审核")).toBe(true);
     wrapper.unmount();
@@ -337,7 +345,7 @@ describe("员工档案页审批流 UI（D10）", () => {
   it("待审批入职（create）：列表与详情展示待审批表提案数据；审批人抽屉底部 审核通过/审核驳回 → AuditEmployee", async () => {
     const createAudit: EmployeeAudit = {
       id: "EA-0001", employeeId: "EE-0019", op: "create", submittedBy: "U-010", submittedAt: T0,
-      data: { name: "新人甲", phone: "13900001111", deptId: "DEP-04", positionId: "POS-08", address: ADDR, age: 28, gender: "male", salary: 6200, certificates: [], education: "专科", workStatus: "on_duty" },
+      data: { name: "新人甲", phone: "13900001111", deptId: "DEP-04", positionId: "POS-08", address: ADDR, age: 28, gender: "male", salary: 6200, certificates: [], education: "专科", leaderId: null },
     };
     vi.mocked(apis.QueryEmployeeAudits).mockResolvedValue({ code: 0, data: [createAudit] });
     vi.mocked(apis.QueryEmployees).mockResolvedValue({
@@ -374,7 +382,7 @@ describe("员工档案页审批流 UI（D10）", () => {
   it("待审批编辑（update）：审批人抽屉显示提案值，变更字段高亮（原值 → 新值）；驳回调用 AuditEmployee", async () => {
     const updateAudit: EmployeeAudit = {
       id: "EA-0002", employeeId: "EE-0001", op: "update", submittedBy: "U-010", submittedAt: T0,
-      data: { name: "超级管理员", phone: "18500000000", deptId: "DEP-01", positionId: "POS-01", address: ADDR, age: 46, gender: "male", salary: 22000, certificates: ["注册安全工程师证书"], education: "硕士", workStatus: "rest" },
+      data: { name: "超级管理员", phone: "18500000000", deptId: "DEP-01", positionId: "POS-01", address: ADDR, age: 46, gender: "male", salary: 22000, certificates: ["注册安全工程师证书"], education: "硕士", leaderId: "EE-0003" },
     };
     vi.mocked(apis.QueryEmployeeAudits).mockResolvedValue({ code: 0, data: [updateAudit] });
     vi.mocked(apis.QueryEmployees).mockResolvedValue({
@@ -387,12 +395,14 @@ describe("员工档案页审批流 UI（D10）", () => {
     const drawer = wrapper.find(".detail-drawer");
     expect(drawer.text()).toContain("编辑待审批");
     const changed = drawer.findAll(".emp__meta dd.is-changed");
-    expect(changed).toHaveLength(2); // 仅 年龄 + 在岗状态 变更
+    expect(changed).toHaveLength(2); // 仅 年龄 + 直属领导 变更（在岗状态/年假只读，不参与 diff）
     expect(changed[0]!.text()).toContain("45 岁");
     expect(changed[0]!.text()).toContain("46 岁");
-    expect(changed[1]!.text()).toContain("在岗");
-    expect(changed[1]!.text()).toContain("休息");
+    expect(changed[1]!.text()).toContain("未设置");
+    expect(changed[1]!.text()).toContain("待分配户");
     expect(changed.some((d) => d.text().includes("18500000000"))).toBe(false); // 未变更字段不高亮
+    expect(drawer.text()).toContain("10 天"); // 年假只读展示
+    expect(drawer.findAll(".emp__meta dd.is-changed").some((d) => d.text().includes("10 天"))).toBe(false);
     await drawer.findAll(".doc-list__op")[1]!.trigger("click"); // 审核驳回
     await flushPromises();
     expect(vi.mocked(apis.AuditEmployee)).toHaveBeenCalledWith("EE-0001", false);

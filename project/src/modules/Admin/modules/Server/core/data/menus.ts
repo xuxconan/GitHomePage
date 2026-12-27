@@ -57,6 +57,31 @@ export const MENU_TREE: readonly MenuNode[] = [
           },
         ],
       },
+      {
+        // 请假管理（D11，2026-12-27）：请假申请 / 请假单列表 / 请假审批（从列表待审批行进入）
+        name: "请假管理",
+        permission: "menu:portal-leave",
+        children: [
+          {
+            name: "请假申请",
+            permission: "leave:apply",
+            route: { path: "ess/leave/apply", name: "ess-leave-apply", component: "ESS/modules/Leave/views/Apply.vue" },
+            isPage: true,
+          },
+          {
+            name: "请假单列表",
+            permission: "leave:list",
+            route: { path: "ess/leave/list", name: "ess-leave-list", component: "ESS/modules/Leave/views/List.vue" },
+            isPage: true,
+          },
+          {
+            name: "请假审批",
+            permission: "leave:approve",
+            route: { path: "ess/leave/approve", name: "ess-leave-approve", component: "ESS/modules/Leave/views/Approve.vue" },
+            isPage: true,
+          },
+        ],
+      },
     ],
   },
   {

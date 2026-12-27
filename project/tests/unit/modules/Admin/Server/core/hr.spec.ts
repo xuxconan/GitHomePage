@@ -18,6 +18,7 @@ const HR_ARGS = {
   name: "测试员工", phone: "13900001111", deptId: "DEP-04", positionId: "POS-08",
   address: "庐州市庐阳区工业南路 45 号", age: 30, gender: "male", salary: 6200,
   certificates: ["装配钳工职业资格证"], education: "专科",
+  leaderId: "EE-0006", // D11：直属领导（刘洋，在职且已开通账户）
 };
 
 describe("emp.create（H1/H2 人事录入，全字段人工填写）", () => {
@@ -41,6 +42,9 @@ describe("emp.create（H1/H2 人事录入，全字段人工填写）", () => {
       { args: { ...HR_ARGS, certificates: ["电工证", "电工证"] }, code: 1005 }, // 证书去重
       { args: { ...HR_ARGS, certificates: ["一", "二", "三", "四", "五", "六"] }, code: 1005 }, // 上限 5 张
       { args: { ...HR_ARGS, education: "博士" }, code: 1005 }, // 学历枚举
+      { args: { ...HR_ARGS, leaderId: "EE-9999" }, code: 8030 }, // 直属领导不存在（D11）
+      { args: { ...HR_ARGS, leaderId: "EE-0012" }, code: 8030 }, // 直属领导无账户（工人不可登录审批）
+      { args: { ...HR_ARGS, leaderId: 123 }, code: 8030 }, // 直属领导类型非法
     ];
     for (const { args, code } of cases) {
       const r = await call(h.core, "emp.create", args);
@@ -88,6 +92,8 @@ describe("emp.create（H1/H2 人事录入，全字段人工填写）", () => {
       education: "专科",
       userId: null,
       workStatus: "on_duty",
+      annualLeaveDays: 10, // D11：每员工初始 10 天年假
+      leaderId: "EE-0006", // D11：提案里的直属领导随审批通过落账
       approvalId: null,
       createdBy: "U-001",
     });
@@ -185,7 +191,7 @@ describe("人事审批流（D10）", () => {
   const UPDATE_ARGS = {
     id: "EE-0018", name: "郑小红", phone: "13600002007", deptId: "DEP-07", positionId: "POS-12",
     address: "庐州市庐阳区工业南路 45 号", age: 25, gender: "female", salary: 6600,
-    certificates: [], education: "本科", workStatus: "rest",
+    certificates: [], education: "本科", leaderId: "EE-0004", // D11：直属领导可提案（在岗状态不可编辑）
   };
 
   it("create 即待审批：员工表空壳行 + 查询投影以提案数据展示（pendingOp=create）；通过才落档，驳回真删除", async () => {
@@ -221,6 +227,17 @@ describe("人事审批流（D10）", () => {
     expect(employeesOf(h)).toHaveLength(19);
   });
 
+  it("直属领导（D11）：emp.update 校验 leaderId（须在职且已开通账户员工，非本人）；非法零副作用", async () => {
+    const h = createTestCore();
+    await loginAdmin(h.core);
+    expect((await call(h.core, "emp.update", { ...UPDATE_ARGS, leaderId: "EE-0018" })).body?.code).toBe(8030); // 本人
+    expect((await call(h.core, "emp.update", { ...UPDATE_ARGS, leaderId: "EE-0012" })).body?.code).toBe(8030); // 工人无账户
+    expect((await call(h.core, "emp.update", { ...UPDATE_ARGS, leaderId: "EE-9999" })).body?.code).toBe(8030); // 不存在
+    expect(employeesOf(h).find((e) => e.id === "EE-0018")?.approvalId).toBeNull(); // 失败零副作用（未挂待审批）
+    expect((await call(h.core, "emp.update", UPDATE_ARGS)).body?.code).toBe(0); // 合法提案
+    expect(employeesOf(h).find((e) => e.id === "EE-0018")?.approvalId).toBe("EA-0001");
+  });
+
   it("职责分离（决议 #2）：业务经理无人事操作权、人事管理员无审批权（不可自批）", async () => {
     const h = createTestCore();
     await loginAdmin(h.core);
@@ -241,7 +258,7 @@ describe("人事审批流（D10）", () => {
     expect((await call(h.core, "emp.dismiss", { id: "EE-0018" })).body?.code).toBe(8025);
     expect((await call(h.core, "emp.audit", { id: "EE-0001", pass: true })).body?.code).toBe(8026);
     expect((await call(h.core, "emp.audit", { id: "EE-0018", pass: "yes" })).body?.code).toBe(1005);
-    await call(h.core, "emp.audit", { id: "EE-0018", pass: true }); // 应用（rest）
+    await call(h.core, "emp.audit", { id: "EE-0018", pass: true }); // 应用（含直属领导提案）
     await call(h.core, "emp.dismiss", { id: "EE-0018" });
     await call(h.core, "emp.audit", { id: "EE-0018", pass: true }); // 辞退成立 → resigned
     expect((await call(h.core, "emp.update", UPDATE_ARGS)).body?.code).toBe(8027); // 归档只读
@@ -287,7 +304,7 @@ describe("人事审批流（D10）", () => {
     await h.clock.advance(61_000);
     await loginAs(h.core, SEED_ACCOUNTS.opsManager);
     expect((await call(h.core, "emp.audit", { id: "EE-0018", pass: true })).body?.code).toBe(0);
-    expect(employeesOf(h).find((e) => e.id === "EE-0018")).toMatchObject({ age: 25, workStatus: "rest", approvalId: null });
+    expect(employeesOf(h).find((e) => e.id === "EE-0018")).toMatchObject({ age: 25, workStatus: "on_duty", leaderId: "EE-0004", approvalId: null });
     await h.clock.advance(61_000);
     await loginAs(h.core, SEED_ACCOUNTS.hrAdmin);
     const notifs = (await call(h.core, "query.list", { resource: "notifications" })).body!.data as Array<{ title: string }>;

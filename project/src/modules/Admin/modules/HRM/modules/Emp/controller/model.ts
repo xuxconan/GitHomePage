@@ -35,8 +35,8 @@ type IModelProps = {
   certificates: string;
   /** 录入表单：学历（专科/本科/硕士，select 值） */
   education: string;
-  /** 编辑表单：在岗状态（D10，仅 on_duty|rest；录入模式恒 on_duty 不展示） */
-  workStatus: string;
+  /** 表单：直属领导 employee id（D11，"" = 暂不设置；录入/编辑共用） */
+  leaderId: string;
   /** 列表查询加载态 */
   loading: boolean;
   /** 录入/编辑/辞退/审批命令进行中 */
@@ -72,7 +72,7 @@ class Model {
       salary: "",
       certificates: "",
       education: "",
-      workStatus: "on_duty",
+      leaderId: "",
       loading: false,
       acting: false,
       error: "",

@@ -139,12 +139,12 @@ export interface EmpCreateArgs {
   salary: number;
   certificates: string[];
   education: EmployeeEducation;
+  leaderId: string | null; // D11：直属领导 employee id（null = 未配置）
 }
 
-/** emp.update 入参（D10）：档案字段提案 + 在岗状态（仅 在岗/休息 两选项；已离职只能由辞退产生，决议 #4） */
+/** emp.update 入参（D10；D11 修订）：档案字段提案（含直属领导）；在岗状态不再由员工编辑控制（改由请假系统驱动） */
 export interface EmpUpdateArgs extends EmpCreateArgs {
   id: string;
-  workStatus: Exclude<WorkStatus, "resigned">;
 }
 
 /** emp.audit 入参（D10）：审批裁决目标员工id（其 approvalId 指向的待审批事项） */

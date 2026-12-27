@@ -56,7 +56,7 @@ class Controller {
   Salary = Model.Inst.Salary;
   Certificates = Model.Inst.Certificates;
   Education = Model.Inst.Education;
-  WorkStatus = Model.Inst.WorkStatus;
+  LeaderId = Model.Inst.LeaderId;
   Loading = Model.Inst.Loading;
   Acting = Model.Inst.Acting;
   Error = Model.Inst.Error;
@@ -97,7 +97,7 @@ class Controller {
     this.Salary = "";
     this.Certificates = "";
     this.Education = "";
-    this.WorkStatus = "on_duty";
+    this.LeaderId = "";
     this.Loading = false;
     this.Acting = false;
     this.Error = "";
@@ -201,6 +201,7 @@ class Controller {
         salary,
         certificates,
         education: this.Education as "专科" | "本科" | "硕士",
+        leaderId: this.LeaderId === "" ? null : this.LeaderId, // D11：直属领导（"" = 暂不设置）
       },
     };
   }
@@ -218,7 +219,7 @@ class Controller {
     this.Salary = "";
     this.Certificates = "";
     this.Education = "";
-    this.WorkStatus = "on_duty";
+    this.LeaderId = "";
   }
 
   /** 打开录入表单（清空全部字段，editId 归零 = 录入模式） */
@@ -227,7 +228,7 @@ class Controller {
     this.Error = "";
   }
 
-  /** 打开编辑表单（D10）：回填当前档案全字段 + 在岗状态（仅 在岗/休息 两选项，决议 #4） */
+  /** 打开编辑表单（D10；D11 修订）：回填当前档案全字段 + 直属领导（在岗状态只读，不可编辑） */
   OpenEdit(emp: EmployeeRow): void {
     this.EditId = emp.id;
     this.Name = emp.name;
@@ -240,7 +241,7 @@ class Controller {
     this.Salary = String(emp.salary);
     this.Certificates = emp.certificates.join("、");
     this.Education = emp.education;
-    this.WorkStatus = emp.workStatus === "rest" ? "rest" : "on_duty";
+    this.LeaderId = emp.leaderId ?? "";
     this.Error = "";
   }
 
@@ -262,16 +263,15 @@ class Controller {
     }
   }
 
-  /** 编辑员工（emp.update，D10 提交编辑提案）：预检同录入 + 在岗状态 → 成功后待审批队列/列表重查并复位 */
+  /** 编辑员工（emp.update，D10 提交编辑提案；D11：提案含直属领导、不含在岗状态）：预检同录入 → 成功后重查并复位 */
   async Update(): Promise<string> {
     if (this.EditId === "") return "未选择编辑目标";
     const { error, args } = this.collectForm();
     if (error || !args) return error;
-    if (this.WorkStatus !== "on_duty" && this.WorkStatus !== "rest") return "请选择在岗状态";
     this.Acting = true;
     this.Error = "";
     try {
-      const result = await UpdateEmployee({ id: this.EditId, ...args, workStatus: this.WorkStatus });
+      const result = await UpdateEmployee({ id: this.EditId, ...args });
       const msg = this.MessageOf(result);
       if (msg) return msg;
       await this.reload();

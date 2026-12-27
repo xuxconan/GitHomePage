@@ -144,11 +144,17 @@ const CATALOG_ROWS = [
   // ── ESS · 个人工作台（S3，2026-12-25）：全员可见（同 DTWIN/GIS 能力展示先例，种子经 subtreeOf 全员授予）——
   //    工作台/通知中心是个人视图，页面权限点只把守菜单可见性；通知数据接口（query notifications）与
   //    notif.* 自助命令免权限点（self-scope 恒按会话身份收窄，见 notification.service/query.service）
-  { code: "menu:portal", name: "ESS 系统", parent: null, kind: "menu", dependsOn: ["workbench:view", "notif:view"] },
+  { code: "menu:portal", name: "ESS 系统", parent: null, kind: "menu", dependsOn: ["workbench:view", "notif:view", "leave:apply", "leave:list", "leave:approve"] },
   { code: "menu:portal-workbench", name: "工作台", parent: "menu:portal", kind: "menu", dependsOn: ["workbench:view"] },
   { code: "workbench:view", name: "个人工作台", parent: "menu:portal-workbench", kind: "page" },
   { code: "menu:portal-notif", name: "消息通知", parent: "menu:portal", kind: "menu", dependsOn: ["notif:view"] },
   { code: "notif:view", name: "通知中心", parent: "menu:portal-notif", kind: "page" },
+  // ── ESS 请假（D11，2026-12-27）：全员可见（种子经 PORTAL_SHOWCASE=subtreeOf 自动授予）；三页点均非管理类；
+  //    申请/审批的命令权限复用同名页面点（审批资格由请假单 leaderId 身份校验，非权限点区分）──
+  { code: "menu:portal-leave", name: "请假管理", parent: "menu:portal", kind: "menu", dependsOn: ["leave:apply", "leave:list", "leave:approve"] },
+  { code: "leave:apply", name: "请假申请", parent: "menu:portal-leave", kind: "page" },
+  { code: "leave:list", name: "请假单列表", parent: "menu:portal-leave", kind: "page" },
+  { code: "leave:approve", name: "请假审批", parent: "menu:portal-leave", kind: "page" },
 ] as const;
 
 export type Permission = (typeof CATALOG_ROWS)[number]["code"];

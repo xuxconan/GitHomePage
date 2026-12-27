@@ -118,8 +118,8 @@ export function createEngineService(
   };
 
   // ── D10 人事审批流助手：create/update 共用校验矩阵；提案克隆（员工行与审批行不共享可变引用）──
-  /** 员工档案字段读取与校验（同 emp.create 原矩阵；workStatus 由调用方按 create/update 分别取值） */
-  const readEmployeeCore = (db: FactoryDb, args: unknown): Omit<EmployeeDraft, "workStatus"> => {
+  /** 员工档案字段读取与校验（同 emp.create 原矩阵；leaderId 由 readLeaderId 单独校验） */
+  const readEmployeeCore = (db: FactoryDb, args: unknown): Omit<EmployeeDraft, "leaderId"> => {
     const a = (args ?? {}) as {
       name?: unknown; phone?: unknown; deptId?: unknown; positionId?: unknown;
       address?: unknown; age?: unknown; gender?: unknown; salary?: unknown;
@@ -160,9 +160,22 @@ export function createEngineService(
       age, gender, salary, certificates, education,
     };
   };
+  /** 直属领导读取与校验（D11）：null/空串允许；非空须命中员工表、非本人、非已离职、且关联账户（否则无法登录审批） */
+  const readLeaderId = (db: FactoryDb, args: unknown, selfId: string): string | null => {
+    const raw = (args as { leaderId?: unknown } | undefined)?.leaderId;
+    if (raw === null || raw === undefined || raw === "") return null;
+    if (typeof raw !== "string") fail(ERROR_CODE.LEAVE_LEADER_INVALID, "leaderId must be string|null");
+    if (raw === selfId) fail(ERROR_CODE.LEAVE_LEADER_INVALID, "leader cannot be self");
+    const leader = db.employees.find((e) => e.id === raw);
+    if (!leader) fail(ERROR_CODE.LEAVE_LEADER_INVALID, `leader not found: ${raw}`);
+    if (leader.workStatus === "resigned") fail(ERROR_CODE.LEAVE_LEADER_INVALID, `leader resigned: ${raw}`);
+    if (leader.userId === null) fail(ERROR_CODE.LEAVE_LEADER_INVALID, `leader has no account: ${raw}`);
+    return leader.id;
+  };
   const cloneDraft = (d: EmployeeDraft): EmployeeDraft =>
     ({ ...d, address: { ...d.address }, certificates: [...d.certificates] });
-  /** 审批通过：提案覆盖员工行（仅 op=create/update；dismiss 走 workStatus=resigned 专用路径） */
+  /** 审批通过：提案覆盖员工行（仅 op=create/update；dismiss 走 workStatus=resigned 专用路径；
+   *  D11：不再触碰 workStatus——在岗状态由请假系统驱动） */
   const applyEmployeeDraft = (emp: Employee, d: EmployeeDraft): void => {
     emp.name = d.name;
     emp.phone = d.phone;
@@ -174,7 +187,7 @@ export function createEngineService(
     emp.salary = d.salary;
     emp.certificates = [...d.certificates];
     emp.education = d.education;
-    emp.workStatus = d.workStatus;
+    emp.leaderId = d.leaderId;
   };
 
   // ── 账户与角色管理（领域文档 §2.11/§3.9）：字段读取与规则校验 ──
@@ -960,6 +973,8 @@ export function createEngineService(
         education: "本科", // 账户持有者学历下限（工人往上起码本科；正式档案待人事分配后修正）
         userId: id,
         workStatus: "on_duty",
+        annualLeaveDays: 10, // D11：每员工初始 10 天年假
+        leaderId: null, // D11：待分配档案未配置直属领导（人事可在员工编辑补设）
         employeeNo: employeeNoOf(at, eeId), // 工号随雇员 id（EE 序号）——与种子口径一致
         approvalId: null, // D10：账户同步行直建不入审批流（审批流只覆盖 emp.create/update/dismiss）
         createdAt: at,
@@ -1054,7 +1069,7 @@ export function createEngineService(
     // **空壳行**（仅 id + 关联待审批 id，其余字段占位空值）——查询投影对 create 行以提案数据
     // 覆盖展示（"显示时候显示待审核表的数据"）；审批通过把提案覆盖到员工行，驳回真删空壳行 ──
     "emp.create": (ctx, args, db) => {
-      const draft = { ...readEmployeeCore(db, args), workStatus: "on_duty" as const }; // 入职恒在岗（休息由入职后编辑提案调整）
+      const draft: EmployeeDraft = { ...readEmployeeCore(db, args), leaderId: readLeaderId(db, args, "") }; // 入职恒在岗（在岗↔请假由请假系统驱动）
       db.seq.emp += 1;
       const id = `EE-${String(db.seq.emp).padStart(4, "0")}`;
       const at = now();
@@ -1070,7 +1085,8 @@ export function createEngineService(
         address: { text: "", lng: 0, lat: 0 },
         age: 0, gender: "male", salary: 0, certificates: [], education: "本科",
         userId: null, // emp.create 恒建无账户档案（车间工人/职能新增基层）；账户持有者档案由 user.create 同步生成
-        workStatus: "on_duty", employeeNo: employeeNoOf(at, id), approvalId: auditId,
+        workStatus: "on_duty", annualLeaveDays: 10, leaderId: null, // 空壳默认值——提案通过时 leaderId 随 applyEmployeeDraft 落账
+        employeeNo: employeeNoOf(at, id), approvalId: auditId,
         createdAt: at, createdBy: ctx.user.id, updatedAt: at,
       });
       return { id, auditId };
@@ -1079,18 +1095,16 @@ export function createEngineService(
     // ── D10 人事审批流（用户提案落地）：员工行在待审批期保持原值，通过时才被 audit.data 覆盖──
     // 档案编辑提案（emp:edit，人事管理员）：行数据不动（DTWIN 恒见编辑前）
     "emp.update": (ctx, args, db) => {
-      const a = (args ?? {}) as { id?: unknown; workStatus?: unknown };
+      const a = (args ?? {}) as { id?: unknown };
       const emp = findOr404(db.employees, targetIdOf(a), "employee");
       if (emp.approvalId !== null) fail(ERROR_CODE.EMP_PENDING_EXISTS, `pending audit exists: ${emp.id}`, emp.id);
       if (emp.workStatus === "resigned") fail(ERROR_CODE.EMP_RESIGNED, `resigned readonly: ${emp.id}`, emp.id);
-      const workStatus = a.workStatus;
-      if (workStatus !== "on_duty" && workStatus !== "rest") fail(ERROR_CODE.VALIDATION, "workStatus must be on_duty|rest");
+      const draft = cloneDraft({ ...readEmployeeCore(db, args), leaderId: readLeaderId(db, args, emp.id) }); // 校验先行（失败零副作用）
       const at = now();
       db.seq.ea += 1;
       const auditId = `EA-${String(db.seq.ea).padStart(4, "0")}`;
       db.employeeAudits.push({
-        id: auditId, employeeId: emp.id, op: "update",
-        data: cloneDraft({ ...readEmployeeCore(db, args), workStatus }),
+        id: auditId, employeeId: emp.id, op: "update", data: draft,
         submittedBy: ctx.user.id, submittedAt: at,
       });
       emp.approvalId = auditId;

@@ -10,18 +10,20 @@ const pageNames = (nodes: readonly MenuNode[]): string[] =>
   nodes.flatMap((n) => (n.children ? pageNames(n.children) : [n.name]));
 
 describe("filterMenus 权限过滤（纯函数）", () => {
-  it("超管 [\"*\"] 直通：29 个页面全可见、八系统组齐全（D10 起 HRM 考勤两页入列）", () => {
+  it("超管 [\"*\"] 直通：32 个页面全可见、八系统组齐全（D11 起 ESS 请假三页入列）", () => {
     const out = filterMenus(MENU_TREE, ["*"]);
     expect(out).toHaveLength(8);
-    expect(pageNames(out)).toHaveLength(29);
+    expect(pageNames(out)).toHaveLength(32);
   });
 
-  it("ESS 子树（S4）：工作台/消息通知两组各 1 页；全员可见点（种子经 PORTAL_SHOWCASE 授予）", () => {
+  it("ESS 子树（S4 + D11 请假管理三页）：全员可见点（种子经 PORTAL_SHOWCASE 授予）", () => {
     const ess = MENU_TREE.filter((n) => n.permission === "menu:portal");
-    expect(ess[0]!.children).toHaveLength(2);
-    expect(pageNames(ess)).toEqual(["个人工作台", "通知中心"]);
+    expect(ess[0]!.children).toHaveLength(3); // 工作台 / 消息通知 / 请假管理（D11）
+    expect(pageNames(ess)).toEqual(["个人工作台", "通知中心", "请假申请", "请假单列表", "请假审批"]);
     const out = filterMenus(ess, ["menu:portal", "menu:portal-workbench", "workbench:view", "menu:portal-notif", "notif:view"]);
-    expect(pageNames(out)).toEqual(["个人工作台", "通知中心"]);
+    expect(pageNames(out)).toEqual(["个人工作台", "通知中心"]); // 无请假权限 → 请假组整支剔除
+    const leaveOut = filterMenus(ess, ["menu:portal", "menu:portal-leave", "leave:apply", "leave:list", "leave:approve"]);
+    expect(pageNames(leaveOut)).toEqual(["请假申请", "请假单列表", "请假审批"]);
   });
 
   it("受限角色：仅保留授权页面与可达组（自底向上裁剪）", () => {
@@ -78,9 +80,9 @@ describe("filterMenus 权限过滤（纯函数）", () => {
     expect(out).toHaveLength(0);
   });
 
-  it("菜单表完整性：29 页面、组权限点均在权限目录清单（三类零遗漏）", () => {
+  it("菜单表完整性：32 页面、组权限点均在权限目录清单（三类零遗漏）", () => {
     const pages = pageNames(MENU_TREE);
-    expect(pages).toHaveLength(29);
+    expect(pages).toHaveLength(32);
     const perms = new Set<string>(PERMISSION_CATALOG.map((p) => p.code));
     const walk = (nodes: readonly MenuNode[]): void => {
       for (const n of nodes) {
@@ -108,6 +110,6 @@ describe("auth.menus 集成（token 语义）", () => {
     await loginAdmin(h.core);
     const r = await call(h.core, "auth.menus");
     expect(r.body?.code).toBe(0);
-    expect(pageNames(r.body!.data as MenuNode[])).toHaveLength(29);
+    expect(pageNames(r.body!.data as MenuNode[])).toHaveLength(32);
   });
 });

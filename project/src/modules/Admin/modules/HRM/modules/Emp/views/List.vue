@@ -33,14 +33,14 @@ const RANK_META: Record<string, BadgeMeta> = {
   待分配: { label: "待分配", type: "warning" },
 };
 
-/** 在岗状态徽标（D10：resigned = 辞退审批通过后的归档态） */
+/** 在岗状态徽标（D10；D11 修订：rest 退役 → leave 请假，由请假系统自动驱动） */
 const WORK_STATUS_META: Record<string, BadgeMeta> = {
   on_duty: { label: "在岗", type: "info" },
-  rest: { label: "休息", type: "warning" },
+  leave: { label: "请假", type: "warning" },
   resigned: { label: "已离职", type: "danger" },
 };
 
-const WORK_STATUS_TEXT: Record<string, string> = { on_duty: "在岗", rest: "休息", resigned: "已离职" };
+const WORK_STATUS_TEXT: Record<string, string> = { on_duty: "在岗", leave: "请假", resigned: "已离职" };
 const GENDER_TEXT: Record<string, string> = { male: "男", female: "女" };
 
 // 部门树选项（先序遍历）：子部门按深度全角空格缩进 + 树枝符号，体现层级关系（与菜单树展示同思路）
@@ -73,7 +73,7 @@ const FILTERS = computed<FilterField[]>(() => [
   { key: "workStatus", label: "在岗状态", options: [
     { label: "全部", value: "" },
     { label: "在岗", value: "on_duty" },
-    { label: "休息", value: "rest" },
+    { label: "请假", value: "leave" },
     { label: "已离职", value: "resigned" },
   ] },
 ]);
@@ -84,6 +84,7 @@ const COLUMNS: DataTableColumn[] = [
   { key: "positionText", label: "职位", width: 120 },
   { key: "rankText", label: "档位", width: 88 },
   { key: "statusText", label: "状态", width: 88 },
+  { key: "annualText", label: "年假", width: 80 }, // D11：剩余年假（天）
   { key: "phone", label: "联系电话", width: 130 },
   { key: "education", label: "学历", width: 80 },
   { key: "salaryText", label: "月薪", width: 100 },
@@ -101,6 +102,7 @@ const tableRows = computed(() =>
       rankText,
       deptFilter: e.deptId === "" ? "__pending__" : e.deptId,
       statusText: e.workStatus,
+      annualText: `${e.annualLeaveDays} 天`, // D11：剩余年假
       initial: e.name.slice(0, 1),
       genderText: e.gender === "male" ? "男" : "女",
       salaryText: `¥${e.salary.toLocaleString()}`,
@@ -158,6 +160,13 @@ function openEdit(): void {
 /** 职位级联：只列所选部门的职位 */
 const formPositions = computed(() => controller.PositionsOf(controller.DeptId));
 
+/** 直属领导候选（D11）：在职且已关联账户的员工（审批需登录），编辑时排除本人 */
+const leaderOptions = computed(() =>
+  controller.Employees
+    .filter((e) => e.userId !== null && e.workStatus !== "resigned" && e.id !== controller.EditId)
+    .map((e) => ({ label: `${e.name}（${e.employeeNo}）`, value: e.id })),
+);
+
 /** 部门切换时复位职位（级联惯例，防脏组合） */
 function onFormDeptChange(): void {
   controller.PositionId = "";
@@ -209,7 +218,7 @@ interface DetailField {
   changed: boolean;
 }
 
-/** 展示值采集（员工行与编辑提案同构，便于逐字段 diff） */
+/** 展示值采集（员工行与编辑提案同构，便于逐字段 diff；D11：含直属领导，在岗状态只读） */
 function detailValuesOf(src: {
   deptId: string;
   positionId: string;
@@ -220,8 +229,11 @@ function detailValuesOf(src: {
   education: string;
   salary: number;
   certificates: string[];
-  workStatus: string;
+  leaderId?: string | null;
+  workStatus?: string;
+  annualLeaveDays?: number;
 }): Record<string, string> {
+  const leader = src.leaderId ? controller.Employees.find((e) => e.id === src.leaderId)?.name ?? src.leaderId : "未设置";
   return {
     dept: controller.DeptNameOf(src.deptId),
     position: controller.PositionNameOf(src.positionId),
@@ -233,7 +245,9 @@ function detailValuesOf(src: {
     education: src.education,
     salary: src.salary > 0 ? `¥${src.salary.toLocaleString()}` : "待定",
     certificates: src.certificates.length > 0 ? src.certificates.join("、") : "无",
-    workStatus: WORK_STATUS_TEXT[src.workStatus] ?? src.workStatus,
+    leader,
+    ...(src.workStatus !== undefined ? { workStatus: WORK_STATUS_TEXT[src.workStatus] ?? src.workStatus } : {}),
+    ...(src.annualLeaveDays !== undefined ? { annual: `${src.annualLeaveDays} 天` } : {}),
   };
 }
 
@@ -248,7 +262,9 @@ const DETAIL_FIELDS: Array<{ key: string; label: string }> = [
   { key: "education", label: "学历" },
   { key: "salary", label: "月薪" },
   { key: "certificates", label: "证书" },
+  { key: "leader", label: "直属领导" },
   { key: "workStatus", label: "在岗状态" },
+  { key: "annual", label: "年假" },
 ];
 
 /** 详情展示字段：
@@ -260,13 +276,14 @@ const detailFields = computed<DetailField[]>(() => {
   if (!e) return [];
   const draft = e.pendingOp === "update" ? pendingAudit.value?.data ?? null : null;
   const cur = detailValuesOf(e);
-  const next = draft ? detailValuesOf(draft) : cur;
+  const next = draft ? { ...cur, ...detailValuesOf(draft) } : cur; // 在岗状态/年假只读——沿用员工行
   return DETAIL_FIELDS.map(({ key, label }) => ({
     key,
     label,
     value: next[key] ?? "—",
     before: cur[key] ?? "—",
-    changed: draft !== null && (next[key] ?? "—") !== (cur[key] ?? "—"),
+    // 在岗状态与年假不在编辑提案内（不参与 diff 高亮）
+    changed: draft !== null && key !== "workStatus" && key !== "annual" && (next[key] ?? "—") !== (cur[key] ?? "—"),
   }));
 });
 
@@ -385,19 +402,19 @@ onMounted(() => {
             <option value="硕士">硕士</option>
           </select>
         </label>
-        <label v-if="isEdit" class="emp__field">
-          <span>在岗状态 *</span>
-          <select v-model="controller.WorkStatus">
-            <option value="on_duty">在岗</option>
-            <option value="rest">休息</option>
+        <label class="emp__field">
+          <span>直属领导</span>
+          <select v-model="controller.LeaderId">
+            <option value="">暂不设置</option>
+            <option v-for="o in leaderOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
           </select>
         </label>
         <label class="emp__field">
           <span>证书</span>
           <input v-model="controller.Certificates" type="text" placeholder="多张用顿号分隔，可不填（最多 5 张）" />
         </label>
-        <p v-if="isEdit" class="emp__hint">提交后进入待审批：审批通过才应用编辑，驳回则保持原档案；审批期间列表仍显示编辑前信息。</p>
-        <p v-else class="emp__hint">除证书外均为必填，按实际信息人工填写；提交后进入待审批，审批通过才正式入职。</p>
+        <p v-if="isEdit" class="emp__hint">在岗状态由请假系统自动维护，不可手动修改；提交后进入待审批：审批通过才应用编辑，驳回则保持原档案。</p>
+        <p v-else class="emp__hint">除证书与直属领导外均为必填，按实际信息人工填写；提交后进入待审批，审批通过才正式入职。</p>
       </div>
     </FormDialog>
 

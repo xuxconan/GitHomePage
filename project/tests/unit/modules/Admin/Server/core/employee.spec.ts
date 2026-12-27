@@ -77,7 +77,7 @@ describe("运行期生成与查询投影（D43）", () => {
 });
 
 describe("存储版本（D43 起）", () => {
-  it("DB_VERSION = 12：v9 部门/职位/雇员、v10 User 过渡字段删除、v11 考勤集合、v12 approvalId/employeeAudits 审批流（版本不等即重建种子）", () => {
-    expect(DB_VERSION).toBe(12);
+  it("DB_VERSION = 13：v9 部门/职位/雇员、v10 User 过渡字段删除、v11 考勤集合、v12 审批流、v13 请假集合与年假/直属领导（版本不等即重建种子）", () => {
+    expect(DB_VERSION).toBe(13);
   });
 });

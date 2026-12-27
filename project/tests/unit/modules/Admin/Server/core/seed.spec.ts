@@ -104,7 +104,7 @@ describe("seed 种子数据", () => {
   });
 
   it("序列与单据：从零起步，首单号 -0001 起", () => {
-    expect(db.seq).toEqual({ po: 0, so: 0, mo: 0, wo: 0, eco: 0, mv: 0, log: 0, nt: 0, emp: 18, u: 11, role: 0, att: 0, ea: 0 }); // D10：att 考勤 / ea 人事审批发号器
+    expect(db.seq).toEqual({ po: 0, so: 0, mo: 0, wo: 0, eco: 0, mv: 0, log: 0, nt: 0, emp: 18, u: 11, role: 0, att: 0, ea: 0, lv: 0 }); // D10：att 考勤 / ea 人事审批发号器；D11：lv 请假发号器
     expect(db.purchaseOrders).toEqual([]);
     expect(db.salesOrders).toEqual([]);
     expect(db.productionOrders).toEqual([]);
@@ -163,9 +163,22 @@ describe("种子角色矩阵（D32 全覆盖规则 / D34 权限目录）", () =>
     expect(nameOf("U-007")).toMatchObject({ positionId: "POS-04", deptId: "DEP-03" });
     expect(nameOf("U-010")).toMatchObject({ name: "何敏", positionId: "POS-13" });
     expect(nameOf("U-011")).toMatchObject({ name: "苏晓", positionId: "POS-14" });
+
+    // D11：全员初始年假 10 天；直属领导映射合法（命中在职且关联账户的员工）；请假集合种子恒空
+    expect(db.employees.every((e) => e.annualLeaveDays === 10)).toBe(true);
+    expect(db.leaveRequests).toEqual([]);
+    const byId = new Map(db.employees.map((e) => [e.id, e]));
+    for (const e of db.employees) {
+      expect(e.leaderId).toBeTruthy();
+      const leader = byId.get(e.leaderId!);
+      expect(leader).toBeDefined();
+      expect(leader!.workStatus).not.toBe("resigned");
+      expect(leader!.userId).not.toBeNull(); // 审批人须关联账户（可登录）
+      expect(leader!.id).not.toBe(e.id);
+    }
   });
 
-  it("ESS 全员（S3）：8 个非超管角色各持 menu:portal 子树（工作台/消息通知，用户裁决同 DTWIN/GIS 先例）", () => {
+  it("ESS 全员（S3 + D11 请假）：8 个非超管角色各持 menu:portal 子树（工作台/消息通知/请假管理三页）", () => {
     for (const r of staff) {
       for (const p of ["menu:portal", "menu:portal-workbench", "workbench:view", "menu:portal-notif", "notif:view"]) {
         expect(perms(r.id)).toContain(p);

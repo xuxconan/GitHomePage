@@ -88,6 +88,29 @@ const department = (id: string, name: string, parentId: string | null): Departme
 const position = (id: string, name: string, deptId: string, rank: Position["rank"]): Position =>
   ({ id, name, deptId, rank });
 
+/** 直属领导种子映射（D11 用户裁决：员工表 leaderId 显式字段）：全部领导均为在职且关联账户的员工
+ *  （审批需登录）；多级链便于验收"上级可看间接下级请假单、只有直属领导能审批"（如 苏晓→何敏→赵六→超级管理员） */
+const LEADER_OF: Readonly<Record<string, string | null>> = {
+  "EE-0001": "EE-0002", // 超级管理员 → 赵六（运营经理）
+  "EE-0002": "EE-0001", // 赵六 → 超级管理员
+  "EE-0003": "EE-0002", // 孙七（采购管理员）
+  "EE-0004": "EE-0002", // 周八（制造管理员）
+  "EE-0005": "EE-0002", // 吴九（工艺管理员）
+  "EE-0006": "EE-0004", // 刘洋（装配车间主任）→ 周八
+  "EE-0007": "EE-0003", // 张三（采购主任）→ 孙七
+  "EE-0008": "EE-0004", // 李四（制造主任）→ 周八
+  "EE-0009": "EE-0005", // 王五（工艺主任）→ 吴九
+  "EE-0010": "EE-0002", // 何敏（人事管理员）→ 赵六
+  "EE-0011": "EE-0010", // 苏晓（人事专员）→ 何敏
+  "EE-0012": "EE-0006", // 冯建军（操作工）→ 刘洋
+  "EE-0013": "EE-0006", // 马长顺（操作工）→ 刘洋
+  "EE-0014": "EE-0006", // 赵春梅（操作工）→ 刘洋
+  "EE-0015": "EE-0002", // 孙玉梅（质检员）→ 赵六
+  "EE-0016": "EE-0002", // 周建国（质检员）→ 赵六
+  "EE-0017": "EE-0002", // 吴天佑（仓管员）→ 赵六
+  "EE-0018": "EE-0002", // 郑小红（仓管员）→ 赵六
+};
+
 function employee(
   id: string, userId: string | null, name: string, phone: string, deptId: string, positionId: string,
   address: GeoAddress, age: number, gender: EmployeeGender, salary: number, certificates: string[],
@@ -95,7 +118,10 @@ function employee(
 ): Employee {
   return {
     id, name, phone, photo: "", deptId, positionId, address: { ...address }, age, gender, salary,
-    certificates, education, userId, workStatus: "on_duty", employeeNo: employeeNoOf(NOW, id),
+    certificates, education, userId, workStatus: "on_duty",
+    annualLeaveDays: 10, // D11：每员工初始 10 天年假
+    leaderId: LEADER_OF[id] ?? null,
+    employeeNo: employeeNoOf(NOW, id),
     approvalId: null, // 种子无待审批事项（D10）
     createdAt: NOW, createdBy: "", updatedAt: NOW,
   };
@@ -104,7 +130,7 @@ function employee(
 export function buildSeedDb(): FactoryDb {
   return {
     version: DB_VERSION,
-    seq: { po: 0, so: 0, mo: 0, wo: 0, eco: 0, mv: 0, log: 0, nt: 0, emp: 18, u: 11, role: 0, att: 0, ea: 0 }, // u=11：U-001~U-011 已被种子账户占用；emp=18：EE-0001~0018 种子雇员；att/ea：考勤与人事审批发号（D10）
+    seq: { po: 0, so: 0, mo: 0, wo: 0, eco: 0, mv: 0, log: 0, nt: 0, emp: 18, u: 11, role: 0, att: 0, ea: 0, lv: 0 }, // u=11：U-001~U-011 已被种子账户占用；emp=18：EE-0001~0018 种子雇员；att/ea：考勤与人事审批发号（D10）；lv：请假单发号（D11）
     materials: [
       { code: "A", name: "原材料 A", type: "raw", safetyStock: 50, price: 10 },
       { code: "B", name: "原材料 B", type: "raw", safetyStock: 50, price: 25 },
@@ -276,5 +302,6 @@ export function buildSeedDb(): FactoryDb {
     ],
     attendances: [], // 考勤打卡记录（D10）：种子恒空——attendance.service ensure 按真实时钟生成（锚定当前系统时间，不进种子 NOW=0 确定性原则）
     employeeAudits: [], // 人事变动待审批单（D10）：种子恒空——emp.create/update/dismiss 命令面产生
+    leaveRequests: [], // 请假单（D11）：种子恒空——leave.apply 命令面产生
   };
 }

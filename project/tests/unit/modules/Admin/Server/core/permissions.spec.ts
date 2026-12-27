@@ -120,7 +120,7 @@ describe("权限目录（D34：扁平数组 + parent + dependsOn）", () => {
     expect(PERMISSION_MAP.get("menu:sys-role")?.dependsOn).toEqual(["role:list", "permission:list"]);
     expect(PERMISSION_MAP.get("menu:sys-tx")?.dependsOn).toEqual(["tx:view"]); // S1：授予交易监控必须同时授页面
     expect(PERMISSION_MAP.get("menu:sys-log")?.dependsOn).toEqual(["log:list"]); // S1：操作日志组依赖页面点
-    expect(PERMISSION_MAP.get("menu:portal")?.dependsOn).toEqual(["workbench:view", "notif:view"]); // S3：ESS 双页依赖封闭
+    expect(PERMISSION_MAP.get("menu:portal")?.dependsOn).toEqual(["workbench:view", "notif:view", "leave:apply", "leave:list", "leave:approve"]); // S3 双页 + D11 请假三页依赖封闭
     expect(PERMISSION_MAP.get("menu:hrm")?.dependsOn).toEqual(["emp:list"]); // H2：授予 HRM 菜单必须同时授员工档案页（依赖封闭同 menu:dtwin）
     expect(PERMISSION_MAP.get("menu:erp-purchase")?.dependsOn).toEqual(["po:list"]);
     expect(PERMISSION_MAP.get("menu:gis")?.dependsOn).toEqual(["gis:view", "shipment:list"]); // d9 G4b：GIS 与运货单强关联（用户裁决）

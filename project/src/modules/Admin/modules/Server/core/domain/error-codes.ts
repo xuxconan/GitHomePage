@@ -58,7 +58,7 @@ export const ERROR_CODE = {
   ECO_NO_CHANGE: 6003, // 与当前生效 BOM 相同，无实质变更（create 即拦 D31；submit 为基线漂移后巧合相同的兜底）
   ECO_BASELINE_DRIFT: 6004, // 变更基线已漂移（生效版本已变化），须重新提交（approve 校验；release 防御性复用，D30 后结构性不可达）
   // ── 7xxx 设备（预留：维护/恢复的占用互斥由转移表 1002 把关，暂无专用码）──
-  // ── 8xxx 认证·权限·人事（v2.4 起段名由"认证会话"扩为"认证与权限"，D32~D37；D10 再扩"人事"，8025~8027）──
+  // ── 8xxx 认证·权限·人事·考勤（v2.4 起段名由"认证会话"扩为"认证与权限"，D32~D37；D10 再扩"人事" 8025~8027；D11 再扩"考勤" 8028~8032）──
   AUTH_FAILED: 8001, // 登录信息不匹配（账号/密码/手机号，统一文案防枚举）
   LOGIN_FIELDS_INCOMPLETE: 8002, // 登录四要素字段不完整（服务端兜底）
   PHONE_FORMAT_INVALID: 8003, // 手机号格式不正确（服务端兜底）
@@ -87,6 +87,12 @@ export const ERROR_CODE = {
   EMP_PENDING_EXISTS: 8025, // 该员工已有待审批的人事变动（一员工同时至多一件，先处理再发起新变动）
   EMP_NOT_PENDING: 8026, // 目标员工没有待审批事项（审批裁决时）
   EMP_RESIGNED: 8027, // 已离职员工档案只读（归档态）：不可编辑、不可重复辞退
+  // ── D11 请假（2026-12-27）──
+  LEAVE_FIELDS_INVALID: 8028, // 请假单字段不合法（类型/开始日期非工作日/时段/时长非 0.5 倍数或越界/事由为空或超长）
+  LEAVE_OVERLAP: 8029, // 请假时间段与本人已有待审批或已通过的请假单重叠
+  LEAVE_LEADER_INVALID: 8030, // 未配置直属领导或直属领导无效（不存在/本人/已离职/未关联账户）；申请人已离职亦用此码
+  LEAVE_APPROVAL_FORBIDDEN: 8031, // 当前请假单不可审批（须为待审批状态且操作者为其直属领导）
+  LEAVE_EMPLOYEE_MISSING: 8032, // 当前登录账户未关联员工档案，无法申请请假
   // ── 9xxx 短信 ──
   SMS_COOLDOWN: 9001, // 验证码发送冷却中（60s）
   SMS_INVALID: 9002, // 验证码错误/过期/已消费/尝试超限/uuid 不匹配
@@ -151,6 +157,11 @@ export const ERROR_MESSAGES: Readonly<Record<ErrorCodeValue, string>> = {
   [ERROR_CODE.EMP_PENDING_EXISTS]: "该员工已有待审批的人事变动，请先完成审批",
   [ERROR_CODE.EMP_NOT_PENDING]: "该员工没有待审批的人事变动",
   [ERROR_CODE.EMP_RESIGNED]: "已离职员工档案只读，不可编辑或重复辞退",
+  [ERROR_CODE.LEAVE_FIELDS_INVALID]: "请假单填写有误，请检查类型、日期、时长与事由",
+  [ERROR_CODE.LEAVE_OVERLAP]: "该时间段与已有请假单重叠，无法提交",
+  [ERROR_CODE.LEAVE_LEADER_INVALID]: "未配置直属领导或直属领导无效（须为在职且已开通账户的员工）",
+  [ERROR_CODE.LEAVE_APPROVAL_FORBIDDEN]: "当前请假单不可审批（需为待审批状态且您是其直属领导）",
+  [ERROR_CODE.LEAVE_EMPLOYEE_MISSING]: "当前账户未关联员工档案，无法申请请假",
   [ERROR_CODE.NO_SESSION]: "请先登录",
   [ERROR_CODE.UNKNOWN_RESOURCE]: "不支持的查询类型",
   [ERROR_CODE.USER_FIELDS_INVALID]: "账户信息不合法：账号须为 3~20 位字母、数字或下划线，姓名必填",

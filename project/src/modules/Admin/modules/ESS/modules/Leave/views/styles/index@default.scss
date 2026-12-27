@@ -1,0 +1,10 @@
+// 请假域页样式（D11）：列表骨架复用 doc-list（@use 共享 page.scss），本文件承载域私有补充；
+// 颜色一律消费主题变量（ESS 青绿 90° 主题），语义色除外。
+@use "../../../../../../../styles/page.scss";
+
+.leave-placeholder {
+  padding: 40px 0;
+  text-align: center;
+  color: var(--color-text-dim);
+  font-size: 14px;
+}
