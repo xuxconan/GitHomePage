@@ -17,6 +17,8 @@ type IModelProps = {
   employees: Employee[];
   /** 已应用的筛选（点「筛选」生效——两层筛选惯例 v1.2-r13） */
   applied: AttRangeFilter;
+  /** 考勤状态页：选定日期（yyyy-MM-dd；装载后默认 = 数据中最新记录所在工作日） */
+  selectedDay: string;
   /** 列表查询加载态 */
   loading: boolean;
   /** 查询错误文案 */
@@ -38,6 +40,7 @@ class Model {
       attendances: [],
       employees: [],
       applied: { employeeId: "", from: "", to: "" },
+      selectedDay: "",
       loading: false,
       error: "",
     });

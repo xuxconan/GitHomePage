@@ -19,6 +19,7 @@ class Controller {
   Attendances = Model.Inst.Attendances;
   Employees = Model.Inst.Employees;
   Applied = Model.Inst.Applied;
+  SelectedDay = Model.Inst.SelectedDay;
   Loading = Model.Inst.Loading;
   Error = Model.Inst.Error;
 
@@ -46,6 +47,7 @@ class Controller {
     this.Attendances = [];
     this.Employees = [];
     this.Applied = { employeeId: "", from: "", to: "" };
+    this.SelectedDay = "";
     this.Loading = false;
     this.Error = "";
     this.reqSeq = 0;
@@ -76,6 +78,11 @@ class Controller {
       }
       this.Attendances = attendances.data as Attendance[];
       this.Employees = employees.data as Employee[];
+      if (this.SelectedDay === "") {
+        // 状态页默认日 = 数据中最新记录所在工作日（空数据留空，页面显示空表）
+        const latest = (this.Attendances as Attendance[]).reduce((max, a) => Math.max(max, a.at), 0);
+        this.SelectedDay = latest > 0 ? moment(latest).format("YYYY-MM-DD") : "";
+      }
     } finally {
       if (seq === this.reqSeq) this.Loading = false;
     }
@@ -92,6 +99,54 @@ export function filterByRange(rows: Attendance[], from: string, to: string): Att
     const t = moment(a.at);
     return (start === null || t.isSameOrAfter(start)) && (end === null || t.isSameOrBefore(end));
   });
+}
+
+/** 单日出勤派生行（考勤状态页，D10 用户口径原文） */
+export interface DayStatusRow {
+  employeeId: string;
+  employeeNo: string;
+  name: string;
+  inText: string; // 上班卡 HH:mm（当天第一次打卡；无则空串）
+  outText: string; // 下班卡 HH:mm（最后一次打卡；无则空串）
+  minutesText: string; // 上班时长分钟数（缺一 "—"）
+  status: string[]; // 旷工 > 漏打卡 > 迟到/早退（可复合同显，决议 #3）> 正常
+}
+
+/** 单日出勤派生（纯函数，导出直测，moment 边界）：全员一行——
+ *  上班卡 = 当天第一次打卡（无论几点）、下班卡 = 最后一次打卡（无论几点，仅一卡则缺）、
+ *  时长 = 首末打卡分钟差（缺一留空）、状态按 §4 规则（9:00 / 17:00 边界为严格大于/小于）。
+ *  未入职者（createdAt 晚于所选日末刻）无出勤语义，不产出"旷工"行（种子 createdAt=0 恒在内）。 */
+export function deriveDayStatus(attendances: Attendance[], employees: Employee[], day: string): DayStatusRow[] {
+  const start = moment(day, "YYYY-MM-DD", true);
+  if (!start.isValid()) return []; // 未选/非法日期：空表（防御性兜底）
+  const end = start.clone().endOf("day");
+  const nine = start.clone().hour(9).minute(0).second(0).millisecond(0);
+  const seventeen = start.clone().hour(17).minute(0).second(0).millisecond(0);
+  return employees
+    .filter((e) => e.createdAt <= end.valueOf())
+    .map((e) => {
+      const punches = attendances
+        .filter((a) => a.employeeId === e.id && a.at >= start.valueOf() && a.at <= end.valueOf())
+        .map((a) => a.at)
+        .sort((x, y) => x - y);
+      const base = { employeeId: e.id, employeeNo: e.employeeNo, name: e.name };
+      if (punches.length === 0) return { ...base, inText: "", outText: "", minutesText: "—", status: ["旷工"] };
+      const inAt = punches[0]!;
+      if (punches.length === 1) {
+        return { ...base, inText: moment(inAt).format("HH:mm"), outText: "", minutesText: "—", status: ["漏打卡"] };
+      }
+      const outAt = punches[punches.length - 1]!;
+      const flags: string[] = [];
+      if (inAt > nine.valueOf()) flags.push("迟到"); // 上班卡晚于 9 点
+      if (outAt < seventeen.valueOf()) flags.push("早退"); // 下班卡早于 17 点
+      return {
+        ...base,
+        inText: moment(inAt).format("HH:mm"),
+        outText: moment(outAt).format("HH:mm"),
+        minutesText: String(moment(outAt).diff(moment(inAt), "minute")),
+        status: flags.length > 0 ? flags : ["正常"],
+      };
+    });
 }
 
 Object.defineProperties(Controller, {
