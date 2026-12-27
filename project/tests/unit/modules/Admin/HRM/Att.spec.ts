@@ -21,8 +21,8 @@ import * as apis from "@/modules/Admin/modules/HRM/modules/Att/apis";
 const at = (d: number, h: number, min: number): number => new Date(2026, 11, d, h, min).getTime();
 
 const MOCK_EMPLOYEES: Employee[] = [
-  { id: "EE-0001", userId: null, name: "张三", phone: "13600000001", photo: "", deptId: "DEP-04", positionId: "POS-08", address: { text: "庐州市庐阳区工业南路 45 号", lng: 117.25, lat: 31.89 }, age: 30, gender: "male", salary: 6000, certificates: [], education: "专科", workStatus: "on_duty", employeeNo: "EMP197001010001", createdAt: 0, createdBy: "", updatedAt: 0 },
-  { id: "EE-0002", userId: null, name: "李四", phone: "13600000002", photo: "", deptId: "DEP-04", positionId: "POS-08", address: { text: "庐州市庐阳区工业南路 45 号", lng: 117.25, lat: 31.89 }, age: 32, gender: "male", salary: 6200, certificates: [], education: "专科", workStatus: "on_duty", employeeNo: "EMP197001010002", createdAt: 0, createdBy: "", updatedAt: 0 },
+  { id: "EE-0001", userId: null, name: "张三", phone: "13600000001", photo: "", deptId: "DEP-04", positionId: "POS-08", address: { text: "庐州市庐阳区工业南路 45 号", lng: 117.25, lat: 31.89 }, age: 30, gender: "male", salary: 6000, certificates: [], education: "专科", workStatus: "on_duty", employeeNo: "EMP197001010001", approvalId: null, createdAt: 0, createdBy: "", updatedAt: 0 },
+  { id: "EE-0002", userId: null, name: "李四", phone: "13600000002", photo: "", deptId: "DEP-04", positionId: "POS-08", address: { text: "庐州市庐阳区工业南路 45 号", lng: 117.25, lat: 31.89 }, age: 32, gender: "male", salary: 6200, certificates: [], education: "专科", workStatus: "on_duty", employeeNo: "EMP197001010002", approvalId: null, createdAt: 0, createdBy: "", updatedAt: 0 },
 ];
 
 /** 打卡流水（已按服务端 at 倒序）：周三迟到 09:05 / 周二误刷 12:00 / 周一下班 17:10 / 周一上班 08:50 */
@@ -156,7 +156,7 @@ function statusFixture(): { employees: Employee[]; attendances: Attendance[] } {
   const emp = (id: string, name: string, createdAt = 0): Employee => ({
     id, userId: null, name, phone: "13600000000", photo: "", deptId: "DEP-04", positionId: "POS-08",
     address: { text: "庐州市庐阳区工业南路 45 号", lng: 117.25, lat: 31.89 }, age: 30, gender: "male",
-    salary: 6000, certificates: [], education: "专科", workStatus: "on_duty",
+    salary: 6000, certificates: [], education: "专科", workStatus: "on_duty", approvalId: null,
     employeeNo: `EMP19700101${id.slice(-4)}`, createdAt, createdBy: "", updatedAt: 0,
   });
   const employees = [

@@ -25,7 +25,7 @@ const ALL_COMMANDS: CommandType[] = [
   "sys.reset",
   "user.create", "user.update", "user.resetPassword", "user.delete", "user.revealPassword",
   "role.create", "role.update", "role.delete",
-  "emp.create",
+  "emp.create", "emp.update", "emp.dismiss", "emp.audit", // D10：编辑/辞退提案 + 审批裁决
 ];
 
 describe("permissions 权限映射", () => {
@@ -152,7 +152,7 @@ describe("权限目录（D34：扁平数组 + parent + dependsOn）", () => {
     const management = PERMISSION_CATALOG.filter((p) => p.management).map((p) => p.code).sort();
     expect(management).toEqual([
       "att:list", "att:status", // D10：考勤两页（挂 menu:hrm-att，管理类随 HRM 域）
-      "emp:create", "emp:list", // H1：员工档案页/录入（管理类，挂 menu:hrm-home）
+      "emp:audit", "emp:create", "emp:dismiss", "emp:edit", "emp:list", // H1 档案页/录入 + D10 审批流三点（职责分离决议 #2）
       "menu:hrm", "menu:hrm-att", "menu:hrm-home", // H2 占位页退役后仅系统点与组点；D10 增考勤管理组
       "menu:sys", "menu:sys-account", "menu:sys-role", "menu:sys-tx",
       "role:create", "role:delete", "role:edit", "role:list",
@@ -175,6 +175,7 @@ describe("权限目录（D34：扁平数组 + parent + dependsOn）", () => {
     // D10 尾部增考勤管理组三点
     expect(hrm).toEqual([
       "menu:hrm", "menu:hrm-home", "employee:list", "emp:list", "emp:create",
+      "emp:edit", "emp:dismiss", "emp:audit", // D10：人事审批流三点
       "menu:hrm-att", "att:list", "att:status", // D10：考勤管理
     ]); // H2：占位页 hr:view 退役
   });

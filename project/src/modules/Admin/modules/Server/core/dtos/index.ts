@@ -1,7 +1,9 @@
 // 对外 DTO 全集（架构文档 §3）：core 唯一出口 index.ts 会转出口需要的类型。
 // 只含类型与两个极简构造器——业务逻辑一律不落在本层。
 import type { BusinessErrorCode } from "../domain/error-codes";
-import type { DataScope, EmployeeEducation, EmployeeGender, SessionUser } from "../domain/types";
+import type { DataScope, EmployeeEducation, EmployeeGender, SessionUser,
+  WorkStatus,
+} from "../domain/types";
 
 export type { SessionUser } from "../domain/types";
 export type { BusinessErrorCode } from "../domain/error-codes";
@@ -25,7 +27,7 @@ export type CommandType =
   | "sys.reset"
   | "user.create" | "user.update" | "user.resetPassword" | "user.delete" | "user.revealPassword"
   | "role.create" | "role.update" | "role.delete"
-  | "emp.create";
+  | "emp.create" | "emp.update" | "emp.dismiss" | "emp.audit"; // D10：编辑/辞退走待审批，audit 为审批裁决
 
 /** 传输层方法：业务命令 + 免权限命令（三级清单见架构文档 §4.7）；
  *  notif.*（S3）：self-scope 免权限点、需登录态（沿 auth.changePassword 先例） */
@@ -137,6 +139,18 @@ export interface EmpCreateArgs {
   salary: number;
   certificates: string[];
   education: EmployeeEducation;
+}
+
+/** emp.update 入参（D10）：档案字段提案 + 在岗状态（仅 在岗/休息 两选项；已离职只能由辞退产生，决议 #4） */
+export interface EmpUpdateArgs extends EmpCreateArgs {
+  id: string;
+  workStatus: Exclude<WorkStatus, "resigned">;
+}
+
+/** emp.audit 入参（D10）：审批裁决目标员工id（其 approvalId 指向的待审批事项） */
+export interface EmpAuditArgs {
+  id: string;
+  pass: boolean;
 }
 
 /** query.list 入参：资源名 ∈ QUERY_RESOURCES（见 query.service） */

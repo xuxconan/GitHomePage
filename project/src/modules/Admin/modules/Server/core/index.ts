@@ -83,7 +83,7 @@ function loadDb(storage: StorageAdapter): FactoryDb | null {
       Array.isArray(parsed.inventoryItems) && Array.isArray(parsed.movements) &&
       Array.isArray(parsed.operationLogs) && Array.isArray(parsed.notifications) &&
       Array.isArray(parsed.departments) && Array.isArray(parsed.positions) && Array.isArray(parsed.employees) &&
-      Array.isArray(parsed.attendances) &&
+      Array.isArray(parsed.attendances) && Array.isArray(parsed.employeeAudits) &&
       Array.isArray(parsed.shipments) &&
       Array.isArray(parsed.purchaseOrders) && Array.isArray(parsed.salesOrders) &&
       Array.isArray(parsed.productionOrders) && Array.isArray(parsed.workOrders);
@@ -297,6 +297,9 @@ export type {
   InventoryMovement,
   Material,
   Employee,
+  EmployeeAudit,
+  EmployeeAuditOp,
+  EmployeeDraft,
   EmployeeEducation,
   EmployeeGender,
   EmployeeProfile,
@@ -324,6 +327,8 @@ export type {
   ChangePasswordArgs,
   CommandType,
   EmpCreateArgs,
+  EmpUpdateArgs,
+  EmpAuditArgs,
   ExchangeResponse,
   QueryListArgs,
   RoleSaveArgs,

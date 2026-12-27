@@ -158,3 +158,113 @@ describe("员工查询面（H1）", () => {
     expect(pos.body!.data).toHaveLength(14);
   });
 });
+
+// ── D10 人事审批流（2026-12-27 用户提案落地）：create/update/dismiss 全走待审批 ──
+describe("人事审批流（D10）", () => {
+  /** EE-0018 郑小红的编辑提案（seed：age 24 / on_duty / DEP-07·POS-12） */
+  const UPDATE_ARGS = {
+    id: "EE-0018", name: "郑小红", phone: "13600002007", deptId: "DEP-07", positionId: "POS-12",
+    address: "庐州市庐阳区工业南路 45 号", age: 25, gender: "female", salary: 6600,
+    certificates: [], education: "本科", workStatus: "rest",
+  };
+
+  it("create 即待审批：盘上行在但查询隐藏（待审批入职 DTWIN 不可见）；通过才可见，驳回真删除", async () => {
+    const h = createTestCore();
+    await loginAdmin(h.core); // admin 通配：录入与审批皆可（守卫与身份解耦的用例另起）
+    await call(h.core, "emp.create", HR_ARGS);
+    expect(employeesOf(h)).toHaveLength(19); // 员工行即刻落库
+    let rows = (await call(h.core, "query.list", { resource: "employees" })).body!.data as Employee[];
+    expect(rows).toHaveLength(18); // 查询面对 op=create 整行隐藏（安全默认：全部消费方零改动不可见）
+    const audits = (readDataDb(h.storage) as unknown as { employeeAudits: Array<{ op: string }> }).employeeAudits;
+    expect(audits).toHaveLength(1);
+    expect(audits[0]!.op).toBe("create");
+
+    const ok = await call(h.core, "emp.audit", { id: "EE-0019", pass: true });
+    expect(ok.body?.code).toBe(0);
+    rows = (await call(h.core, "query.list", { resource: "employees" })).body!.data as Employee[];
+    expect(rows).toHaveLength(19); // 通过才算入职（可见）
+    const hired = employeesOf(h).find((e) => e.id === "EE-0019")!;
+    expect(hired).toMatchObject({ workStatus: "on_duty", approvalId: null, createdBy: "U-001" });
+    expect((readDataDb(h.storage) as unknown as { employeeAudits: unknown[] }).employeeAudits).toHaveLength(0);
+
+    // 驳回分支：再建一人并驳回 → 真删除（用户口径）
+    await call(h.core, "emp.create", { ...HR_ARGS, phone: "13900002222" });
+    const rej = await call(h.core, "emp.audit", { id: "EE-0020", pass: false });
+    expect(rej.body?.code).toBe(0);
+    expect(employeesOf(h).find((e) => e.id === "EE-0020")).toBeUndefined();
+    expect(employeesOf(h)).toHaveLength(19);
+  });
+
+  it("职责分离（决议 #2）：业务经理无人事操作权、人事管理员无审批权（不可自批）", async () => {
+    const h = createTestCore();
+    await loginAdmin(h.core);
+    await h.clock.advance(61_000);
+    await loginAs(h.core, SEED_ACCOUNTS.opsManager);
+    expect((await call(h.core, "emp.update", UPDATE_ARGS)).body?.code).toBe(1001); // 无 emp:edit
+    expect((await call(h.core, "emp.dismiss", { id: "EE-0012" })).body?.code).toBe(1001); // 无 emp:dismiss
+    await h.clock.advance(61_000);
+    await loginAs(h.core, SEED_ACCOUNTS.hrAdmin);
+    expect((await call(h.core, "emp.audit", { id: "EE-0001", pass: true })).body?.code).toBe(1001); // 无 emp:audit
+  });
+
+  it("守卫：待审批互斥 8025 / 无待审批 8026 / 已离职只读 8027 / pass 非布尔 1005", async () => {
+    const h = createTestCore();
+    await loginAdmin(h.core);
+    await call(h.core, "emp.update", UPDATE_ARGS); // EE-0018 挂起
+    expect((await call(h.core, "emp.update", { ...UPDATE_ARGS, salary: 7000 })).body?.code).toBe(8025);
+    expect((await call(h.core, "emp.dismiss", { id: "EE-0018" })).body?.code).toBe(8025);
+    expect((await call(h.core, "emp.audit", { id: "EE-0001", pass: true })).body?.code).toBe(8026);
+    expect((await call(h.core, "emp.audit", { id: "EE-0018", pass: "yes" })).body?.code).toBe(1005);
+    await call(h.core, "emp.audit", { id: "EE-0018", pass: true }); // 应用（rest）
+    await call(h.core, "emp.dismiss", { id: "EE-0018" });
+    await call(h.core, "emp.audit", { id: "EE-0018", pass: true }); // 辞退成立 → resigned
+    expect((await call(h.core, "emp.update", UPDATE_ARGS)).body?.code).toBe(8027); // 归档只读
+    expect((await call(h.core, "emp.dismiss", { id: "EE-0018" })).body?.code).toBe(8027);
+  });
+
+  it("提案驳回 = 还原（员工行原值未动）；辞退通过 = 已离职归档（假删除：查询仍返回）+ 结果通知提交人", async () => {
+    const h = createTestCore();
+    await loginAdmin(h.core);
+    await h.clock.advance(61_000);
+    await loginAs(h.core, SEED_ACCOUNTS.hrAdmin);
+    await call(h.core, "emp.update", UPDATE_ARGS); // EE-0018 编辑提案
+    await call(h.core, "emp.dismiss", { id: "EE-0012" }); // 冯建军（车间工人）辞退提案
+    await h.clock.advance(61_000);
+    await loginAs(h.core, SEED_ACCOUNTS.opsManager);
+    const rej = await call(h.core, "emp.audit", { id: "EE-0018", pass: false });
+    expect(rej.body?.code).toBe(0);
+    expect(employeesOf(h).find((e) => e.id === "EE-0018")).toMatchObject({
+      age: 24, workStatus: "on_duty", approvalId: null, // 原值未动（待审批期数据就在行上，无需快照还原）
+    });
+    const ok = await call(h.core, "emp.audit", { id: "EE-0012", pass: true });
+    expect(ok.body?.code).toBe(0);
+    expect(employeesOf(h).find((e) => e.id === "EE-0012")).toMatchObject({ workStatus: "resigned", approvalId: null });
+    const rows = (await call(h.core, "query.list", { resource: "employees" })).body!.data as Employee[];
+    expect(rows.find((e) => e.id === "EE-0012")).toBeDefined(); // 假删除：档案列表仍返回（状态筛选呈现，DTWIN 过滤随 S7）
+
+    await h.clock.advance(61_000);
+    await loginAs(h.core, SEED_ACCOUNTS.hrAdmin); // 提交人（U-010）收审批结果通知
+    const notifs = (await call(h.core, "query.list", { resource: "notifications" })).body!.data as Array<{ title: string }>;
+    expect(notifs.some((n) => n.title.includes("冯建军 辞退审批通过"))).toBe(true);
+  });
+
+  it("编辑提案应用：待审批期查询显示编辑前值 + pendingOp 徽标字段；通过才应用并通知提交人", async () => {
+    const h = createTestCore();
+    await loginAdmin(h.core);
+    await h.clock.advance(61_000);
+    await loginAs(h.core, SEED_ACCOUNTS.hrAdmin);
+    await call(h.core, "emp.update", UPDATE_ARGS);
+    const rows = (await call(h.core, "query.list", { resource: "employees" })).body!.data as Array<Employee & { pendingOp: string | null }>;
+    const row = rows.find((e) => e.id === "EE-0018")!;
+    expect(row.pendingOp).toBe("update"); // 徽标字段
+    expect(row).toMatchObject({ age: 24, workStatus: "on_duty" }); // 编辑前原值（DTWIN 视角）
+    await h.clock.advance(61_000);
+    await loginAs(h.core, SEED_ACCOUNTS.opsManager);
+    expect((await call(h.core, "emp.audit", { id: "EE-0018", pass: true })).body?.code).toBe(0);
+    expect(employeesOf(h).find((e) => e.id === "EE-0018")).toMatchObject({ age: 25, workStatus: "rest", approvalId: null });
+    await h.clock.advance(61_000);
+    await loginAs(h.core, SEED_ACCOUNTS.hrAdmin);
+    const notifs = (await call(h.core, "query.list", { resource: "notifications" })).body!.data as Array<{ title: string }>;
+    expect(notifs.some((n) => n.title.includes("郑小红 档案编辑审批通过"))).toBe(true);
+  });
+});

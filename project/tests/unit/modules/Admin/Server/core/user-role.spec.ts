@@ -53,14 +53,14 @@ describe("查询资源 accounts / roles / permissions（D32 全覆盖规则 / D3
     expect(code(await callAs(s.h.core, s.clerk, "query.list", { resource: "materials" }))).toBe(OK);
   });
 
-  it("accounts / roles 只返回可管理对象：ERP 管理员只见本系统下级，业务经理与超管见全部下级", async () => {
+  it("accounts / roles 只返回可管理对象：ERP 管理员只见本系统下级，业务经理见全部下级（D10 例外：职责分离后不含人事管理员）", async () => {
     const s = await openSession();
     expect(ids(await list(s, s.erp, "accounts"))).toEqual(["U-007", "U-011"]); // 张三 + 人事专员（H1：基层角色权限 ⊆ ERP 管理员，可管）
     expect(ids(await list(s, s.erp, "roles"))).toEqual(["role-erp-clerk", "role-hr-assistant"]);
     expect(ids(await list(s, s.ops, "accounts"))).toEqual([
-      "U-003", "U-004", "U-005", "U-006", "U-007", "U-008", "U-009", "U-010", "U-011",
-    ]); // 管不了超管与自己（H1：含人事管理员/专员）
-    expect(await list(s, s.ops, "roles")).toHaveLength(9);
+      "U-003", "U-004", "U-005", "U-006", "U-007", "U-008", "U-009", "U-011",
+    ]); // 管不了超管与自己；D10 决议 #2：缺 emp:edit/emp:dismiss → 人事管理员（U-010）归超管直管
+    expect(await list(s, s.ops, "roles")).toHaveLength(8); // 同上：role-hr-admin 不再可管
     expect(await list(s, s.admin, "accounts")).toHaveLength(10);
     expect(await list(s, s.admin, "roles")).toHaveLength(10); // 11 角色 - 自己（canManageRole 严格低于）
   });

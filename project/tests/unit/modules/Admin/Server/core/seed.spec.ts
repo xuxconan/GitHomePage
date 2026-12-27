@@ -104,7 +104,7 @@ describe("seed 种子数据", () => {
   });
 
   it("序列与单据：从零起步，首单号 -0001 起", () => {
-    expect(db.seq).toEqual({ po: 0, so: 0, mo: 0, wo: 0, eco: 0, mv: 0, log: 0, nt: 0, emp: 18, u: 11, role: 0, att: 0 }); // D10：att 考勤发号器
+    expect(db.seq).toEqual({ po: 0, so: 0, mo: 0, wo: 0, eco: 0, mv: 0, log: 0, nt: 0, emp: 18, u: 11, role: 0, att: 0, ea: 0 }); // D10：att 考勤 / ea 人事审批发号器
     expect(db.purchaseOrders).toEqual([]);
     expect(db.salesOrders).toEqual([]);
     expect(db.productionOrders).toEqual([]);
@@ -185,9 +185,19 @@ describe("种子角色矩阵（D32 全覆盖规则 / D34 权限目录）", () =>
       for (const p of sysManagement) expect(perms(id)).toContain(p);
       expect(perms(id)).toContain("permission:list"); // 角色管理菜单的依赖
     }
-    // HRM 准入收口（H1 用户裁决）：业务经理（更上级）+ 人事管理员持有；三部门管理员收回
-    for (const id of ["role-ops-manager", "role-hr-admin"]) {
-      for (const p of hrManagement) expect(perms(id)).toContain(p);
+    // HRM 准入收口（H1 用户裁决）+ D10 职责分离（决议 #2）：审批 emp:audit 归业务经理（上收更上级）；
+    // 人事操作 emp:edit/emp:dismiss 归人事管理员；其余 HRM 管理类两点同持；三部门管理员收回
+    for (const p of hrManagement) {
+      if (p === "emp:audit") {
+        expect(perms("role-ops-manager")).toContain(p);
+        expect(perms("role-hr-admin")).not.toContain(p); // 人事管理员不可自批
+      } else if (p === "emp:edit" || p === "emp:dismiss") {
+        expect(perms("role-hr-admin")).toContain(p);
+        expect(perms("role-ops-manager")).not.toContain(p);
+      } else {
+        expect(perms("role-ops-manager")).toContain(p);
+        expect(perms("role-hr-admin")).toContain(p);
+      }
     }
     for (const id of ["role-erp-admin", "role-mes-admin", "role-plm-admin"]) {
       for (const p of hrManagement) expect(perms(id)).not.toContain(p);
@@ -202,8 +212,11 @@ describe("种子角色矩阵（D32 全覆盖规则 / D34 权限目录）", () =>
     }
   });
 
-  it("全覆盖：业务经理覆盖其余全部角色；系统管理员只覆盖本系统的下级，跨系统的角色管不了", () => {
-    for (const r of staff) if (r.id !== "role-ops-manager") expect(covers("role-ops-manager", r.id)).toBe(true);
+  it("全覆盖：业务经理覆盖其余全部角色（D10 例外：职责分离后不再覆盖人事管理员）；系统管理员只覆盖本系统的下级，跨系统的角色管不了", () => {
+    for (const r of staff) {
+      if (r.id !== "role-ops-manager" && r.id !== "role-hr-admin") expect(covers("role-ops-manager", r.id)).toBe(true);
+    }
+    expect(covers("role-ops-manager", "role-hr-admin")).toBe(false); // D10 决议 #2：缺 emp:edit/emp:dismiss——人事管理员的角色/账户归超管直管
     expect(covers("role-erp-admin", "role-erp-clerk")).toBe(true);
     expect(covers("role-mes-admin", "role-mes-operator")).toBe(true);
     expect(covers("role-plm-admin", "role-plm-engineer")).toBe(true);

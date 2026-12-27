@@ -58,7 +58,7 @@ export const ERROR_CODE = {
   ECO_NO_CHANGE: 6003, // 与当前生效 BOM 相同，无实质变更（create 即拦 D31；submit 为基线漂移后巧合相同的兜底）
   ECO_BASELINE_DRIFT: 6004, // 变更基线已漂移（生效版本已变化），须重新提交（approve 校验；release 防御性复用，D30 后结构性不可达）
   // ── 7xxx 设备（预留：维护/恢复的占用互斥由转移表 1002 把关，暂无专用码）──
-  // ── 8xxx 认证与权限（v2.4 起段名由"认证会话"扩为"认证与权限"，D32~D37）──
+  // ── 8xxx 认证·权限·人事（v2.4 起段名由"认证会话"扩为"认证与权限"，D32~D37；D10 再扩"人事"，8025~8027）──
   AUTH_FAILED: 8001, // 登录信息不匹配（账号/密码/手机号，统一文案防枚举）
   LOGIN_FIELDS_INCOMPLETE: 8002, // 登录四要素字段不完整（服务端兜底）
   PHONE_FORMAT_INVALID: 8003, // 手机号格式不正确（服务端兜底）
@@ -83,6 +83,10 @@ export const ERROR_CODE = {
   ROLE_PERMISSION_DEPENDENCY: 8022, // 权限依赖不满足：缺少所依赖的权限（目录 dependsOn 列）
   PASSWORD_CIPHER_UNREADABLE: 8023, // 查看密码时密码密文无法解读（密钥或密文损坏，D39）
   PASSWORD_WRONG: 8024, // 自助修改密码时原密码不正确（D41；只作用于本人，无枚举面，文案明确）
+  // ── D10 人事（2026-12-27）：8xxx 段名扩为"认证·权限·人事"（段名扩段有 v2.4 先例，四位分段制不动）──
+  EMP_PENDING_EXISTS: 8025, // 该员工已有待审批的人事变动（一员工同时至多一件，先处理再发起新变动）
+  EMP_NOT_PENDING: 8026, // 目标员工没有待审批事项（审批裁决时）
+  EMP_RESIGNED: 8027, // 已离职员工档案只读（归档态）：不可编辑、不可重复辞退
   // ── 9xxx 短信 ──
   SMS_COOLDOWN: 9001, // 验证码发送冷却中（60s）
   SMS_INVALID: 9002, // 验证码错误/过期/已消费/尝试超限/uuid 不匹配
@@ -144,6 +148,9 @@ export const ERROR_MESSAGES: Readonly<Record<ErrorCodeValue, string>> = {
   [ERROR_CODE.AUTH_FAILED]: "账号、密码或手机号不匹配",
   [ERROR_CODE.LOGIN_FIELDS_INCOMPLETE]: "请完整输入账号、密码、手机号和验证码",
   [ERROR_CODE.PHONE_FORMAT_INVALID]: "手机号格式不正确",
+  [ERROR_CODE.EMP_PENDING_EXISTS]: "该员工已有待审批的人事变动，请先完成审批",
+  [ERROR_CODE.EMP_NOT_PENDING]: "该员工没有待审批的人事变动",
+  [ERROR_CODE.EMP_RESIGNED]: "已离职员工档案只读，不可编辑或重复辞退",
   [ERROR_CODE.NO_SESSION]: "请先登录",
   [ERROR_CODE.UNKNOWN_RESOURCE]: "不支持的查询类型",
   [ERROR_CODE.USER_FIELDS_INVALID]: "账户信息不合法：账号须为 3~20 位字母、数字或下划线，姓名必填",

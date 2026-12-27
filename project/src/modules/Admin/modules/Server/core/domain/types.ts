@@ -165,11 +165,42 @@ export interface Employee {
   certificates: string[]; // 证书名（按职位档位规则随机 0~1 张）
   education: EmployeeEducation; // 基层专科|本科随机，主任以上本科|硕士随机
   readonly userId: string | null; // 关联账户；工人恒 null
-  workStatus: WorkStatus; // 在岗/休息（DTWIN 宿舍展示沿用）
+  workStatus: WorkStatus; // 在岗/休息（DTWIN 宿舍展示沿用）；已离职 = 辞退审批通过后的归档态
   readonly employeeNo: string; // EMP{yyyymmdd}{id 序号}（employeeNoOf，随 id 唯一）
+  approvalId: string | null; // 待审批事项 id（D10，用户提案）：非 null = 有待审批人事变动——员工行在待审批期保持原值，通过时才被 audit.data 覆盖
   createdAt: number;
   createdBy: string;
   updatedAt: number;
+}
+
+/** 人事变动提案字段（D10）：emp.create 与 emp.update 共用校验矩阵；workStatus 仅 在岗/休息
+ *  （已离职只能由辞退产生，决议 #4） */
+export interface EmployeeDraft {
+  name: string;
+  phone: string;
+  deptId: string;
+  positionId: string;
+  address: GeoAddress;
+  age: number;
+  gender: EmployeeGender;
+  salary: number;
+  certificates: string[];
+  education: EmployeeEducation;
+  workStatus: Exclude<WorkStatus, "resigned">;
+}
+
+export type EmployeeAuditOp = "create" | "update" | "dismiss";
+
+/** 人事变动待审批单（D10，2026-12-27 用户提案落地）：员工行 approvalId 指向本表行；
+ *  通过时 data 覆盖员工行（dismiss 则置 workStatus=resigned），驳回仅清关联——
+ *  create 驳回另需真删除员工行（其余员工行本就未被改动，无需还原）。审批完成后本表行删除 */
+export interface EmployeeAudit {
+  readonly id: string; // EA-0001 递增（seq.ea）
+  readonly employeeId: string;
+  readonly op: EmployeeAuditOp;
+  data: EmployeeDraft | null; // create/update = 完整提案；dismiss = null
+  readonly submittedBy: string; // 提交人（审批结果通知的收件人）
+  readonly submittedAt: number;
 }
 
 /** 单据审计字段（领域文档 §2 前言）：各单据默认携带，操作人 = 登录用户（D12） */
@@ -275,7 +306,7 @@ export interface Eco extends AuditFields {
   status: EcoStatus;
 }
 
-export type WorkStatus = "on_duty" | "rest"; // 工作状态（v2.9/D43）：在岗 / 休息
+export type WorkStatus = "on_duty" | "rest" | "resigned"; // 工作状态（v2.9/D43；D10 扩展）：在岗 / 休息 / 已离职——resigned 仅 emp.audit 通过 dismiss 时产生（归档假删除，行保留）
 
 export interface User {
   readonly id: string; // U-001 递增
@@ -340,7 +371,7 @@ export interface SessionUser {
   readonly level: number; // 账户层级 = 所挂角色最高 level（无角色 0），管理范围的判定依据（D32）
 }
 
-export type SeqKind = "po" | "so" | "mo" | "wo" | "eco" | "mv" | "log" | "nt" | "emp" | "u" | "role" | "att";
+export type SeqKind = "po" | "so" | "mo" | "wo" | "eco" | "mv" | "log" | "nt" | "emp" | "u" | "role" | "att" | "ea";
 
 /** 全库形状（架构文档 §5）：core 持有的唯一事实源，整体序列化进 localStorage */
 export interface FactoryDb {
@@ -366,4 +397,5 @@ export interface FactoryDb {
   positions: Position[]; // 职位（H1，静态字典，叶子）
   employees: Employee[]; // 雇员主档（H1）：车间工人无账户、账户持有者经 userId 关联
   attendances: Attendance[]; // 考勤打卡记录（D10，仅展示）：attendance.service ensure 生成，种子恒空
+  employeeAudits: EmployeeAudit[]; // 人事变动待审批单（D10）：员工行 approvalId 关联，审批完成即删行
 }

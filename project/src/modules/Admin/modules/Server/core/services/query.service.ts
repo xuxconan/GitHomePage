@@ -26,6 +26,7 @@ const QUERY_RESOURCES = [
   "positions", // 职位（H1 静态字典）：登录态可查
   "employees", // 雇员主档（H1 真实体，employee:list 把守）：DTWIN 宿舍 + HR 档案页共用
   "attendances", // 考勤打卡记录（D10，仅展示，att:list 把守）：HRM 考勤记录/状态两页消费
+  "employeeAudits", // 人事变动待审批单（D10，emp:audit 把守）：HRM 档案页审批面板消费
   "purchaseOrders",
   "shipments",
   "salesOrders",
@@ -53,6 +54,7 @@ const RESOURCE_PERMISSION: Partial<Record<QueryResource, Permission>> = {
   permissions: "permission:list",
   employees: "employee:list",
   attendances: "att:list", // D10：考勤数据与考勤页强关联（两页面点 dependsOn 均含 att:list，依赖封闭同 GIS 先例）
+  employeeAudits: "emp:audit", // D10：审批队列仅审批人可查（职责分离，决议 #2）
 };
 
 /** 排序字段白名单（D24）：仅业务时间维度；order ∈ asc/desc 在调用处校验。
@@ -85,9 +87,20 @@ export function createQueryService() {
     }
     // 员工列表（H1 切换真实体，d8 §6.1 预告的"接口随迁"）：全字段投影（HR 档案页消费）并附
     // displayName 兼容字段（DTWIN 宿舍零改动）。不做管理范围过滤（HR 全局视图，同审计先例）；
-    // 投影含薪水——敏感数据由 employee:list 把守（准入随 HRM 收口：人事 + 更上级 + 超管）
+    // 投影含薪水——敏感数据由 employee:list 把守（准入随 HRM 收口：人事 + 更上级 + 超管）。
+    // D10 审批态：待审批入职（op=create）整行隐藏——安全默认，DTWIN 等全部消费方零改动即"不可见"；
+    // update/dismiss 待审批行照常返回（行数据即编辑前/在职），附 pendingOp 派生字段供档案页打徽标
     if (name === "employees") {
-      return ok(db.employees.map((e) => ({ ...e, displayName: e.name })));
+      const auditOf = (approvalId: string | null) =>
+        approvalId === null ? undefined : db.employeeAudits.find((x) => x.id === approvalId);
+      return ok(
+        db.employees
+          .filter((e) => auditOf(e.approvalId)?.op !== "create")
+          .map((e) => {
+            const op = auditOf(e.approvalId)?.op;
+            return { ...e, displayName: e.name, pendingOp: op === "update" || op === "dismiss" ? op : null };
+          }),
+      );
     }
     const source = name === "accounts" ? db.users : name === "roles" ? db.roles : db[name as DbResource];
     let rows = source as unknown as ReadonlyArray<Record<string, unknown>>;

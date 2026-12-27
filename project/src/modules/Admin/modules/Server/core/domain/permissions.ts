@@ -131,6 +131,11 @@ const CATALOG_ROWS = [
   { code: "employee:list", name: "员工列表", parent: "menu:hrm", kind: "api" },
   { code: "emp:list", name: "员工档案", parent: "menu:hrm-home", kind: "page", management: true },
   { code: "emp:create", name: "录入员工", parent: "menu:hrm-home", kind: "api", management: true },
+  // 人事变动审批流（D10，2026-12-27，职责分离决议 #2）：编辑/辞退归人事管理员+超管，审批归业务经理+超管
+  //（种子按角色拆分授予）；变动经 employeeAudits 待审批单生效——通过才覆盖员工行，驳回还原/真删
+  { code: "emp:edit", name: "编辑员工", parent: "menu:hrm-home", kind: "api", management: true },
+  { code: "emp:dismiss", name: "辞退员工", parent: "menu:hrm-home", kind: "api", management: true },
+  { code: "emp:audit", name: "审批人事变动", parent: "menu:hrm-home", kind: "api", management: true },
   // ── HRM 考勤（D10，2026-12-27）：考勤数据与考勤页强关联（att:list 把守 attendances 查询资源，
   //    两页面点 dependsOn 均含 att:list 依赖封闭同 GIS 先例）；准入随 HR_SUBTREE（人事 + 更上级 + 超管）
   { code: "menu:hrm-att", name: "考勤管理", parent: "menu:hrm", kind: "menu", management: true, dependsOn: ["att:list"] },
@@ -214,6 +219,9 @@ export const COMMAND_PERMISSION = {
   "role.update": "role:edit",
   "role.delete": "role:delete",
   "emp.create": "emp:create", // H1：人事录入员工（随机展示字段服务端生成）
+  "emp.update": "emp:edit", // D10：档案编辑提案（走待审批，通过才应用）
+  "emp.dismiss": "emp:dismiss", // D10：辞退提案（走待审批，通过置已离职归档）
+  "emp.audit": "emp:audit", // D10：人事变动审批裁决（职责分离，决议 #2）
 } as const satisfies Record<CommandType, Permission>;
 
 /** 免登录方法（未登录语义，领域文档 §2.11；handshake 属传输层不在命令面）——transport 路由免 token 校验的唯一清单（v1.2-r20 消重） */

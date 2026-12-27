@@ -20,7 +20,7 @@ const ALL_COMMANDS: CommandType[] = [
   "eq.maintain", "eq.resume", "sys.reset",
   "user.create", "user.update", "user.resetPassword", "user.delete", "user.revealPassword",
   "role.create", "role.update", "role.delete",
-  "emp.create",
+  "emp.create", "emp.update", "emp.dismiss", "emp.audit", // D10：编辑/辞退提案 + 审批裁决
 ];
 
 describe("TARGET_RESOURCE 登记覆盖（越权防御 meta-test）", () => {

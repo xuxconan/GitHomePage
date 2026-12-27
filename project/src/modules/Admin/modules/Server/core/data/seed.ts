@@ -44,8 +44,13 @@ const SYS_MANAGEMENT = [
 ] as const;
 
 /** HRM 准入（H1，2026-12-25 用户裁决）：员工数据由人事部门处理——其他部门管理员收回，
- *  仅"更上级的管理员"（业务经理，level 3）与人事管理员持有；超管经通配天然可见 */
+ *  仅"更上级的管理员"（业务经理，level 3）与人事管理员持有；超管经通配天然可见。
+ *  D10 职责分离（决议 #2，2026-12-27）：审批权上收——emp:audit 归业务经理+超管；
+ *  人事操作（emp:edit/emp:dismiss）归人事管理员+超管。代价：业务经理不再"全覆盖"
+ *  人事管理员（canManageRole 需权限全集拥有），其角色/账户归超管直管 */
 const HR_SUBTREE = [...subtreeOf("menu:hrm")];
+const HR_SUBTREE_OPS = HR_SUBTREE.filter((p) => p !== "emp:edit" && p !== "emp:dismiss");
+const HR_SUBTREE_HR = HR_SUBTREE.filter((p) => p !== "emp:audit");
 
 /** ESS · 个人工作台（S3，2026-12-25）：全员可见（用户裁决，同 DTWIN/GIS 能力展示先例）——
  *  全部非超管种子角色各持 ESS 子树（工作台/消息通知）；超管经通配天然可见 */
@@ -91,6 +96,7 @@ function employee(
   return {
     id, name, phone, photo: "", deptId, positionId, address: { ...address }, age, gender, salary,
     certificates, education, userId, workStatus: "on_duty", employeeNo: employeeNoOf(NOW, id),
+    approvalId: null, // 种子无待审批事项（D10）
     createdAt: NOW, createdBy: "", updatedAt: NOW,
   };
 }
@@ -98,7 +104,7 @@ function employee(
 export function buildSeedDb(): FactoryDb {
   return {
     version: DB_VERSION,
-    seq: { po: 0, so: 0, mo: 0, wo: 0, eco: 0, mv: 0, log: 0, nt: 0, emp: 18, u: 11, role: 0, att: 0 }, // u=11：U-001~U-011 已被种子账户占用；emp=18：EE-0001~0018 种子雇员；att：考勤发号（D10，ensure 生成时起用）
+    seq: { po: 0, so: 0, mo: 0, wo: 0, eco: 0, mv: 0, log: 0, nt: 0, emp: 18, u: 11, role: 0, att: 0, ea: 0 }, // u=11：U-001~U-011 已被种子账户占用；emp=18：EE-0001~0018 种子雇员；att/ea：考勤与人事审批发号（D10）
     materials: [
       { code: "A", name: "原材料 A", type: "raw", safetyStock: 50, price: 10 },
       { code: "B", name: "原材料 B", type: "raw", safetyStock: 50, price: 25 },
@@ -165,7 +171,7 @@ export function buildSeedDb(): FactoryDb {
       role("role-superadmin", "超级管理员", 9, "all", ["*"]),
       role("role-ops-manager", "业务经理", 3, "all", [
         ...subtreeOf("menu:erp"), ...subtreeOf("menu:mes"), ...subtreeOf("menu:plm"),
-        ...SYS_MANAGEMENT, ...HR_SUBTREE, // 更上级的管理员（level 3）：HRM 准入保留（H1 用户裁决）
+        ...SYS_MANAGEMENT, ...HR_SUBTREE_OPS, // 更上级的管理员（level 3）：HRM 准入保留 + 审批权上收（D10 决议 #2）
         ...SHOWCASE, ...PORTAL_SHOWCASE,
       ]),
       role("role-erp-admin", "ERP 管理员", 2, "all", [...subtreeOf("menu:erp"), ...SYS_MANAGEMENT, ...SHOWCASE, ...PORTAL_SHOWCASE]), // H1：HRM 准入收回（归人事部）
@@ -201,7 +207,7 @@ export function buildSeedDb(): FactoryDb {
       ]),
       // 人事部两层（H1 用户裁决）：管理员持 HRM 子树操作系统；专员为职能基层——可接触系统
       //（处理请假/申请等事务，v1 仅 ESS），区别于车间工人（无账户）
-      role("role-hr-admin", "人事管理员", 2, "all", [...HR_SUBTREE, ...SHOWCASE, ...PORTAL_SHOWCASE]),
+      role("role-hr-admin", "人事管理员", 2, "all", [...HR_SUBTREE_HR, ...SHOWCASE, ...PORTAL_SHOWCASE]), // D10：无 emp:audit（不可自批，职责分离）
       role("role-hr-assistant", "人事专员", 1, "own", [...PORTAL_SHOWCASE]),
     ],
     users: [
@@ -269,5 +275,6 @@ export function buildSeedDb(): FactoryDb {
       employee("EE-0018", null, "郑小红", "13600002007", "DEP-07", "POS-12", ADDR.luzhou, 24, "female", 6400, [], "本科"),
     ],
     attendances: [], // 考勤打卡记录（D10）：种子恒空——attendance.service ensure 按真实时钟生成（锚定当前系统时间，不进种子 NOW=0 确定性原则）
+    employeeAudits: [], // 人事变动待审批单（D10）：种子恒空——emp.create/update/dismiss 命令面产生
   };
 }

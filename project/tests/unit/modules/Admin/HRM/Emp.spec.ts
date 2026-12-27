@@ -37,9 +37,9 @@ const MOCK_POSITIONS: Position[] = [
   { id: "POS-14", name: "人事专员", deptId: "DEP-08", rank: 1 },
 ];
 const MOCK_EMPLOYEES: Employee[] = [
-  { id: "EE-0001", userId: "U-001", name: "超级管理员", phone: "18500000000", photo: "", deptId: "DEP-01", positionId: "POS-01", address: ADDR, age: 45, gender: "male", salary: 22000, certificates: ["注册安全工程师证书"], education: "硕士", workStatus: "on_duty", employeeNo: "EMP197001010001", createdAt: T0, createdBy: "", updatedAt: T0 },
-  { id: "EE-0002", userId: null, name: "冯建军", phone: "13600002001", photo: "", deptId: "DEP-04", positionId: "POS-08", address: ADDR, age: 45, gender: "male", salary: 6200, certificates: ["熔化焊接与热切割特种作业操作证"], education: "专科", workStatus: "on_duty", employeeNo: "EMP197001010012", createdAt: T0 + 60_000, createdBy: "", updatedAt: T0 + 60_000 },
-  { id: "EE-0003", userId: "U-020", name: "待分配户", phone: "18500000099", photo: "", deptId: "", positionId: "", address: ADDR, age: 30, gender: "female", salary: 0, certificates: [], education: "本科", workStatus: "on_duty", employeeNo: "EMP197001010020", createdAt: T0 + 120_000, createdBy: "U-001", updatedAt: T0 + 120_000 },
+  { id: "EE-0001", userId: "U-001", name: "超级管理员", phone: "18500000000", photo: "", deptId: "DEP-01", positionId: "POS-01", address: ADDR, age: 45, gender: "male", salary: 22000, certificates: ["注册安全工程师证书"], education: "硕士", workStatus: "on_duty", approvalId: null, employeeNo: "EMP197001010001", createdAt: T0, createdBy: "", updatedAt: T0 },
+  { id: "EE-0002", userId: null, name: "冯建军", phone: "13600002001", photo: "", deptId: "DEP-04", positionId: "POS-08", address: ADDR, age: 45, gender: "male", salary: 6200, certificates: ["熔化焊接与热切割特种作业操作证"], education: "专科", workStatus: "on_duty", approvalId: null, employeeNo: "EMP197001010012", createdAt: T0 + 60_000, createdBy: "", updatedAt: T0 + 60_000 },
+  { id: "EE-0003", userId: "U-020", name: "待分配户", phone: "18500000099", photo: "", deptId: "", positionId: "", address: ADDR, age: 30, gender: "female", salary: 0, certificates: [], education: "本科", workStatus: "on_duty", approvalId: null, employeeNo: "EMP197001010020", createdAt: T0 + 120_000, createdBy: "U-001", updatedAt: T0 + 120_000 },
 ];
 
 /** 按授权清单显隐的 v-perm 指令桩（同 SYS/Account.spec 惯例；指令本体由 perm.spec 专测） */

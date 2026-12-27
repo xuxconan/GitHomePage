@@ -22,6 +22,8 @@ import {
   type BomLine,
   type DataScope,
   type EcoStatus,
+  type Employee,
+  type EmployeeDraft,
   type EmployeeEducation,
   type EmployeeGender,
   type FactoryDb,
@@ -78,6 +80,10 @@ export const TARGET_RESOURCE: Partial<
   "user.revealPassword": { list: "users", entity: "user", noTransition: true, manage: "user" },
   "role.update": { list: "roles", entity: "role", noTransition: true, manage: "role" },
   "role.delete": { list: "roles", entity: "role", noTransition: true, manage: "role" },
+  // D10 人事审批流：员工无状态机不查转移表（noTransition），守卫手动（待审批互斥 8025 / 已离职只读 8027）
+  "emp.update": { list: "employees", entity: "emp", noTransition: true },
+  "emp.dismiss": { list: "employees", entity: "emp", noTransition: true },
+  "emp.audit": { list: "employees", entity: "emp", noTransition: true },
 };
 
 /** 事件 → args 中目标 id 的字段名（统一 id，唯一例外缺省） */
@@ -109,6 +115,66 @@ export function createEngineService(
     db.boms.find((b) => b.productCode === productCode && b.status === "active");
   const bump = (doc: { updatedAt: number }) => {
     doc.updatedAt = now();
+  };
+
+  // ── D10 人事审批流助手：create/update 共用校验矩阵；提案克隆（员工行与审批行不共享可变引用）──
+  /** 员工档案字段读取与校验（同 emp.create 原矩阵；workStatus 由调用方按 create/update 分别取值） */
+  const readEmployeeCore = (db: FactoryDb, args: unknown): Omit<EmployeeDraft, "workStatus"> => {
+    const a = (args ?? {}) as {
+      name?: unknown; phone?: unknown; deptId?: unknown; positionId?: unknown;
+      address?: unknown; age?: unknown; gender?: unknown; salary?: unknown;
+      certificates?: unknown; education?: unknown;
+    };
+    const name = typeof a.name === "string" ? a.name.trim() : "";
+    if (name === "" || name.length > 20) fail(ERROR_CODE.VALIDATION, "employee name required (1~20 chars)");
+    const phone = typeof a.phone === "string" ? a.phone : "";
+    if (!PHONE_PATTERN.test(phone)) fail(ERROR_CODE.PHONE_FORMAT_INVALID);
+    const dept = db.departments.find((d) => d.id === a.deptId) ?? fail(ERROR_CODE.NOT_FOUND, "department not found");
+    const position = db.positions.find((p) => p.id === a.positionId) ?? fail(ERROR_CODE.NOT_FOUND, "position not found");
+    if (position.deptId !== dept.id) fail(ERROR_CODE.VALIDATION, "position not in department"); // 跨部门脏档防线
+    const address = typeof a.address === "string" ? a.address.trim() : "";
+    if (address === "" || address.length > 60) fail(ERROR_CODE.VALIDATION, "address required (1~60 chars)");
+    const age = a.age;
+    if (typeof age !== "number" || !Number.isInteger(age) || age < 16 || age > 65) {
+      fail(ERROR_CODE.VALIDATION, "age must be an integer in 16~65");
+    }
+    const gender = a.gender;
+    if (gender !== "male" && gender !== "female") fail(ERROR_CODE.VALIDATION, "gender must be male|female");
+    const salary = a.salary;
+    if (typeof salary !== "number" || !Number.isInteger(salary) || salary <= 0) {
+      fail(ERROR_CODE.VALIDATION, "salary must be a positive integer");
+    }
+    const certificates = Array.isArray(a.certificates)
+      ? a.certificates.filter((c): c is string => typeof c === "string" && c.trim() !== "").map((c) => c.trim())
+      : [];
+    if (certificates.length > 5 || new Set(certificates).size !== certificates.length) {
+      fail(ERROR_CODE.VALIDATION, "certificates must be unique strings, at most 5");
+    }
+    const education = a.education;
+    if (education !== "专科" && education !== "本科" && education !== "硕士") {
+      fail(ERROR_CODE.VALIDATION, "education must be 专科|本科|硕士");
+    }
+    return {
+      name, phone, deptId: dept.id, positionId: position.id,
+      address: { text: address, lng: 0, lat: 0 }, // 雇员不参与地图动线，坐标恒 0
+      age, gender, salary, certificates, education,
+    };
+  };
+  const cloneDraft = (d: EmployeeDraft): EmployeeDraft =>
+    ({ ...d, address: { ...d.address }, certificates: [...d.certificates] });
+  /** 审批通过：提案覆盖员工行（仅 op=create/update；dismiss 走 workStatus=resigned 专用路径） */
+  const applyEmployeeDraft = (emp: Employee, d: EmployeeDraft): void => {
+    emp.name = d.name;
+    emp.phone = d.phone;
+    emp.deptId = d.deptId;
+    emp.positionId = d.positionId;
+    emp.address = { ...d.address };
+    emp.age = d.age;
+    emp.gender = d.gender;
+    emp.salary = d.salary;
+    emp.certificates = [...d.certificates];
+    emp.education = d.education;
+    emp.workStatus = d.workStatus;
   };
 
   // ── 账户与角色管理（领域文档 §2.11/§3.9）：字段读取与规则校验 ──
@@ -895,6 +961,7 @@ export function createEngineService(
         userId: id,
         workStatus: "on_duty",
         employeeNo: employeeNoOf(at, eeId), // 工号随雇员 id（EE 序号）——与种子口径一致
+        approvalId: null, // D10：账户同步行直建不入审批流（审批流只覆盖 emp.create/update/dismiss）
         createdAt: at,
         createdBy: ctx.user.id,
         updatedAt: at,
@@ -982,54 +1049,96 @@ export function createEngineService(
 
     // ── 系统 ──
     // ── HRM 员工（H1，2026-12-25；H2 修订）：人事录入——全部字段业务人工填写
-    // （随机生成仅属于种子初始数据，用户裁决修订），服务端逐项校验后落档 ──
+    // （随机生成仅属于种子初始数据，用户裁决修订），服务端逐项校验后落档。
+    // D10 起录入即待审批（用户提案）：员工行与待审批单同时落库（行挂 approvalId）——
+    // 读路径对 op=create 整行隐藏（安全默认：DTWIN 宿舍/雇员层等消费方零改动不可见），审批通过才算入职 ──
     "emp.create": (ctx, args, db) => {
-      const a = (args ?? {}) as {
-        name?: unknown; phone?: unknown; deptId?: unknown; positionId?: unknown;
-        address?: unknown; age?: unknown; gender?: unknown; salary?: unknown;
-        certificates?: unknown; education?: unknown;
-      };
-      const name = typeof a.name === "string" ? a.name.trim() : "";
-      if (name === "" || name.length > 20) fail(ERROR_CODE.VALIDATION, "employee name required (1~20 chars)");
-      const phone = typeof a.phone === "string" ? a.phone : "";
-      if (!PHONE_PATTERN.test(phone)) fail(ERROR_CODE.PHONE_FORMAT_INVALID);
-      const dept = db.departments.find((d) => d.id === a.deptId) ?? fail(ERROR_CODE.NOT_FOUND, "department not found");
-      const position = db.positions.find((p) => p.id === a.positionId) ?? fail(ERROR_CODE.NOT_FOUND, "position not found");
-      if (position.deptId !== dept.id) fail(ERROR_CODE.VALIDATION, "position not in department"); // 跨部门脏档防线
-      const address = typeof a.address === "string" ? a.address.trim() : "";
-      if (address === "" || address.length > 60) fail(ERROR_CODE.VALIDATION, "address required (1~60 chars)");
-      const age = a.age;
-      if (typeof age !== "number" || !Number.isInteger(age) || age < 16 || age > 65) {
-        fail(ERROR_CODE.VALIDATION, "age must be an integer in 16~65");
-      }
-      const gender = a.gender;
-      if (gender !== "male" && gender !== "female") fail(ERROR_CODE.VALIDATION, "gender must be male|female");
-      const salary = a.salary;
-      if (typeof salary !== "number" || !Number.isInteger(salary) || salary <= 0) {
-        fail(ERROR_CODE.VALIDATION, "salary must be a positive integer");
-      }
-      const certificates = Array.isArray(a.certificates)
-        ? a.certificates.filter((c): c is string => typeof c === "string" && c.trim() !== "").map((c) => c.trim())
-        : [];
-      if (certificates.length > 5 || new Set(certificates).size !== certificates.length) {
-        fail(ERROR_CODE.VALIDATION, "certificates must be unique strings, at most 5");
-      }
-      const education = a.education;
-      if (education !== "专科" && education !== "本科" && education !== "硕士") {
-        fail(ERROR_CODE.VALIDATION, "education must be 专科|本科|硕士");
-      }
+      const draft = { ...readEmployeeCore(db, args), workStatus: "on_duty" as const }; // 入职恒在岗（休息由入职后编辑提案调整）
       db.seq.emp += 1;
       const id = `EE-${String(db.seq.emp).padStart(4, "0")}`;
       const at = now();
+      db.seq.ea += 1;
+      const auditId = `EA-${String(db.seq.ea).padStart(4, "0")}`;
+      db.employeeAudits.push({
+        id: auditId, employeeId: id, op: "create", data: cloneDraft(draft),
+        submittedBy: ctx.user.id, submittedAt: at,
+      });
       db.employees.push({
-        id, name, phone, photo: "", deptId: dept.id, positionId: position.id,
-        address: { text: address, lng: 0, lat: 0 }, // 雇员不参与地图动线，坐标恒 0
-        age, gender, salary, certificates, education,
+        id, ...cloneDraft(draft), workStatus: "on_duty",
+        photo: "", // 占位字段（演示无实拍，恒空串）
         userId: null, // emp.create 恒建无账户档案（车间工人/职能新增基层）；账户持有者档案由 user.create 同步生成
-        workStatus: "on_duty", employeeNo: employeeNoOf(at, id),
+        employeeNo: employeeNoOf(at, id), approvalId: auditId,
         createdAt: at, createdBy: ctx.user.id, updatedAt: at,
       });
-      return { id };
+      return { id, auditId };
+    },
+
+    // ── D10 人事审批流（用户提案落地）：员工行在待审批期保持原值，通过时才被 audit.data 覆盖──
+    // 档案编辑提案（emp:edit，人事管理员）：行数据不动（DTWIN 恒见编辑前）
+    "emp.update": (ctx, args, db) => {
+      const a = (args ?? {}) as { id?: unknown; workStatus?: unknown };
+      const emp = findOr404(db.employees, targetIdOf(a), "employee");
+      if (emp.approvalId !== null) fail(ERROR_CODE.EMP_PENDING_EXISTS, `pending audit exists: ${emp.id}`, emp.id);
+      if (emp.workStatus === "resigned") fail(ERROR_CODE.EMP_RESIGNED, `resigned readonly: ${emp.id}`, emp.id);
+      const workStatus = a.workStatus;
+      if (workStatus !== "on_duty" && workStatus !== "rest") fail(ERROR_CODE.VALIDATION, "workStatus must be on_duty|rest");
+      const at = now();
+      db.seq.ea += 1;
+      const auditId = `EA-${String(db.seq.ea).padStart(4, "0")}`;
+      db.employeeAudits.push({
+        id: auditId, employeeId: emp.id, op: "update",
+        data: cloneDraft({ ...readEmployeeCore(db, args), workStatus }),
+        submittedBy: ctx.user.id, submittedAt: at,
+      });
+      emp.approvalId = auditId;
+      bump(emp); // 提案挂档时刻（数据未被改动）
+      return { id: emp.id, auditId };
+    },
+
+    // 辞退提案（emp:dismiss，人事管理员）：行保持在职展示（DTWIN 不变），通过置已离职归档（假删除）
+    "emp.dismiss": (ctx, args, db) => {
+      const emp = findOr404(db.employees, targetIdOf(args), "employee");
+      if (emp.approvalId !== null) fail(ERROR_CODE.EMP_PENDING_EXISTS, `pending audit exists: ${emp.id}`, emp.id);
+      if (emp.workStatus === "resigned") fail(ERROR_CODE.EMP_RESIGNED, `resigned readonly: ${emp.id}`, emp.id);
+      const at = now();
+      db.seq.ea += 1;
+      const auditId = `EA-${String(db.seq.ea).padStart(4, "0")}`;
+      db.employeeAudits.push({
+        id: auditId, employeeId: emp.id, op: "dismiss", data: null,
+        submittedBy: ctx.user.id, submittedAt: at,
+      });
+      emp.approvalId = auditId;
+      bump(emp);
+      return { id: emp.id, auditId };
+    },
+
+    // 审批裁决（emp:audit，业务经理/超管——职责分离决议 #2）：通过 data 覆盖（dismiss 置已离职）；
+    // 驳回仅清关联，create 驳回另需真删除员工行（其余员工行待审批期未被改动，无需还原）
+    "emp.audit": (ctx, args, db) => {
+      const a = (args ?? {}) as { id?: unknown; pass?: unknown };
+      if (typeof a.pass !== "boolean") fail(ERROR_CODE.VALIDATION, "pass must be boolean");
+      void ctx;
+      const emp = findOr404(db.employees, targetIdOf(a), "employee");
+      const auditId = emp.approvalId;
+      if (auditId === null) fail(ERROR_CODE.EMP_NOT_PENDING, `no pending audit: ${emp.id}`, emp.id);
+      const audit = db.employeeAudits.find((x) => x.id === auditId) ?? fail(ERROR_CODE.EMP_NOT_PENDING, `audit row missing: ${auditId}`, emp.id);
+      // 审批行与关联随即删除——op/提交人/员工名经命令结果转出（通知规则从 result.data 取收件人）
+      const result = { id: emp.id, op: audit.op, pass: a.pass, submittedBy: audit.submittedBy, employeeName: emp.name };
+      if (a.pass) {
+        if (audit.op === "dismiss") {
+          emp.workStatus = "resigned"; // 归档假删除：行保留
+        } else if (audit.data) {
+          applyEmployeeDraft(emp, audit.data); // create/update：提案覆盖员工行
+        }
+      } else if (audit.op === "create") {
+        const idx = db.employees.indexOf(emp);
+        if (idx >= 0) db.employees.splice(idx, 1); // 驳回入职：真删除（用户口径）
+      }
+      emp.approvalId = null;
+      const auditIdx = db.employeeAudits.indexOf(audit);
+      if (auditIdx >= 0) db.employeeAudits.splice(auditIdx, 1);
+      if (db.employees.includes(emp)) bump(emp);
+      return result;
     },
 
     "sys.reset": (ctx, args, db) => {

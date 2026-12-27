@@ -23,8 +23,16 @@ export interface NotifyDraft {
 }
 
 /** 通知规则：db 为命令执行后的状态（后置派生读"最新状态"组织文案）；
- *  targetId = args.id（目标型命令）或空串；args 原样传入（如 so.ship 需要行明细文案时用） */
-type NotificationRule = (db: FactoryDb, targetId: string, actor: SessionUser, args: unknown) => NotifyDraft | null;
+ *  targetId = args.id（目标型命令）或空串；args 原样传入（如 so.ship 需要行明细文案时用）；
+ *  result = 命令结果（D10 emp.audit 起：审批行与关联在裁决时即删，op/提交人经命令结果 data 转出，
+ *  驳回入职的员工行也已真删——db 无从读取，须靠 result） */
+type NotificationRule = (
+  db: FactoryDb,
+  targetId: string,
+  actor: SessionUser,
+  args: unknown,
+  result?: { code: number; data?: unknown },
+) => NotifyDraft | null;
 
 const docOf = <T extends { id: string }>(list: readonly T[], id: string): T | undefined =>
   list.find((d) => d.id === id);
@@ -88,6 +96,21 @@ export const NOTIFICATION_RULES: Partial<Record<CommandType, NotificationRule>> 
     if (!doc || doc.deleted) return null;
     return { recipientId: doc.id, kind: "account", title: "您的密码已被管理员重置，请及时登录并修改", refType: "user", refId: doc.id };
   },
+  // D10 人事审批（2026-12-27）：审批结果通知提交人（audit 类，同 po/so 先例）；
+  // 裁决后审批行已删（create 驳回员工行亦真删），op/提交人/员工名经命令结果 data 转出（transport 传入 result）
+  "emp.audit": (_db, _id, _actor, args, result) => {
+    const pass = (args as { pass?: unknown } | undefined)?.pass === true;
+    const d = (result?.data ?? {}) as { op?: string; submittedBy?: string; employeeName?: string; id?: string };
+    if (!d.submittedBy) return null;
+    const opText = d.op === "create" ? "入职" : d.op === "dismiss" ? "辞退" : d.op === "update" ? "档案编辑" : "人事变动";
+    return {
+      recipientId: d.submittedBy,
+      kind: "audit",
+      title: `${d.employeeName ?? "员工"} ${opText}审批${pass ? "通过" : "驳回"}`,
+      refType: "emp",
+      refId: d.id,
+    };
+  },
 };
 
 export function createNotificationService(deps: { now: () => number }) {
@@ -109,13 +132,13 @@ export function createNotificationService(deps: { now: () => number }) {
   }
 
   /** transport 后置勾点（写命令成功后、W1 锁内调用）：规则命中才派生；操作者 = 收件人时跳过 */
-  function fanOut(db: FactoryDb, input: { method: string; args: unknown; user: SessionUser }): void {
+  function fanOut(db: FactoryDb, input: { method: string; args: unknown; user: SessionUser; result?: { code: number; data?: unknown } }): void {
     const rule = NOTIFICATION_RULES[input.method as CommandType];
     if (!rule) return;
     const targetId = typeof (input.args as { id?: unknown } | undefined)?.id === "string"
       ? (input.args as { id: string }).id
       : "";
-    const draft = rule(db, targetId, input.user, input.args);
+    const draft = rule(db, targetId, input.user, input.args, input.result);
     if (!draft || draft.recipientId === input.user.id) return; // 不自我通知
     append(db, draft);
   }

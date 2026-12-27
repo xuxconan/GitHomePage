@@ -153,9 +153,10 @@ export function createTransportService(deps: {
             // 记录即落盘——落盘条件由"成功"放宽为"成功或已落账"
             const logged = deps.audit.record(deps.getDb(), { method: request.method, args: request.args, user, result: r });
             // S3 通知派生：仅成功命令（驳回类通知由规则读落账状态产生——audit(pass=false) 本身是成功命令）；
-            // 与审计/命令同锁同盘（原子）
+            // 与审计/命令同锁同盘（原子）。result 一并传入（D10 emp.audit 起：裁决后审批行已删，
+            // op/提交人经命令结果 data 转出）
             if (r.code === ERROR_CODE.OK && user) {
-              deps.notifications.fanOut(deps.getDb(), { method: request.method, args: request.args, user });
+              deps.notifications.fanOut(deps.getDb(), { method: request.method, args: request.args, user, result: r });
             }
             if (r.code === ERROR_CODE.OK || logged) deps.persistDb();
             return r;
