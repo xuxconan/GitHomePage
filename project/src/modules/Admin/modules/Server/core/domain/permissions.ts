@@ -228,6 +228,8 @@ export const COMMAND_PERMISSION = {
   "emp.update": "emp:edit", // D10：档案编辑提案（走待审批，通过才应用）
   "emp.dismiss": "emp:dismiss", // D10：辞退提案（走待审批，通过置已离职归档）
   "emp.audit": "emp:audit", // D10：人事变动审批裁决（职责分离，决议 #2）
+  "leave.apply": "leave:apply", // D11：请假申请（ESS 全体持 ESS 子树）
+  "leave.audit": "leave:approve", // D11：直属领导审批（资格由单据 leaderId 身份校验）
 } as const satisfies Record<CommandType, Permission>;
 
 /** 免登录方法（未登录语义，领域文档 §2.11；handshake 属传输层不在命令面）——transport 路由免 token 校验的唯一清单（v1.2-r20 消重） */

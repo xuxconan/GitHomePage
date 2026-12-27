@@ -372,6 +372,18 @@ export interface LeaveRequest {
   readonly endAt: number; // 末半天格终点（ms）
 }
 
+/** 请假上下文（query.list("leaveProfiles")，D11 self-scope）：当前登录员工的请假表单/列表前置信息
+ *  （剩余年假 + 直属领导姓名，供申请页显示与"直属领导审批"行占位） */
+export interface LeaveProfile {
+  readonly employeeId: string;
+  readonly employeeNo: string;
+  readonly name: string;
+  readonly deptName: string;
+  readonly annualLeaveDays: number;
+  readonly leaderId: string; // "" = 未配置直属领导
+  readonly leaderName: string; // "" = 未配置直属领导
+}
+
 /** 考勤打卡记录（D10，2026-12-27，仅展示数据）：无命令面无增删改，由 attendance.service
  *  ensure 语义生成（登录触发、缺则生成/跨工作日则清空重生成，锚定真实时钟）。三要素快照
  *  （编号/姓名/时刻）+ employeeId 关联键——姓名可被编辑改掉，状态页按天聚合用 id 才稳；

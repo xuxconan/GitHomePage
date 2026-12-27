@@ -17,6 +17,7 @@ import type { createEngineService } from "./engine.service";
 import type { createNotificationService } from "./notification.service";
 import type { createQueryService } from "./query.service";
 import type { createSmsService } from "./sms.service";
+import { syncLeaveWorkStatuses } from "./leave.service"; // D11：leave.sync 在岗状态同步（免权限点写方法，不进审计面）
 
 const KEY_TTL_MS = 30 * 60_000;
 
@@ -84,6 +85,9 @@ export function createTransportService(deps: {
         return deps.notifications.markRead(deps.getDb(), user!, args); // 标已读（S3）：self-scope，他人通知视同不存在
       case "notif.markAllRead":
         return deps.notifications.markAllRead(deps.getDb(), user!); // 全部已读（S3）：只触自己收件的
+      case "leave.sync":
+        // D11：按当前时间同步员工在岗状态（on_duty↔leave），免权限点需登录态；返回 nextBoundaryAt 供客户端排定时器
+        return ok(syncLeaveWorkStatuses(deps.getDb(), deps.now()));
       case "auth.menus":
         return deps.auth.menus(token); // 菜单树按登录用户权限过滤（动态路由数据源）
       case "sms.send": {
@@ -126,7 +130,8 @@ export function createTransportService(deps: {
         request.method in COMMAND_PERMISSION ||
         request.method === "auth.changePassword" ||
         request.method === "notif.markRead" ||
-        request.method === "notif.markAllRead";
+        request.method === "notif.markAllRead" ||
+        request.method === "leave.sync"; // D11：写方法（W1 锁内落盘）
       // 会话用户统一前置解析（S1）：审计勾点需要操作者，route 不再二次 verify；无效/过期由 route 内守卫拒（1001）
       const unauthenticated = (UNAUTHENTICATED_METHODS as readonly string[]).includes(request.method);
       const user = unauthenticated ? undefined : deps.auth.verifyToken(request.token) ?? undefined;

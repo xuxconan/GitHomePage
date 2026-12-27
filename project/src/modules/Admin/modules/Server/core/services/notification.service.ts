@@ -96,6 +96,34 @@ export const NOTIFICATION_RULES: Partial<Record<CommandType, NotificationRule>> 
     if (!doc || doc.deleted) return null;
     return { recipientId: doc.id, kind: "account", title: "您的密码已被管理员重置，请及时登录并修改", refType: "user", refId: doc.id };
   },
+  // D11 请假（2026-12-27）：提交 → 通知直属领导；审批裁决 → 通知申请人（通过/驳回）
+  "leave.apply": (db, _id, _actor, _args, result) => {
+    const leaveId = ((result?.data ?? {}) as { id?: string }).id ?? "";
+    const row = db.leaveRequests.find((r) => r.id === leaveId);
+    if (!row) return null;
+    const leader = db.employees.find((e) => e.id === row.leaderId);
+    if (!leader?.userId) return null; // 审批领导未关联账户无法接收/审批（应被 8030 拦在提交前）
+    return {
+      recipientId: leader.userId,
+      kind: "audit",
+      title: `${row.employeeName} 提交了请假申请（${row.id}），请审批`,
+      refType: "leave",
+      refId: row.id,
+    };
+  },
+  "leave.audit": (db, id) => {
+    const row = db.leaveRequests.find((r) => r.id === id);
+    if (!row) return null;
+    const applicant = db.employees.find((e) => e.id === row.employeeId);
+    if (!applicant?.userId) return null;
+    if (row.status === "approved") {
+      return { recipientId: applicant.userId, kind: "audit", title: `请假申请（${row.id}）已审批通过`, refType: "leave", refId: row.id };
+    }
+    if (row.status === "rejected") {
+      return { recipientId: applicant.userId, kind: "audit", title: `请假申请（${row.id}）已被驳回`, refType: "leave", refId: row.id };
+    }
+    return null;
+  },
   // D10 人事审批（2026-12-27）：审批结果通知提交人（audit 类，同 po/so 先例）；
   // 裁决后审批行已删（create 驳回员工行亦真删），op/提交人/员工名经命令结果 data 转出（transport 传入 result）
   "emp.audit": (_db, _id, _actor, args, result) => {

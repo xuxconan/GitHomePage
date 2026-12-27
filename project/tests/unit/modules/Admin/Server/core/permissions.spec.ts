@@ -26,6 +26,7 @@ const ALL_COMMANDS: CommandType[] = [
   "user.create", "user.update", "user.resetPassword", "user.delete", "user.revealPassword",
   "role.create", "role.update", "role.delete",
   "emp.create", "emp.update", "emp.dismiss", "emp.audit", // D10：编辑/辞退提案 + 审批裁决
+  "leave.apply", "leave.audit", // D11：请假申请 / 直属领导审批
 ];
 
 describe("permissions 权限映射", () => {

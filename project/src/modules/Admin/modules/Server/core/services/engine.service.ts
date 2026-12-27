@@ -36,6 +36,7 @@ import {
 } from "../domain/types";
 import type { InventoryServiceApi } from "./inventory.service";
 import { completeShipmentsForPo, upsertShipmentForPo } from "./shipment.service";
+import { applyLeave, auditLeave } from "./leave.service";
 import type { RoadGraph } from "./roadnet";
 
 type CommandHandler = (ctx: CommandContext, args: unknown, db: FactoryDb) => unknown;
@@ -84,6 +85,8 @@ export const TARGET_RESOURCE: Partial<
   "emp.update": { list: "employees", entity: "emp", noTransition: true },
   "emp.dismiss": { list: "employees", entity: "emp", noTransition: true },
   "emp.audit": { list: "employees", entity: "emp", noTransition: true },
+  // D11 请假：单级直属领导审批（status pending→approved/rejected 由 handler 手动守卫 8031）
+  "leave.audit": { list: "leaveRequests", entity: "leave", noTransition: true },
 };
 
 /** 事件 → args 中目标 id 的字段名（统一 id，唯一例外缺省） */
@@ -1157,6 +1160,10 @@ export function createEngineService(
       if (db.employees.includes(emp)) bump(emp);
       return result;
     },
+
+    // ── D11 请假（2026-12-27）：单级直属领导审批；逻辑在 leave.service（字段/重叠/审批/年假扣减）──
+    "leave.apply": (ctx, args, db) => applyLeave(db, ctx, args, now()),
+    "leave.audit": (ctx, args, db) => auditLeave(db, ctx, args, now()),
 
     "sys.reset": (ctx, args, db) => {
       // 【预留命令】规划中的服务端 GUI（模拟终端）专用入口，前端暂无调用方（勿因"零引用"删除）。

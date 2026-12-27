@@ -2,6 +2,8 @@
 // 只含类型与两个极简构造器——业务逻辑一律不落在本层。
 import type { BusinessErrorCode } from "../domain/error-codes";
 import type { DataScope, EmployeeEducation, EmployeeGender, SessionUser,
+  LeaveHalf,
+  LeaveType,
   WorkStatus,
 } from "../domain/types";
 
@@ -27,7 +29,8 @@ export type CommandType =
   | "sys.reset"
   | "user.create" | "user.update" | "user.resetPassword" | "user.delete" | "user.revealPassword"
   | "role.create" | "role.update" | "role.delete"
-  | "emp.create" | "emp.update" | "emp.dismiss" | "emp.audit"; // D10：编辑/辞退走待审批，audit 为审批裁决
+  | "emp.create" | "emp.update" | "emp.dismiss" | "emp.audit" // D10：编辑/辞退走待审批，audit 为审批裁决
+  | "leave.apply" | "leave.audit"; // D11：请假申请 / 直属领导单级审批
 
 /** 传输层方法：业务命令 + 免权限命令（三级清单见架构文档 §4.7）；
  *  notif.*（S3）：self-scope 免权限点、需登录态（沿 auth.changePassword 先例） */
@@ -38,6 +41,7 @@ export type TransportMethod =
   | "auth.menus"
   | "auth.currentUser"
   | "auth.changePassword"
+  | "leave.sync" // D11：在岗状态同步（免权限点、需登录态、写方法——进入 Admin/定时器/请假操作后触发）
   | "sms.send"
   | "query.list"
   | "notif.markRead"
@@ -153,9 +157,25 @@ export interface EmpAuditArgs {
   pass: boolean;
 }
 
+/** leave.apply 入参（D11）：类型/开始日+上午下午/连续 n*0.5 天/事由/优先使用年假 */
+export interface LeaveApplyArgs {
+  type: LeaveType;
+  startDate: string; // yyyy-MM-dd（工作日）
+  startHalf: LeaveHalf;
+  days: number; // 0.5 步进
+  reason: string;
+  useAnnualFirst: boolean;
+}
+
+/** leave.audit 入参（D11）：直属领导审批裁决 */
+export interface LeaveAuditArgs {
+  id: string;
+  pass: boolean;
+}
+
 /** query.list 入参：资源名 ∈ QUERY_RESOURCES（见 query.service） */
 export interface QueryListArgs {
   resource: string;
-  /** 服务端排序（D24，v1.9）：field 白名单 createdAt/approvedAt，order asc/desc；缺省不排序 */
-  sort?: { field: "createdAt" | "approvedAt"; order: "asc" | "desc" };
+  /** 服务端排序（D24，v1.9）：field 白名单 createdAt/approvedAt/at/submittedAt，order asc/desc；缺省不排序 */
+  sort?: { field: "createdAt" | "approvedAt" | "at" | "submittedAt"; order: "asc" | "desc" };
 }

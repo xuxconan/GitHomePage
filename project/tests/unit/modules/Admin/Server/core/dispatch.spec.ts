@@ -21,6 +21,7 @@ const ALL_COMMANDS: CommandType[] = [
   "user.create", "user.update", "user.resetPassword", "user.delete", "user.revealPassword",
   "role.create", "role.update", "role.delete",
   "emp.create", "emp.update", "emp.dismiss", "emp.audit", // D10：编辑/辞退提案 + 审批裁决
+  "leave.apply", "leave.audit", // D11：请假申请 / 直属领导审批
 ];
 
 describe("TARGET_RESOURCE 登记覆盖（越权防御 meta-test）", () => {
@@ -29,6 +30,7 @@ describe("TARGET_RESOURCE 登记覆盖（越权防御 meta-test）", () => {
     const noTarget: readonly CommandType[] = [
       "po.create", "so.create", "mo.create", "wo.create", "eco.create", "user.create", "role.create",
       "emp.create", // H1：人事录入（发号即建，无既有目标）
+      "leave.apply", // D11：请假申请（发号即建，无既有目标）
       "sys.reset",
     ];
     const missing = ALL_COMMANDS.filter((cmd) => !noTarget.includes(cmd) && !(cmd in TARGET_RESOURCE));

@@ -11,7 +11,8 @@ import {
   type Permission,
 } from "../domain/permissions";
 import { ok, type BusinessResult, type QueryListArgs } from "../dtos";
-import type { FactoryDb, Role, SessionUser, User } from "../domain/types";
+import { subordinateIdsOf } from "../domain/leave";
+import type { FactoryDb, LeaveProfile, Role, SessionUser, User } from "../domain/types";
 
 const QUERY_RESOURCES = [
   "users",
@@ -27,6 +28,8 @@ const QUERY_RESOURCES = [
   "employees", // 雇员主档（H1 真实体，employee:list 把守）：DTWIN 宿舍 + HR 档案页共用
   "attendances", // 考勤打卡记录（D10，仅展示，att:list 把守）：HRM 考勤记录/状态两页消费
   "employeeAudits", // 人事变动待审批单（D10，emp:audit 把守）：HRM 档案页审批面板消费
+  "leaveRequests", // 请假单（D11，登录态 self-scope）：本人 + 全部下级（leaderId 链递归）
+  "leaveProfiles", // 请假上下文（D11，登录态 self-scope）：当前员工的剩余年假 + 直属领导（申请页/审批页用）
   "purchaseOrders",
   "shipments",
   "salesOrders",
@@ -41,7 +44,7 @@ const QUERY_RESOURCES = [
 
 type QueryResource = (typeof QUERY_RESOURCES)[number];
 /** 直接对应 db 集合的资源 */
-type DbResource = Exclude<QueryResource, "users" | "accounts" | "roles" | "permissions" | "employees">;
+type DbResource = Exclude<QueryResource, "users" | "accounts" | "roles" | "permissions" | "employees" | "leaveProfiles">;
 
 /** 要求页面访问点的资源（未标注的仅需登录态）。permissions 的权限点 permission:list 对管理层开放——
  *  角色权限的显示与选择都要查目录；权限查询页只对超管可见，靠的是页面所在的菜单组超管专属（D35）。
@@ -59,7 +62,7 @@ const RESOURCE_PERMISSION: Partial<Record<QueryResource, Permission>> = {
 
 /** 排序字段白名单（D24）：仅业务时间维度；order ∈ asc/desc 在调用处校验。
  *  at（S1）：操作日志的时间维度（流水类实体用 at 非 createdAt） */
-const SORT_FIELDS = ["createdAt", "approvedAt", "at"] as const;
+const SORT_FIELDS = ["createdAt", "approvedAt", "at", "submittedAt"] as const; // D11：submittedAt = 请假单提交时间
 
 export function createQueryService() {
   function list(
@@ -109,12 +112,36 @@ export function createQueryService() {
         }),
       );
     }
+    // 请假上下文（D11，self-scope）：当前登录员工一行——剩余年假 + 部门名 + 直属领导姓名；未关联员工返回 []
+    if (name === "leaveProfiles") {
+      const me = db.employees.find((e) => e.userId === user?.id);
+      if (!me) return ok([]);
+      const leader = me.leaderId ? db.employees.find((e) => e.id === me.leaderId) : undefined;
+      const dept = db.departments.find((d) => d.id === me.deptId);
+      const profile: LeaveProfile = {
+        employeeId: me.id,
+        employeeNo: me.employeeNo,
+        name: me.name,
+        deptName: dept?.name ?? "",
+        annualLeaveDays: me.annualLeaveDays,
+        leaderId: me.leaderId ?? "",
+        leaderName: leader?.name ?? "",
+      };
+      return ok([{ ...profile }]);
+    }
     const source = name === "accounts" ? db.users : name === "roles" ? db.roles : db[name as DbResource];
     let rows = source as unknown as ReadonlyArray<Record<string, unknown>>;
     // 通知 self-scope 特判（S3）：恒按收件人过滤——收件人语义优先于 createdBy 惯例，不进 dataScope 通路
     //（ own 过滤按 createdBy 判字段存在性，通知无 createdBy 字段天然不受 own 影响，这里显式按 recipient 收窄）
     if (name === "notifications") {
       rows = rows.filter((row) => row["recipientId"] === (user?.id ?? ""));
+    }
+    // 请假单 self+subordinates 过滤（D11）：本人 + 按 leaderId 链递归的全部下级（审批资格仍只看单据 leaderId）
+    if (name === "leaveRequests") {
+      const me = db.employees.find((e) => e.userId === (user?.id ?? ""));
+      if (!me) return ok([]);
+      const subs = subordinateIdsOf(db.employees, me.id);
+      rows = rows.filter((row) => row["employeeId"] === me.id || subs.has(row["employeeId"] as string));
     }
     // 软删除过滤（D25，v1.9）：含 deleted 字段的资源恒不返回已删除数据（先于 dataScope/排序）
     rows = rows.filter((row) => row["deleted"] !== true);
