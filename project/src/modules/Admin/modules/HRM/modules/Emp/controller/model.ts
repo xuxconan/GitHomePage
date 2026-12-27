@@ -1,15 +1,20 @@
 // 员工档案域 Model（MVC，对齐 Account 模块结构）：reactive 状态 + defineProperty 按大写键暴露。
 import { reactive } from "vue";
 
-import type { Department, Employee, Position } from "../../../../Server/core";
+import type { Department, EmployeeAudit, Position } from "../../../../Server/core";
+import type { EmployeeRow } from "../apis";
 
 type IModelProps = {
-  /** 全员档案快照（进入页面/命令成功后整体重查） */
-  employees: Employee[];
+  /** 全员档案快照（进入页面/命令成功后整体重查；D10 行附 pendingOp 待审批徽标字段） */
+  employees: EmployeeRow[];
   /** 部门字典 */
   departments: Department[];
   /** 职位字典 */
   positions: Position[];
+  /** 待审批人事变动队列（D10，emp:audit 持有者才装载） */
+  audits: EmployeeAudit[];
+  /** 编辑表单目标员工 id（空串 = 录入模式；D10 编辑复用同一组表单字段） */
+  editId: string;
   /** 录入表单：姓名 */
   name: string;
   /** 录入表单：电话 */
@@ -30,9 +35,11 @@ type IModelProps = {
   certificates: string;
   /** 录入表单：学历（专科/本科/硕士，select 值） */
   education: string;
+  /** 编辑表单：在岗状态（D10，仅 on_duty|rest；录入模式恒 on_duty 不展示） */
+  workStatus: string;
   /** 列表查询加载态 */
   loading: boolean;
-  /** 录入命令进行中 */
+  /** 录入/编辑/辞退/审批命令进行中 */
   acting: boolean;
   /** 查询/命令错误文案 */
   error: string;
@@ -53,6 +60,8 @@ class Model {
       employees: [],
       departments: [],
       positions: [],
+      audits: [],
+      editId: "",
       name: "",
       phone: "",
       deptId: "",
@@ -63,6 +72,7 @@ class Model {
       salary: "",
       certificates: "",
       education: "",
+      workStatus: "on_duty",
       loading: false,
       acting: false,
       error: "",

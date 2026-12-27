@@ -1,5 +1,6 @@
-// 员工档案页视图（H2）：派生展示列（部门/职位翻名、待分配标记、首字头像）/ stats 四卡 /
-// 部门与档位筛选（两层筛选惯例）/ 录入表单（职位级联 + 客户端预检 + 提交重查）/ v-perm 录入按钮显隐。
+// 员工档案页视图（H2；D10 审批流扩展）：派生展示列（部门/职位翻名、待分配标记、首字头像）/ stats 四卡 /
+// 部门、档位、在岗状态筛选 / 录入表单（职位级联 + 客户端预检 + 提交重查）/ 编辑表单（预填 + 在岗状态 + 提案）/
+// 辞退确认 / 待审批面板（emp:audit 持有者：通过/驳回）/ 待审批徽标 / v-perm 显隐。
 // apis 层整体 vi.mock（stub 传输层带随机延迟，视图挂载测试不依赖真实时序）；controller 走真实实例。
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
@@ -7,17 +8,28 @@ import type { Directive, DirectiveBinding } from "vue";
 
 import List from "@/modules/Admin/modules/HRM/modules/Emp/views/List.vue";
 import EmpController from "@/modules/Admin/modules/HRM/modules/Emp/controller";
+import { useToasts } from "@/modules/Admin/components/Toast/toast";
 
-import type { Department, Employee, Position } from "@/modules/Admin/modules/Server/core";
+import type { EmployeeAudit, Department, Employee, Position, SessionUser } from "@/modules/Admin/modules/Server/core";
 
 vi.mock("@/modules/Admin/modules/HRM/modules/Emp/apis", () => ({
   QueryEmployees: vi.fn(),
   QueryDepartments: vi.fn(),
   QueryPositions: vi.fn(),
+  QueryEmployeeAudits: vi.fn(),
   CreateEmployee: vi.fn(),
+  UpdateEmployee: vi.fn(),
+  DismissEmployee: vi.fn(),
+  AuditEmployee: vi.fn(),
+}));
+
+// 当前会话用户（待审批队列的装载/面板条件读会话权限 emp:audit；缺省无会话 = 无审批权限）
+vi.mock("@/modules/Admin/modules/Login/apis", () => ({
+  CurrentUser: vi.fn(),
 }));
 
 import * as apis from "@/modules/Admin/modules/HRM/modules/Emp/apis";
+import { CurrentUser } from "@/modules/Admin/modules/Login/apis";
 
 const T0 = 1_700_000_000_000;
 const ADDR = { text: "庐州市庐阳区工业南路 45 号", lng: 117.25, lat: 31.89 };
@@ -42,6 +54,11 @@ const MOCK_EMPLOYEES: Employee[] = [
   { id: "EE-0003", userId: "U-020", name: "待分配户", phone: "18500000099", photo: "", deptId: "", positionId: "", address: ADDR, age: 30, gender: "female", salary: 0, certificates: [], education: "本科", workStatus: "on_duty", approvalId: null, employeeNo: "EMP197001010020", createdAt: T0 + 120_000, createdBy: "U-001", updatedAt: T0 + 120_000 },
 ];
 
+/** 会话夹具（仅提供权限串——CanAudit 读取用） */
+function sessionOf(permissions: string[]): SessionUser {
+  return { id: "U-009", username: "zhaoliu", displayName: "赵六", roleIds: [], permissions, dataScope: "all", level: 3 };
+}
+
 /** 按授权清单显隐的 v-perm 指令桩（同 SYS/Account.spec 惯例；指令本体由 perm.spec 专测） */
 function permOf(granted: readonly string[]): Directive<HTMLElement, string> {
   return {
@@ -56,10 +73,19 @@ function resetModel(): void {
   c.Employees = [];
   c.Departments = [];
   c.Positions = [];
+  c.Audits = [];
+  c.EditId = "";
   c.Name = "";
   c.Phone = "";
   c.DeptId = "";
   c.PositionId = "";
+  c.Address = "";
+  c.Age = "";
+  c.Gender = "";
+  c.Salary = "";
+  c.Certificates = "";
+  c.Education = "";
+  c.WorkStatus = "on_duty";
   c.Loading = false;
   c.Acting = false;
   c.Error = "";
@@ -79,7 +105,13 @@ describe("员工档案页视图（H2）", () => {
     vi.mocked(apis.QueryEmployees).mockResolvedValue({ code: 0, data: MOCK_EMPLOYEES });
     vi.mocked(apis.QueryDepartments).mockResolvedValue({ code: 0, data: MOCK_DEPARTMENTS });
     vi.mocked(apis.QueryPositions).mockResolvedValue({ code: 0, data: MOCK_POSITIONS });
-    vi.mocked(apis.CreateEmployee).mockResolvedValue({ code: 0, data: { id: "EE-0100" } });
+    vi.mocked(apis.QueryEmployeeAudits).mockResolvedValue({ code: 0, data: [] });
+    vi.mocked(apis.CreateEmployee).mockResolvedValue({ code: 0, data: { id: "EE-0100", auditId: "EA-0001" } });
+    vi.mocked(apis.UpdateEmployee).mockResolvedValue({ code: 0, data: { id: "EE-0001", auditId: "EA-0002" } });
+    vi.mocked(apis.DismissEmployee).mockResolvedValue({ code: 0, data: { id: "EE-0001", auditId: "EA-0003" } });
+    vi.mocked(apis.AuditEmployee).mockResolvedValue({ code: 0, data: { id: "EE-0001" } });
+    vi.mocked(CurrentUser).mockReturnValue(null); // 缺省无会话：无审批权限（不装载待审批队列）
+    useToasts().items.length = 0;
     resetModel();
   });
 
@@ -121,6 +153,25 @@ describe("员工档案页视图（H2）", () => {
     wrapper.unmount();
   });
 
+  it("在岗状态筛选（D10）：已离职 → 仅离职行；状态列徽标呈现", async () => {
+    vi.mocked(apis.QueryEmployees).mockResolvedValue({
+      code: 0,
+      data: [
+        ...MOCK_EMPLOYEES,
+        { ...MOCK_EMPLOYEES[1]!, id: "EE-0009", name: "离职者", workStatus: "resigned", employeeNo: "EMP197001010009" },
+      ],
+    });
+    const wrapper = await mountList();
+    const selects = wrapper.findAll("select");
+    await selects[2]!.setValue("resigned"); // 部门/档位/在岗状态
+    await wrapper.find(".filter-bar__btn.is-primary").trigger("click");
+    const rows = wrapper.findAll(".data-table__row");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.text()).toContain("离职者");
+    expect(rows[0]!.text()).toContain("已离职");
+    wrapper.unmount();
+  });
+
   it("录入表单：职位级联（只列所选部门）+ 全字段人工填写 + 预检拦截 + 提交成功重查", async () => {
     const wrapper = await mountList();
     await wrapper.find(".doc-list__new").trigger("click");
@@ -141,7 +192,7 @@ describe("员工档案页视图（H2）", () => {
     await inputs[4]!.setValue("6200");
     await inputs[5]!.setValue("装配钳工职业资格证、ISO 9001 内审员证书");
     const selects = dialog.findAll("select");
-    expect(selects).toHaveLength(4); // 部门/职位/性别/学历
+    expect(selects).toHaveLength(4); // 部门/职位/性别/学历（录入无在岗状态下拉）
     await selects[0]!.setValue("DEP-03");
     // 部门下拉体现树状：先序遍历（根在前、子部门带树枝符号；全角缩进经 text().trim() 去除，浏览器内保留）
     const deptOptions = selects[0]!.findAll("option").map((o) => o.text());
@@ -170,6 +221,7 @@ describe("员工档案页视图（H2）", () => {
       education: "专科",
     });
     expect(vi.mocked(apis.QueryEmployees)).toHaveBeenCalledTimes(2); // 命令后整体重查
+    expect(useToasts().items.some((t) => t.message === "已提交入职审批，待审核")).toBe(true);
     wrapper.unmount();
   });
 
@@ -183,7 +235,7 @@ describe("员工档案页视图（H2）", () => {
     limited.unmount();
   });
 
-  it("详情抽屉：完整档案字段（住址/证书/在岗状态/工号）", async () => {
+  it("详情抽屉：完整档案字段（住址/证书/在岗状态/工号）+ 编辑/辞退入口（emp:edit/emp:dismiss）", async () => {
     const wrapper = await mountList();
     await wrapper.findAll(".data-table__row")[0]!.trigger("click");
     const drawer = wrapper.find(".detail-drawer").text();
@@ -191,6 +243,8 @@ describe("员工档案页视图（H2）", () => {
     expect(drawer).toContain("EMP197001010001"); // 工号随档案展示（id 不直接展示）
     expect(drawer).toContain("庐州市庐阳区工业南路 45 号");
     expect(drawer).toContain("在岗");
+    const ops = wrapper.findAll(".doc-list__op").map((b) => b.text());
+    expect(ops).toEqual(["编辑", "辞退"]);
     wrapper.unmount();
   });
 
@@ -199,5 +253,131 @@ describe("员工档案页视图（H2）", () => {
     const wrapper = await mountList();
     expect(wrapper.find(".doc-list__error").text()).toBe("登录已失效或无权限");
     wrapper.unmount();
+  });
+});
+
+// ── D10 审批流 UI ──
+describe("员工档案页审批流 UI（D10）", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(apis.QueryEmployees).mockResolvedValue({ code: 0, data: MOCK_EMPLOYEES });
+    vi.mocked(apis.QueryDepartments).mockResolvedValue({ code: 0, data: MOCK_DEPARTMENTS });
+    vi.mocked(apis.QueryPositions).mockResolvedValue({ code: 0, data: MOCK_POSITIONS });
+    vi.mocked(apis.QueryEmployeeAudits).mockResolvedValue({ code: 0, data: [] });
+    vi.mocked(apis.CreateEmployee).mockResolvedValue({ code: 0, data: { id: "EE-0100", auditId: "EA-0001" } });
+    vi.mocked(apis.UpdateEmployee).mockResolvedValue({ code: 0, data: { id: "EE-0001", auditId: "EA-0002" } });
+    vi.mocked(apis.DismissEmployee).mockResolvedValue({ code: 0, data: { id: "EE-0001", auditId: "EA-0003" } });
+    vi.mocked(apis.AuditEmployee).mockResolvedValue({ code: 0, data: { id: "EE-0001" } });
+    vi.mocked(CurrentUser).mockReturnValue(null);
+    useToasts().items.length = 0;
+    resetModel();
+  });
+
+  it("编辑表单：预填当前档案 + 在岗状态下拉（仅 在岗/休息）→ 提交 UpdateEmployee 提案", async () => {
+    const wrapper = await mountList(["*"]);
+    await wrapper.findAll(".data-table__row")[0]!.trigger("click");
+    await wrapper.findAll(".doc-list__op")[0]!.trigger("click"); // 编辑
+    const dialog = wrapper.find(".emp__form");
+    expect(dialog.text()).toContain("在岗状态");
+    expect(dialog.findAll("select")).toHaveLength(5); // 部门/职位/性别/学历/在岗状态
+    const inputs = dialog.findAll("input");
+    const selects = dialog.findAll("select");
+    expect((inputs[0]!.element as HTMLInputElement).value).toBe("超级管理员");
+    expect((selects[4]!.element as HTMLSelectElement).value).toBe("on_duty");
+    expect(selects[4]!.findAll("option").map((o) => o.text())).toEqual(["在岗", "休息"]); // 已离职只能辞退产生（决议 #4）
+
+    await selects[4]!.setValue("rest");
+    await inputs[4]!.setValue("23000"); // 月薪
+    await wrapper.find(".form-dialog__btn--primary").trigger("click");
+    await flushPromises();
+    expect(vi.mocked(apis.UpdateEmployee)).toHaveBeenCalledWith(expect.objectContaining({
+      id: "EE-0001",
+      name: "超级管理员",
+      workStatus: "rest",
+      salary: 23000,
+      deptId: "DEP-01",
+      positionId: "POS-01",
+      education: "硕士",
+      certificates: ["注册安全工程师证书"],
+    }));
+    expect(vi.mocked(apis.QueryEmployees)).toHaveBeenCalledTimes(2);
+    expect(useToasts().items.some((t) => t.message === "已提交编辑审批，待审核")).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("辞退确认弹窗 → DismissEmployee；成功 Toast", async () => {
+    const wrapper = await mountList(["*"]);
+    await wrapper.findAll(".data-table__row")[0]!.trigger("click");
+    await wrapper.findAll(".doc-list__op")[1]!.trigger("click"); // 辞退
+    await flushPromises();
+    expect(wrapper.text()).toContain("辞退员工");
+    expect(wrapper.text()).toContain("超级管理员");
+    const btns = wrapper.findAll(".form-dialog__btn--primary");
+    await btns[btns.length - 1]!.trigger("click");
+    await flushPromises();
+    expect(vi.mocked(apis.DismissEmployee)).toHaveBeenCalledWith("EE-0001");
+    expect(useToasts().items.some((t) => t.message === "已提交辞退审批，待审核")).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("待审批徽标：pendingOp 行显示 待审批·编辑/辞退，且详情抽屉无编辑/辞退入口", async () => {
+    vi.mocked(apis.QueryEmployees).mockResolvedValue({
+      code: 0,
+      data: [{ ...MOCK_EMPLOYEES[0]!, pendingOp: "update" as const }, ...MOCK_EMPLOYEES.slice(1)],
+    });
+    const wrapper = await mountList(["*"]);
+    const rows = wrapper.findAll(".data-table__row");
+    expect(rows[0]!.text()).toContain("待审批·编辑");
+    await rows[0]!.trigger("click");
+    expect(wrapper.findAll(".doc-list__op")).toHaveLength(0); // 待审批期不可再操作
+    expect(wrapper.find(".detail-drawer").text()).toContain("有待审批的编辑变动");
+    wrapper.unmount();
+  });
+
+  it("待审批面板（emp:audit）：create/update/dismiss 摘要 + 通过/驳回调用 AuditEmployee；无权限不渲染不拉取", async () => {
+    const audits: EmployeeAudit[] = [
+      {
+        id: "EA-0001", employeeId: "EE-0019", op: "create", submittedBy: "U-010", submittedAt: T0,
+        data: { name: "新人甲", phone: "13900001111", deptId: "DEP-04", positionId: "POS-08", address: ADDR, age: 28, gender: "male", salary: 6200, certificates: [], education: "专科", workStatus: "on_duty" },
+      },
+      {
+        id: "EA-0002", employeeId: "EE-0002", op: "update", submittedBy: "U-010", submittedAt: T0,
+        data: { name: "冯建军", phone: "13600002001", deptId: "DEP-04", positionId: "POS-08", address: ADDR, age: 46, gender: "male", salary: 6200, certificates: ["熔化焊接与热切割特种作业操作证"], education: "专科", workStatus: "rest" },
+      },
+      { id: "EA-0003", employeeId: "EE-0003", op: "dismiss", submittedBy: "U-010", submittedAt: T0, data: null },
+    ];
+    vi.mocked(apis.QueryEmployeeAudits).mockResolvedValue({ code: 0, data: audits });
+    vi.mocked(CurrentUser).mockReturnValue(sessionOf(["emp:audit", "emp:list", "employee:list"]));
+
+    const wrapper = await mountList(["*"]);
+    expect(wrapper.find(".emp__audits").exists()).toBe(true);
+    expect(wrapper.find(".emp__audits").text()).toContain("待审批人事变动（3）");
+    const items = wrapper.findAll(".emp__audit");
+    expect(items).toHaveLength(3);
+    expect(items[0]!.text()).toContain("入职审批");
+    expect(items[0]!.text()).toContain("新人甲");
+    expect(items[0]!.text()).toContain("制造部 / 一线操作工"); // create 完整提案
+    expect(items[1]!.text()).toContain("编辑审批");
+    expect(items[1]!.text()).toContain("年龄：45 → 46"); // update 与原值 diff
+    expect(items[1]!.text()).toContain("在岗状态：在岗 → 休息");
+    expect(items[2]!.text()).toContain("辞退审批");
+    expect(items[2]!.text()).toContain("→ 已离职");
+
+    await items[1]!.findAll(".doc-list__op")[0]!.trigger("click"); // 通过
+    await flushPromises();
+    expect(vi.mocked(apis.AuditEmployee)).toHaveBeenCalledWith("EE-0002", true);
+    expect(vi.mocked(apis.QueryEmployees)).toHaveBeenCalledTimes(2);
+    await items[2]!.findAll(".doc-list__op")[1]!.trigger("click"); // 驳回
+    await flushPromises();
+    expect(vi.mocked(apis.AuditEmployee)).toHaveBeenCalledWith("EE-0003", false);
+    wrapper.unmount();
+
+    // 无 emp:audit 权限（人事管理员视角）：不拉取队列、面板不渲染
+    vi.mocked(apis.QueryEmployeeAudits).mockClear();
+    vi.mocked(CurrentUser).mockReturnValue(sessionOf(["emp:list", "emp:create", "emp:edit", "emp:dismiss"]));
+    const limited = await mountList(["emp:list", "emp:create", "emp:edit", "emp:dismiss"]);
+    expect(vi.mocked(apis.QueryEmployeeAudits)).not.toHaveBeenCalled();
+    expect(limited.find(".emp__audits").exists()).toBe(false);
+    limited.unmount();
   });
 });

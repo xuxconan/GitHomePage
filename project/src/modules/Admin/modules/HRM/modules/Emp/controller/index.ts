@@ -1,19 +1,41 @@
-// 员工档案 Controller（MVC，H2）：全员档案编排 + 录入表单状态——命令统一"成功后整体重查"
-//（pull 同步，对齐 Account 惯例）。客户端只做表单预检（姓名/电话/部门/职位），随机展示字段
-//（地址/年龄/性别/证书/学历/薪水）由服务端 emp.create 按职位规则生成，前端不填不猜。
+// 员工档案 Controller（MVC，H2；D10 审批流扩展）：全员档案编排 + 录入/编辑表单状态——命令统一"成功后整体重查"
+//（pull 同步，对齐 Account 惯例）。客户端只做表单预检，服务端逐项校验落档。
+// D10：变动（录入/编辑/辞退）一律走待审批——emp.update/emp.dismiss 只提交提案（员工行保持原值），
+// emp.audit 审批裁决；待审批队列仅 emp:audit 持有者装载与展示（职责分离决议 #2）。
 import AdminController from "../../../../../controller";
 
-import type { BusinessResult, Department, Employee, Position } from "../../../../Server/core";
+import type {
+  BusinessResult,
+  Department,
+  EmpCreateArgs,
+  EmployeeAudit,
+  Position,
+} from "../../../../Server/core";
+
+import { CurrentUser } from "../../../../Login/apis";
+
+import {
+  AuditEmployee,
+  CreateEmployee,
+  DismissEmployee,
+  QueryDepartments,
+  QueryEmployeeAudits,
+  QueryEmployees,
+  QueryPositions,
+  UpdateEmployee,
+  type EmployeeRow,
+} from "../apis";
 
 import Model from "./model";
-
-import { CreateEmployee, QueryDepartments, QueryEmployees, QueryPositions } from "../apis";
 
 /** 客户端预检与服务端同一格式（D17 手机号） */
 const PHONE_PATTERN = /^1[3-9]\d{9}$/;
 
 /** 职位档位 → 文案（rank 1 基层 / 2 主任 / 3 管理员，H1 用户裁决三档） */
 export const RANK_TEXT: Readonly<Record<number, string>> = { 1: "基层", 2: "主任", 3: "管理员" };
+
+/** 审批权限点（D10 职责分离）：待审批队列的装载与展示条件 */
+const AUDIT_PERMISSION = "emp:audit";
 
 class Controller {
   static Inst: Controller;
@@ -22,6 +44,8 @@ class Controller {
   Employees = Model.Inst.Employees;
   Departments = Model.Inst.Departments;
   Positions = Model.Inst.Positions;
+  Audits = Model.Inst.Audits;
+  EditId = Model.Inst.EditId;
   Name = Model.Inst.Name;
   Phone = Model.Inst.Phone;
   DeptId = Model.Inst.DeptId;
@@ -32,6 +56,7 @@ class Controller {
   Salary = Model.Inst.Salary;
   Certificates = Model.Inst.Certificates;
   Education = Model.Inst.Education;
+  WorkStatus = Model.Inst.WorkStatus;
   Loading = Model.Inst.Loading;
   Acting = Model.Inst.Acting;
   Error = Model.Inst.Error;
@@ -60,6 +85,8 @@ class Controller {
     this.Employees = [];
     this.Departments = [];
     this.Positions = [];
+    this.Audits = [];
+    this.EditId = "";
     this.Name = "";
     this.Phone = "";
     this.DeptId = "";
@@ -70,6 +97,7 @@ class Controller {
     this.Salary = "";
     this.Certificates = "";
     this.Education = "";
+    this.WorkStatus = "on_duty";
     this.Loading = false;
     this.Acting = false;
     this.Error = "";
@@ -86,26 +114,37 @@ class Controller {
     );
   }
 
-  /** 聚合装载：档案 + 两字典并发拉取，任一失败整体报错（对齐 Txmon 宁缺毋错） */
+  /** 会话是否持有审批权限（emp:audit 或通配）——待审批队列装载/面板渲染条件（职责分离决议 #2） */
+  CanAudit(): boolean {
+    const user = CurrentUser();
+    return !!user && (user.permissions.includes("*") || user.permissions.includes(AUDIT_PERMISSION));
+  }
+
+  /** 聚合装载：档案 + 两字典 + 审批队列（emp:audit 才拉）并发拉取，任一失败整体报错（对齐 Txmon 宁缺毋错） */
   async LoadOverview(): Promise<void> {
     const seq = ++this.reqSeq;
     this.Loading = true;
     this.Error = "";
     try {
-      const [employees, departments, positions] = await Promise.all([
+      const wantAudits = this.CanAudit();
+      const [employees, departments, positions, audits] = await Promise.all([
         QueryEmployees(),
         QueryDepartments(),
         QueryPositions(),
+        wantAudits
+          ? QueryEmployeeAudits()
+          : Promise.resolve({ code: 0, data: [] } as BusinessResult<EmployeeAudit[]>),
       ]);
       if (seq !== this.reqSeq) return;
-      const failed = [employees, departments, positions].find((r) => r.code !== 0);
+      const failed = [employees, departments, positions, ...(wantAudits ? [audits] : [])].find((r) => r.code !== 0);
       if (failed) {
         this.Error = this.MessageOf(failed);
         return;
       }
-      this.Employees = employees.data as Employee[];
+      this.Employees = employees.data as EmployeeRow[];
       this.Departments = departments.data as Department[];
       this.Positions = positions.data as Position[];
+      this.Audits = audits.data as EmployeeAudit[];
     } finally {
       if (seq === this.reqSeq) this.Loading = false;
     }
@@ -134,26 +173,24 @@ class Controller {
     return this.Positions.filter((p) => p.deptId === deptId);
   }
 
-  /** 录入员工：全字段客户端预检 → 命令 → 成功后整体重查并复位表单；失败返回文案（走 Toast）。
-   *  H2 修订（用户裁决）：地址/年龄/性别/证书/学历/薪水全部人工填写——随机生成仅属于种子初始数据 */
-  async Create(): Promise<string> {
-    if (this.Name.trim() === "") return "请填写姓名";
-    if (!PHONE_PATTERN.test(this.Phone)) return "手机号格式不正确";
-    if (this.DeptId === "") return "请选择部门";
-    if (this.PositionId === "") return "请选择职位";
+  /** 录入/编辑共用表单预检并收集档案字段（失败返回 error，成功返回 args；H2 修订：全字段人工填写） */
+  private collectForm(): { error: string; args: EmpCreateArgs | null } {
+    if (this.Name.trim() === "") return { error: "请填写姓名", args: null };
+    if (!PHONE_PATTERN.test(this.Phone)) return { error: "手机号格式不正确", args: null };
+    if (this.DeptId === "") return { error: "请选择部门", args: null };
+    if (this.PositionId === "") return { error: "请选择职位", args: null };
     const address = this.Address.trim();
-    if (address === "") return "请填写住址";
+    if (address === "") return { error: "请填写住址", args: null };
     const age = Number(this.Age);
-    if (!Number.isInteger(age) || age < 16 || age > 65) return "年龄须为 16~65 的整数";
-    if (this.Gender === "") return "请选择性别";
+    if (!Number.isInteger(age) || age < 16 || age > 65) return { error: "年龄须为 16~65 的整数", args: null };
+    if (this.Gender === "") return { error: "请选择性别", args: null };
     const salary = Number(this.Salary);
-    if (!Number.isInteger(salary) || salary <= 0) return "薪水须为正整数（元）";
-    if (this.Education === "") return "请选择学历";
+    if (!Number.isInteger(salary) || salary <= 0) return { error: "薪水须为正整数（元）", args: null };
+    if (this.Education === "") return { error: "请选择学历", args: null };
     const certificates = this.Certificates.split(/[、,，]/).map((c) => c.trim()).filter((c) => c !== "");
-    this.Acting = true;
-    this.Error = "";
-    try {
-      const result = await CreateEmployee({
+    return {
+      error: "",
+      args: {
         name: this.Name.trim(),
         phone: this.Phone,
         deptId: this.DeptId,
@@ -164,38 +201,136 @@ class Controller {
         salary,
         certificates,
         education: this.Education as "专科" | "本科" | "硕士",
-      });
-      const error = this.MessageOf(result);
-      if (error) return error;
+      },
+    };
+  }
+
+  /** 表单字段整体复位（录入成功/编辑成功/打开录入前） */
+  private resetForm(): void {
+    this.EditId = "";
+    this.Name = "";
+    this.Phone = "";
+    this.DeptId = "";
+    this.PositionId = "";
+    this.Address = "";
+    this.Age = "";
+    this.Gender = "";
+    this.Salary = "";
+    this.Certificates = "";
+    this.Education = "";
+    this.WorkStatus = "on_duty";
+  }
+
+  /** 打开录入表单（清空全部字段，editId 归零 = 录入模式） */
+  OpenCreate(): void {
+    this.resetForm();
+    this.Error = "";
+  }
+
+  /** 打开编辑表单（D10）：回填当前档案全字段 + 在岗状态（仅 在岗/休息 两选项，决议 #4） */
+  OpenEdit(emp: EmployeeRow): void {
+    this.EditId = emp.id;
+    this.Name = emp.name;
+    this.Phone = emp.phone;
+    this.DeptId = emp.deptId;
+    this.PositionId = emp.positionId;
+    this.Address = emp.address.text;
+    this.Age = String(emp.age);
+    this.Gender = emp.gender;
+    this.Salary = String(emp.salary);
+    this.Certificates = emp.certificates.join("、");
+    this.Education = emp.education;
+    this.WorkStatus = emp.workStatus === "rest" ? "rest" : "on_duty";
+    this.Error = "";
+  }
+
+  /** 录入员工（emp.create 管理类；D10 起提交入职审批）：全字段预检 → 命令 → 成功后整体重查并复位表单 */
+  async Create(): Promise<string> {
+    const { error, args } = this.collectForm();
+    if (error || !args) return error;
+    this.Acting = true;
+    this.Error = "";
+    try {
+      const result = await CreateEmployee(args);
+      const msg = this.MessageOf(result);
+      if (msg) return msg;
       await this.reload();
-      this.Name = "";
-      this.Phone = "";
-      this.DeptId = "";
-      this.PositionId = "";
-      this.Address = "";
-      this.Age = "";
-      this.Gender = "";
-      this.Salary = "";
-      this.Certificates = "";
-      this.Education = "";
+      this.resetForm();
       return "";
     } finally {
       this.Acting = false;
     }
   }
 
-  /** 内部重查（命令成功后）：静默刷新（A7 对齐） */
+  /** 编辑员工（emp.update，D10 提交编辑提案）：预检同录入 + 在岗状态 → 成功后待审批队列/列表重查并复位 */
+  async Update(): Promise<string> {
+    if (this.EditId === "") return "未选择编辑目标";
+    const { error, args } = this.collectForm();
+    if (error || !args) return error;
+    if (this.WorkStatus !== "on_duty" && this.WorkStatus !== "rest") return "请选择在岗状态";
+    this.Acting = true;
+    this.Error = "";
+    try {
+      const result = await UpdateEmployee({ id: this.EditId, ...args, workStatus: this.WorkStatus });
+      const msg = this.MessageOf(result);
+      if (msg) return msg;
+      await this.reload();
+      this.resetForm();
+      return "";
+    } finally {
+      this.Acting = false;
+    }
+  }
+
+  /** 辞退员工（emp.dismiss，D10 提交辞退提案）：成功后重查（员工行仍显示在职，审批通过才置已离职归档） */
+  async Dismiss(id: string): Promise<string> {
+    this.Acting = true;
+    this.Error = "";
+    try {
+      const result = await DismissEmployee(id);
+      const msg = this.MessageOf(result);
+      if (msg) return msg;
+      await this.reload();
+      return "";
+    } finally {
+      this.Acting = false;
+    }
+  }
+
+  /** 审批人事变动（emp.audit，D10 职责分离归审批人）：通过应用/归档/入职，驳回还原/真删 → 成功后重查 */
+  async Audit(id: string, pass: boolean): Promise<string> {
+    this.Acting = true;
+    this.Error = "";
+    try {
+      const result = await AuditEmployee(id, pass);
+      const msg = this.MessageOf(result);
+      if (msg) return msg;
+      await this.reload();
+      return "";
+    } finally {
+      this.Acting = false;
+    }
+  }
+
+  /** 内部重查（命令成功后）：静默刷新（A7 对齐）；审批队列随 emp:audit 持有者一并刷新 */
   private async reload(): Promise<void> {
     const seq = ++this.reqSeq;
     this.Error = "";
     try {
-      const result = await QueryEmployees();
+      const wantAudits = this.CanAudit();
+      const [employees, audits] = await Promise.all([
+        QueryEmployees(),
+        wantAudits
+          ? QueryEmployeeAudits()
+          : Promise.resolve({ code: 0, data: [] } as BusinessResult<EmployeeAudit[]>),
+      ]);
       if (seq !== this.reqSeq) return;
-      if (result.code === 0) {
-        this.Employees = result.data as Employee[];
+      if (employees.code === 0) {
+        this.Employees = employees.data as EmployeeRow[];
       } else {
-        this.Error = this.MessageOf(result);
+        this.Error = this.MessageOf(employees);
       }
+      if (wantAudits && audits.code === 0) this.Audits = audits.data as EmployeeAudit[];
     } finally {
       void seq;
     }
