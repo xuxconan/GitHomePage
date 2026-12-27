@@ -203,3 +203,4 @@ export interface LeaveRequest {
 | 日期 | 版本 | 说明 |
 |---|---|---|
 | 2026-12-27 | v1.0 | 初稿冻结（用户四裁决：扩展类型集 / 员工表 leaderId + 单级直属领导审批 / 09–12·13–17 半天时段 / 年假不足不拦截扣到 0；附 S0~S6 步骤） |
+| 2026-12-27 | v1.1 | 实施收官（实际提交链）：ca1e998 S0 设计文档（架构 r44）/ 968df0b S1 数据模型+员工 leaderId+权限菜单基建（合并原 S3 的 HRM/DTWIN 适配，保持每步门禁绿）/ a30565c S2 服务端请假核心（leave.spec 15 例）/ 804ca7c S3 ESS 请假三页（Leave.spec 6 例）/ 404aa1f S4 同步调度（leave-sync.spec 3 例）/ 本笔 S5 收尾登记（架构 r45）；门禁 84 文件 693 用例全绿 + type-check 零；上线（build:github+产物提交）待用户确认后执行 |
