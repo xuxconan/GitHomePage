@@ -12,8 +12,9 @@ export const ORDER_STATUS_META: Readonly<Record<string, BadgeMeta>> = {
   archived: { label: "已归档", type: "info" },
 };
 
-/** 工作状态（领域 v2.9/D43）：on_duty 在岗 / rest 休息 */
+/** 工作状态（领域 v2.9/D43；D10 扩展）：on_duty 在岗 / rest 休息 / resigned 已离职（辞退审批通过后的归档态） */
 export const WORK_STATUS_META: Readonly<Record<string, BadgeMeta>> = {
   on_duty: { label: "在岗", type: "success" },
   rest: { label: "休息", type: "info" },
+  resigned: { label: "已离职", type: "danger" },
 };

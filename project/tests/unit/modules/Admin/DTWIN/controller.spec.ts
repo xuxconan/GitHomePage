@@ -33,6 +33,8 @@ vi.mock("../../../../../src/modules/Admin/modules/DTWIN/modules/Screen/apis", as
     QueryInventoryItems: v.fn(async () => ok([])),
     QueryEmployees: v.fn(async () => ok([])),
     QueryWorkOrders: v.fn(async () => ok([])),
+    QueryDepartments: v.fn(async () => ok([])), // D10：雇员装载/宿舍面板前 EnsureDicts 需要
+    QueryPositions: v.fn(async () => ok([])),
   };
 });
 
@@ -536,5 +538,47 @@ describe("Reset 会话清理", () => {
     expect(ModelState.materialDetail).toBeNull();
     expect(ModelState.leftPanel).toBeNull();
     expect(ModelState.mousePos).toEqual({ x: 0, y: 0 });
+  });
+});
+
+// ── 7. D10 已离职过滤（审批流联动） ──
+
+describe("D10 已离职过滤(审批流联动)", () => {
+  it("3D 雇员层与宿舍面板均剔除 resigned;showEmployeeInfo 文案三态(在岗/休息/已离职)", async () => {
+    vi.mocked(instantiatePrefab).mockResolvedValue(new THREE.Group());
+    await c.Mount(makeContainer()); // 需要 world + setting（LoadDynamic 前置）
+    const mk = (id: string, name: string, workStatus: string): EmployeeProfile =>
+      ({
+        id, name, displayName: name, employeeNo: `EMP-${id}`, workStatus, deptId: "DEP-01", positionId: "POS-01",
+        phone: "", photo: "", address: { text: "", lng: 0, lat: 0 }, age: 30, gender: "male", salary: 1000,
+        certificates: [], education: "本科", userId: null, approvalId: null, createdAt: 0, createdBy: "", updatedAt: 0,
+      }) as EmployeeProfile;
+    const list = [mk("EE-0001", "在职者", "on_duty"), mk("EE-0002", "休息者", "rest"), mk("EE-0003", "离职者", "resigned")];
+    vi.mocked(apis.QueryEmployees).mockResolvedValue({ code: 0, data: list } as never);
+
+    await (c as any).LoadDynamic("employees", null, null);
+    expect((c as any).employeeSlots).toHaveLength(2); // 已离职不进车间场景
+    expect((c as any).employeeSlots.map((s: { data: EmployeeProfile }) => s.data.workStatus)).toEqual(["on_duty", "rest"]);
+
+    await (c as any).ToggleDormitoryPanel(true);
+    expect(ModelState.leftPanel!.rows).toHaveLength(2); // 已离职不进宿舍
+    expect(ModelState.leftPanel!.rows.map((r) => r.status)).toEqual(["on_duty", "rest"]);
+
+    const inNode = new THREE.Group();
+    inNode.name = (c as any).employeeSlots[0].name;
+    c.Callbacks.showEmployeeInfo(true, inNode);
+    expect(ModelState.employeeDetail!.workStatusText).toBe("在岗");
+
+    const restNode = new THREE.Group();
+    restNode.name = (c as any).employeeSlots[1].name;
+    c.Callbacks.showEmployeeInfo(true, restNode);
+    expect(ModelState.employeeDetail!.workStatusText).toBe("休息");
+
+    // resigned 文案：历史槽命中时兜底三态映射（已离职员工可能已不在新列表）
+    const goneNode = new THREE.Group();
+    goneNode.name = "EmployeeGone";
+    (c as any).employeeSlots.push({ name: goneNode.name, object: goneNode, data: mk("EE-0009", "离职者", "resigned") });
+    c.Callbacks.showEmployeeInfo(true, goneNode);
+    expect(ModelState.employeeDetail!.workStatusText).toBe("已离职");
   });
 });

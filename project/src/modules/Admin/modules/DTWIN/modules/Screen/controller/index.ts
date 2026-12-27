@@ -28,6 +28,9 @@ import { QueryDepartments, QueryEmployees, QueryPositions, QueryEquipments, Quer
 import { ModelState } from "./model";
 import type { EquipmentCardState, LeftPanelState } from "./model";
 
+/** 工作状态文案（D10 三态：resigned = 辞退审批通过后的归档态） */
+const WORK_STATUS_TEXT: Readonly<Record<string, string>> = { on_duty: "在岗", rest: "休息", resigned: "已离职" };
+
 const POLL_INTERVAL_MS = 10000;
 /** 进层相机自动取景的距离系数(盒对角半径 × 系数;目视校准——0.55 略空,0.7 贴近满屏) */
 const FILL_RATIO = 0.7;
@@ -208,7 +211,7 @@ class Controller {
         positionName: data ? this.positionNameOf(data.positionId) : "—",
         genderAge: data ? `${data.gender === "male" ? "男" : "女"} · ${data.age} 岁` : "—",
         education: data?.education ?? "—",
-        workStatusText: data?.workStatus === "on_duty" ? "在岗" : "休息",
+        workStatusText: WORK_STATUS_TEXT[data?.workStatus ?? ""] ?? "—", // D10：三态（在岗/休息/已离职）
       };
     },
 
@@ -360,7 +363,8 @@ class Controller {
         await this.EnsureDicts();
         const r = await QueryEmployees();
         if (r.code !== 0) throw new Error(`员工数据获取失败: code=${r.code}`);
-        const list = r.data as EmployeeProfile[];
+        // D10：已离职（resigned）不进入车间场景（归档假删除）；待审批入职行已由服务端投影剔除
+        const list = (r.data as EmployeeProfile[]).filter((e) => e.workStatus !== "resigned");
         const instances: THREE.Object3D[] = [];
         for (let i = 0; i < list.length; i++) {
           const inst = await instantiatePrefab(this.prefabFileOf(EMPLOYEE_PREFAB_KEY));
@@ -887,11 +891,12 @@ class Controller {
     await this.EnsureDicts(); // H2：宿舍行带部门后缀
     const r = await QueryEmployees();
     if (r.code !== 0) throw new Error("员工数据获取失败");
-    // 宿舍行 = 姓名（部门）+ 工作状态(v2.9/D43；H2 增部门后缀):不显示数量(人不可能有多个),数量仅仓库行使用
+    // 宿舍行 = 姓名（部门）+ 工作状态(v2.9/D43；H2 增部门后缀):不显示数量(人不可能有多个),数量仅仓库行使用;
+    // D10：已离职（resigned）不进宿舍（待审批入职行已由服务端投影剔除；待审批辞退行仍显示原在职状态）
     ModelState.leftPanel = {
       kind: "dormitory",
       title: this.stack[this.stack.length - 1]?.group.layer_name ?? "员工宿舍",
-      rows: (r.data as EmployeeProfile[]).map((e) => ({
+      rows: (r.data as EmployeeProfile[]).filter((e) => e.workStatus !== "resigned").map((e) => ({
         name: `${e.displayName}（${this.deptNameOf(e.deptId)}）`,
         qty: 1,
         status: e.workStatus,
