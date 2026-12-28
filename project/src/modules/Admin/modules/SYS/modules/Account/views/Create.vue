@@ -21,6 +21,10 @@ const isEdit = computed(() => editId.value !== null);
 /** 编辑目标 = 当前登录者（A11）：user.update 保存即吊销该账户全部会话——改自己即提交后被登出，提交前提示 */
 const selfEditing = computed(() => editId.value !== null && editId.value === CurrentUser()?.id);
 
+/** D12 修订：超管角色不可新建/转授（复选框不提供）；编辑现有超管账户时只读展示且不可移除 */
+const assignableRoles = computed(() => controller.Roles.filter((r) => r.id !== "role-superadmin"));
+const hasLockedSuperRole = computed(() => isEdit.value && controller.RoleIds.includes("role-superadmin"));
+
 async function loadForm(): Promise<void> {
   controller.ResetForm();
   // 可选角色（复选框选项）与账户列表（编辑回填的数据源）一次并行拉取
@@ -139,7 +143,12 @@ watch(editId, (id, prev) => {
       <!-- 角色：复选框列表，选项 = 操作者可管理的角色（服务端已过滤），可多选 -->
       <div class="doc-create__lines">
         <p class="doc-create__label">角色（可多选）</p>
-        <label v-for="role in controller.Roles" :key="role.id" class="sys-account__role">
+        <label v-if="hasLockedSuperRole" class="sys-account__role is-locked">
+          <input type="checkbox" checked disabled aria-label="超级管理员（不可变更）" />
+          <span>超级管理员</span>
+          <span class="sys-account__role-meta">超管角色不可变更</span>
+        </label>
+        <label v-for="role in assignableRoles" :key="role.id" class="sys-account__role">
           <input
             type="checkbox"
             :checked="controller.RoleIds.includes(role.id)"
@@ -149,7 +158,7 @@ watch(editId, (id, prev) => {
           <span class="sys-account__role-meta">{{ controller.LevelTextOf(role.level) }}</span>
         </label>
         <p class="doc-create__lines-hint">
-          {{ controller.Roles.length === 0 ? "当前没有可分配的角色" : "只能分配你可管理的角色；账户的权限与层级取自所挂角色" }}
+          {{ assignableRoles.length === 0 && !hasLockedSuperRole ? "当前没有可分配的角色" : "只能分配你可管理的角色；账户的权限与层级取自所挂角色；超管角色不可新建或转授" }}
         </p>
       </div>
 

@@ -30,10 +30,11 @@ const SUP_ROLE: Role = { id: "role-superadmin", name: "超级管理员", level: 
 const POSITIONS: Position[] = [
   { id: "POS-04", name: "采购主任", deptId: "DEP-03", rank: 2, roleId: null },
   { id: "POS-03", name: "采购管理员", deptId: "DEP-03", rank: 3, roleId: "role-erp-admin" },
-  { id: "POS-01", name: "厂长", deptId: "DEP-01", rank: 3, roleId: "role-superadmin" },
+  { id: "POS-01", name: "厂长", deptId: "DEP-01", rank: 4, roleId: "role-superadmin" },
+  { id: "POS-15", name: "新厂长", deptId: "DEP-01", rank: 4, roleId: null },
 ];
 const SCOPE: DeptScope = {
-  hasPosition: true, isSuperadmin: false, deptIds: ["DEP-03"], positionIds: ["POS-04"], maxRank: 3, protectedPositionId: "POS-01",
+  hasPosition: true, isSuperadmin: false, deptIds: ["DEP-03"], positionIds: ["POS-04", "POS-15"], maxRank: 3, protectedPositionId: "POS-01",
 };
 
 function permOf(granted: readonly string[]): Directive<HTMLElement, string> {
@@ -104,11 +105,12 @@ describe("SYS 角色页关联职位（D12）", () => {
     wrapper.unmount();
   });
 
-  it("超管角色：不可取消关联（无「不关联」选项，仅可在范围内更换关联职位）", async () => {
+  it("超管角色：不可取消关联；候选只列超管档（厂长）职位，可切换；普通角色候选排除 4 档", async () => {
+    // 普通角色（上一条用例同款）：即使 4 档 POS-15 在范围内也不出现在候选中
     vi.mocked(apis.QueryRoles).mockResolvedValue({ code: 0, data: [SUP_ROLE] });
     vi.mocked(apis.QueryDeptScopes).mockResolvedValue({
       code: 0,
-      data: [{ hasPosition: true, isSuperadmin: true, deptIds: ["DEP-01", "DEP-03"], positionIds: ["POS-01", "POS-04"], maxRank: 3, protectedPositionId: "POS-01" }],
+      data: [{ hasPosition: true, isSuperadmin: true, deptIds: ["DEP-01", "DEP-03"], positionIds: ["POS-01", "POS-04", "POS-05", "POS-15"], maxRank: 4, protectedPositionId: "POS-01" }],
     });
     const router = createRouter({
       history: createMemoryHistory(),
@@ -125,8 +127,12 @@ describe("SYS 角色页关联职位（D12）", () => {
     await flushPromises();
     const dialog = wrapper.findAll(".form-dialog").find((d) => d.text().includes("关联职位"))!;
     const options = dialog.find('select[aria-label="关联职位"]').findAll("option").map((o) => o.text());
-    expect(options).toEqual(["采购主任（POS-04）", "厂长（POS-01）"]); // 无「不关联」
+    expect(options).toEqual(["厂长（POS-01）", "新厂长（POS-15）"]); // 仅 4 档候选；无「不关联」
     expect(dialog.text()).toContain("超管角色不可取消关联");
+    await dialog.find('select[aria-label="关联职位"]').setValue("POS-15");
+    await dialog.findAll("button").find((b) => b.text() === "保存关联")!.trigger("click");
+    await flushPromises();
+    expect(vi.mocked(apis.BindRolePosition)).toHaveBeenCalledWith("role-superadmin", "POS-15");
     wrapper.unmount();
   });
 });

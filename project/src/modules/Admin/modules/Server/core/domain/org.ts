@@ -1,7 +1,8 @@
 // 组织域（D12）：部门树子树范围与"自己职位以下"范围计算（纯函数，命令与查询共用）。
 // 范围口径（用户裁决）：未关联职位 → hasPosition=false（只读）；已关联 → 取 rank 最高关联职位为基准 P，
 // 可操作部门 = P.deptId 的部门子树（含自身）；可操作职位 = 子树内 rank 严格小于 P.rank 的职位；
-// 超管特例：额外允许操作"超管角色关联的职位"（自身关联可编辑），且该职位对其他管理员始终不可操作。
+// 超管特例（D12 修订）：超管范围恒为全部门 + 全职位（含 4 档厂长职位），不随关联职位所在部门/档位收缩；
+// 超管关联的受保护职位对其他管理员始终不可操作。
 import type { DeptScope, FactoryDb, Position, SessionUser } from "./types";
 
 export const SUPERADMIN_ROLE_ID = "role-superadmin";
@@ -50,19 +51,24 @@ export function deptScopeOf(db: Pick<FactoryDb, "departments" | "positions">, us
   if (!base) {
     return { hasPosition: false, isSuperadmin, deptIds: [], positionIds: [], maxRank: 0, protectedPositionId };
   }
+  // D12 修订：超管范围恒为全部门 + 全职位（含 4 档厂长职位），不受基准职位的部门/档位限制
+  if (isSuperadmin) {
+    return {
+      hasPosition: true,
+      isSuperadmin: true,
+      deptIds: db.departments.map((d) => d.id),
+      positionIds: db.positions.map((p) => p.id),
+      maxRank: 4,
+      protectedPositionId,
+    };
+  }
   const deptIds = deptSubtreeIds(db, base.deptId);
   const deptSet = new Set(deptIds);
-  // 严格小于本人档位（同档同事不可互改/互解关联）
-  let allowed = db.positions.filter((p) => deptSet.has(p.deptId) && p.rank < base.rank);
-  if (isSuperadmin) {
-    const protectedPos = db.positions.find((p) => p.id === protectedPositionId);
-    if (protectedPos && !allowed.some((p) => p.id === protectedPos.id)) allowed = [...allowed, protectedPos];
-  } else {
-    allowed = allowed.filter((p) => p.id !== protectedPositionId);
-  }
+  // 严格小于本人档位（同档同事不可互改/互解关联）；受保护职位对非超管不可操作
+  const allowed = db.positions.filter((p) => deptSet.has(p.deptId) && p.rank < base.rank && p.id !== protectedPositionId);
   return {
     hasPosition: true,
-    isSuperadmin,
+    isSuperadmin: false,
     deptIds,
     positionIds: [...new Set(allowed.map((p) => p.id))],
     maxRank: base.rank,

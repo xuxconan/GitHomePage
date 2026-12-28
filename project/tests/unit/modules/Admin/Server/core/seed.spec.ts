@@ -148,7 +148,7 @@ describe("种子角色矩阵（D32 全覆盖规则 / D34 权限目录）", () =>
         expect(db.users.some((u) => u.id === e.userId)).toBe(true); // 关联账户存在
         const rank = positionById.get(e.positionId)!.rank;
         if (rank === 1) expect(e.positionId).toBe("POS-14"); // rank1 有账户者仅人事专员（职能基层例外）
-        else expect(rank === 2 || rank === 3).toBe(true); // 有角色 = 主任以上
+        else expect(rank === 2 || rank === 3 || rank === 4).toBe(true); // 有角色 = 主任以上（超管为 4 档）
       } else {
         expect(positionById.get(e.positionId)!.rank).toBe(1); // 无账户者恒基层（车间工人）
       }
@@ -188,6 +188,7 @@ describe("种子角色矩阵（D32 全覆盖规则 / D34 权限目录）", () =>
     expect(linked).toHaveLength(11);
     expect(new Set(linked.map((p) => p.roleId)).size).toBe(11);
     expect(db.positions.find((p) => p.id === "POS-01")?.roleId).toBe("role-superadmin");
+    expect(db.positions.find((p) => p.id === "POS-01")?.rank).toBe(4); // D12 修订：厂长 = 超管档（4）
     for (const id of ["POS-08", "POS-11", "POS-12"]) {
       expect(db.positions.find((p) => p.id === id)?.roleId).toBeNull();
     }

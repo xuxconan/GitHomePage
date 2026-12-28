@@ -1,8 +1,10 @@
 <script setup lang="ts">
-// 部门管理页（D12，SYS 管理类页面）：部门动态 CRUD（树）+ 职位动态 CRUD + 职位↔角色 1:1 关联（职位侧）。
-// 权限：管理类页面（与角色页同准入）；范围：账号角色未关联职位 → 只读（可看全部部门/职位，写操作禁用）；
-// 已关联职位 → 只能操作自己职位以下的部门和职位（部门子树 + rank 严格小于；超管含自身关联职位特例）。
-// 关联候选 = 未被其他职位关联的未删除角色（排除超管角色——超管角色只能在角色页移动）；受保护职位不可改关联/不可删。
+// 部门管理页（D12，SYS 管理类页面）：部门/职位统一树（部门可展开收起，职位为叶子不可展开、不可新增子项）。
+// 部门行：新增部门 / 新增职位 / 编辑 / 删除；职位行：编辑 / 关联角色 / 删除。
+// 编辑仅改名（职位可改档位），不支持移动——要换上级/部门请删除后重建（非空删除由服务端 8036/8039 拦截并就地提示）。
+// 权限：管理类页面（与角色页同准入）；范围：账号角色未关联职位 → 只读（可看全部，写操作禁用）；
+// 超管 → 全部门 + 全职位（含 4 档厂长职位）；其他 → 部门子树 + rank 严格小于本人档位的职位。
+// 关联候选 = 未被其他职位关联的未删除角色（排除超管角色）；受保护职位不可改关联/不可删、档位锁定 4 档。
 import { computed, onMounted, ref } from "vue";
 
 import FormDialog from "@/components/FormDialog/index.vue";
@@ -14,13 +16,79 @@ import type { Department, Position } from "../../../../Server/core";
 
 const controller = DeptController.Inst;
 
-// ── 部门树（先序扁平 + 缩进深度；全部展示，操作按范围判定） ──
-interface DeptRow { dept: Department; depth: number; editable: boolean }
-const deptRows = computed<DeptRow[]>(() => {
-  const out: DeptRow[] = [];
+// ── 部门/职位树（部门可收起；职位为叶子） ──
+type TreeRow =
+  | {
+    kind: "dept";
+    dept: Department;
+    depth: number;
+    editable: boolean;
+    collapsed: boolean;
+    hasChildren: boolean;
+  }
+  | {
+    kind: "pos";
+    pos: Position;
+    depth: number;
+    editable: boolean;
+    protectedSelf: boolean;
+    isSuperRank: boolean;
+    rankText: string;
+    roleText: string;
+  };
+
+const collapsed = ref<Set<string>>(new Set());
+
+function toggleDept(id: string): void {
+  const next = new Set(collapsed.value);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  collapsed.value = next;
+}
+
+function expandDept(id: string): void {
+  if (!collapsed.value.has(id)) return;
+  const next = new Set(collapsed.value);
+  next.delete(id);
+  collapsed.value = next;
+}
+
+function forgetCollapsed(id: string): void {
+  if (!collapsed.value.has(id)) return;
+  const next = new Set(collapsed.value);
+  next.delete(id);
+  collapsed.value = next;
+}
+
+const treeRows = computed<TreeRow[]>(() => {
+  const out: TreeRow[] = [];
   const walk = (parentId: string | null, depth: number): void => {
     for (const d of controller.Departments.filter((x) => x.parentId === parentId)) {
-      out.push({ dept: d, depth, editable: controller.CanEditDept(d.id) });
+      const ownPositions = controller.Positions.filter((p) => p.deptId === d.id);
+      const childDepts = controller.Departments.filter((x) => x.parentId === d.id);
+      const isCollapsed = collapsed.value.has(d.id);
+      out.push({
+        kind: "dept",
+        dept: d,
+        depth,
+        editable: controller.CanEditDept(d.id),
+        collapsed: isCollapsed,
+        hasChildren: ownPositions.length > 0 || childDepts.length > 0,
+      });
+      if (isCollapsed) continue;
+      // 本部门职位在前、下级部门在后（下级部门继续递归）
+      for (const pos of ownPositions) {
+        out.push({
+          kind: "pos",
+          pos,
+          depth: depth + 1,
+          editable: controller.CanEditPosition(pos.id),
+          protectedSelf: controller.IsProtectedPosition(pos.id),
+          isSuperRank: pos.rank === 4,
+          rankText: RANK_TEXT[pos.rank] ?? String(pos.rank),
+          roleText: controller.PositionRoleText(pos),
+        });
+      }
       walk(d.id, depth + 1);
     }
   };
@@ -28,86 +96,89 @@ const deptRows = computed<DeptRow[]>(() => {
   return out;
 });
 
-/** 上级部门下拉选项（范围内部门，带缩进） */
-const deptOptions = computed(() =>
-  deptRows.value
-    .filter((r) => r.editable)
-    .map((r) => ({ label: `${"　".repeat(r.depth)}${r.depth > 0 ? "└ " : ""}${r.dept.name}`, value: r.dept.id })),
-);
-
-// ── 职位列表（全部展示，操作按 CanEditPosition） ──
-interface PosRow { pos: Position; deptName: string; rankText: string; roleText: string; editable: boolean; protectedSelf: boolean }
-const posRows = computed<PosRow[]>(() =>
-  controller.Positions.map((pos) => ({
-    pos,
-    deptName: controller.DeptNameOf(pos.deptId),
-    rankText: RANK_TEXT[pos.rank] ?? String(pos.rank),
-    roleText: controller.PositionRoleText(pos),
-    editable: controller.CanEditPosition(pos.id),
-    protectedSelf: controller.IsProtectedPosition(pos.id),
-  })),
-);
-
 const readOnly = computed(() => controller.Scope !== null && !controller.Scope.hasPosition);
 
-// ── 部门新增/编辑弹窗 ──
-const deptDialog = ref<{ id: string | null; name: string; parentId: string } | null>(null);
+// ── 档位选项 ──
+interface RankOption { label: string; value: number; }
+
+/** 受保护职位（超管关联）档位锁定 4；普通职位只能选严格低于本人档位的 1~3 档（4 档不可新建/不可升档） */
+function rankOptionsFor(editingPosId: string | null): RankOption[] {
+  if (editingPosId !== null && controller.IsProtectedPosition(editingPosId)) {
+    return [{ label: `${RANK_TEXT[4] ?? "超管"}（4）`, value: 4 }];
+  }
+  const maxRank = controller.Scope?.maxRank ?? 0;
+  return [1, 2, 3]
+    .filter((r) => r < maxRank)
+    .map((r) => ({ label: `${RANK_TEXT[r]}（${r}）`, value: r }));
+}
+
+const canAddPosition = computed(() => rankOptionsFor(null).length > 0);
+
+// ── 部门弹窗（仅名称；上级由树位置决定，不支持移动） ──
+const deptDialog = ref<{ id: string | null; name: string; parentId: string | null } | null>(null);
 const deptError = ref("");
 
-function openDeptCreate(parentId = ""): void {
+const deptParentText = computed(() => {
+  const form = deptDialog.value;
+  if (!form) return "";
+  if (form.parentId === null) return "—（根部门）";
+  return `${controller.DeptNameOf(form.parentId)}（${form.parentId}）`;
+});
+
+function openDeptCreate(parent: Department): void {
   deptError.value = "";
-  const fallback = deptOptions.value[0]?.value ?? "";
-  deptDialog.value = { id: null, name: "", parentId: parentId || fallback };
+  deptDialog.value = { id: null, name: "", parentId: parent.id };
 }
 
 function openDeptEdit(dept: Department): void {
   deptError.value = "";
-  deptDialog.value = { id: dept.id, name: dept.name, parentId: dept.parentId ?? "" };
+  deptDialog.value = { id: dept.id, name: dept.name, parentId: dept.parentId };
 }
 
 async function submitDept(): Promise<void> {
   const form = deptDialog.value;
   if (!form) return;
-  const parentId = form.parentId === "" && form.id !== null ? null : form.parentId;
-  if (form.name.trim() === "") {
+  const name = form.name.trim();
+  if (name === "") {
     deptError.value = "请填写部门名称";
     return;
   }
-  const error = await controller.SaveDept(form.id, form.name.trim(), parentId);
+  const error = await controller.SaveDept(form.id, name, form.parentId);
   if (error) {
     deptError.value = error;
     return;
   }
+  if (form.id === null && form.parentId !== null) expandDept(form.parentId);
   showToast(form.id === null ? "部门已创建" : "部门已更新", "info");
   deptDialog.value = null;
 }
 
-// ── 职位新增/编辑弹窗 ──
+// ── 职位弹窗（仅名称/档位；所属部门由树位置决定，不支持移动） ──
 const posDialog = ref<{ id: string | null; name: string; deptId: string; rank: number } | null>(null);
 const posError = ref("");
 
-/** 可选档位：新建/普通职位 = rank 严格小于本人档位；超管编辑自身受保护职位时允许 1~3 */
-function rankOptionsFor(editingProtectedSelf: boolean): Array<{ label: string; value: number }> {
-  const maxRank = controller.Scope?.maxRank ?? 0;
-  const ranks = editingProtectedSelf ? [1, 2, 3] : [1, 2, 3].filter((r) => r < maxRank);
-  return ranks.map((r) => ({ label: `${RANK_TEXT[r]}（${r}）`, value: r }));
-}
-const posDialogRanks = computed(() => {
+const posDialogRanks = computed<RankOption[]>(() => rankOptionsFor(posDialog.value?.id ?? null));
+const posEditProtected = computed(
+  () => posDialog.value?.id !== null && posDialog.value?.id !== undefined && controller.IsProtectedPosition(posDialog.value.id),
+);
+const posDeptText = computed(() => {
   const form = posDialog.value;
-  const editingProtectedSelf = form?.id !== null && form?.id !== undefined && controller.IsProtectedPosition(form.id);
-  return rankOptionsFor(editingProtectedSelf);
+  if (!form) return "";
+  return `${controller.DeptNameOf(form.deptId)}（${form.deptId}）`;
 });
 
-function openPosCreate(): void {
+function openPosCreate(dept: Department): void {
   posError.value = "";
-  const deptId = deptOptions.value[0]?.value ?? "";
-  const ranks = rankOptionsFor(false);
-  posDialog.value = { id: null, name: "", deptId, rank: ranks[0]?.value ?? 1 };
+  const ranks = rankOptionsFor(null);
+  if (ranks.length === 0) return;
+  posDialog.value = { id: null, name: "", deptId: dept.id, rank: ranks[0]!.value };
 }
 
 function openPosEdit(pos: Position): void {
   posError.value = "";
-  posDialog.value = { id: pos.id, name: pos.name, deptId: pos.deptId, rank: pos.rank };
+  const ranks = rankOptionsFor(pos.id);
+  const rank = ranks.some((r) => r.value === pos.rank) ? pos.rank : ranks[0]?.value ?? pos.rank;
+  posDialog.value = { id: pos.id, name: pos.name, deptId: pos.deptId, rank };
 }
 
 async function submitPos(): Promise<void> {
@@ -122,6 +193,7 @@ async function submitPos(): Promise<void> {
     posError.value = error;
     return;
   }
+  if (form.id === null) expandDept(form.deptId);
   showToast(form.id === null ? "职位已创建" : "职位已更新", "info");
   posDialog.value = null;
 }
@@ -136,7 +208,7 @@ const bindRoleOptions = computed(() => {
   const pos = form.pos;
   return controller.Roles
     .filter((r) => {
-      if (r.id === "role-superadmin") return false; // 超管角色只能在角色页移动（受保护）
+      if (r.id === "role-superadmin") return false; // 超管角色只能在角色页切换（且仅超管本人可操作）
       if (r.id === pos.roleId) return true; // 当前关联角色始终保留在候选中
       return !controller.Positions.some((p) => p.id !== pos.id && p.roleId === r.id);
     })
@@ -181,6 +253,7 @@ async function submitDelete(): Promise<void> {
     deleteError.value = error;
     return;
   }
+  if (target.kind === "dept") forgetCollapsed(target.id);
   showToast(target.kind === "dept" ? "部门已删除" : "职位已删除", "info");
   deleteTarget.value = null;
 }
@@ -197,56 +270,80 @@ onMounted(() => {
       当前账号角色未关联职位：仅可查看部门和职位，不能进行任何修改操作。
     </p>
     <p v-else-if="controller.Scope" class="dept-hint">
-      当前可操作范围：本人职位所在部门及下级部门（{{ controller.Scope.deptIds.length }} 个）内档位低于本人（{{ controller.Scope.maxRank }} 级）的职位；
-      <template v-if="controller.Scope.isSuperadmin">超管可编辑自身关联职位（不可取消超管关联）。</template>
+      当前可操作范围：{{ controller.Scope.isSuperadmin ? "超管可操作全部部门与职位（4 档厂长职位仅可编辑名称，不可删除/改关联）" : `本人职位所在部门及下级部门（${controller.Scope.deptIds.length} 个）内档位低于本人（${controller.Scope.maxRank} 级）的职位` }}；
+      部门/职位不支持移动，如需更换请删除后重建。
     </p>
 
-    <!-- ── 部门区 ── -->
     <section class="dept-card">
       <header class="dept-card__head">
-        <h2 class="dept-card__title">部门</h2>
-        <button class="doc-list__new" type="button" :disabled="!controller.CanWrite()" @click="openDeptCreate()">新增部门</button>
+        <h2 class="dept-card__title">部门与职位</h2>
       </header>
       <ul class="dept-tree">
-        <li v-for="row in deptRows" :key="row.dept.id" class="dept-tree__row dept-row">
-          <span class="dept-tree__name" :style="{ paddingLeft: `${row.depth * 18}px` }">
-            {{ row.depth > 0 ? "└ " : "" }}{{ row.dept.name }}
-            <span class="dept-tree__id">{{ row.dept.id }}</span>
-          </span>
-          <span class="dept-tree__ops">
-            <button class="doc-list__line-btn" type="button" :disabled="!row.editable || controller.Acting" @click="openDeptCreate(row.dept.id)">新增下级</button>
-            <button class="doc-list__line-btn" type="button" :disabled="!row.editable || controller.Acting" @click="openDeptEdit(row.dept)">编辑</button>
-            <button class="doc-list__line-btn is-danger" type="button" :disabled="!row.editable || controller.Acting" @click="askDeleteDept(row.dept)">删除</button>
-          </span>
-        </li>
-      </ul>
-    </section>
-
-    <!-- ── 职位区 ── -->
-    <section class="dept-card">
-      <header class="dept-card__head">
-        <h2 class="dept-card__title">职位</h2>
-        <button class="doc-list__new" type="button" :disabled="!controller.CanWrite()" @click="openPosCreate">新增职位</button>
-      </header>
-      <table class="dept-table">
-        <thead>
-          <tr><th>职位名称</th><th>所属部门</th><th>档位</th><th>关联角色</th><th>操作</th></tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in posRows" :key="row.pos.id" class="dept-table__row pos-row">
-            <td>{{ row.pos.name }} <span class="dept-tree__id">{{ row.pos.id }}</span></td>
-            <td>{{ row.deptName }}</td>
-            <td>{{ row.rankText }}（{{ row.pos.rank }}）</td>
-            <td>
-              {{ row.roleText }}
-              <span v-if="row.protectedSelf" class="dept-tag">超管关联·受保护</span>
-            </td>
-            <td class="dept-table__ops">
-              <button class="doc-list__line-btn" type="button" :disabled="!row.editable || controller.Acting" @click="openPosEdit(row.pos)">编辑</button>
+        <template v-for="row in treeRows" :key="row.kind === 'dept' ? `dept-${row.dept.id}` : `pos-${row.pos.id}`">
+          <!-- 部门行：可展开/收起；新增只挂部门行 -->
+          <li v-if="row.kind === 'dept'" class="dept-tree__row dept-row">
+            <span class="dept-tree__name" :style="{ paddingLeft: `${row.depth * 20}px` }">
+              <button
+                v-if="row.hasChildren"
+                class="dept-tree__toggle"
+                type="button"
+                :aria-label="row.collapsed ? `展开 ${row.dept.name}` : `收起 ${row.dept.name}`"
+                @click="toggleDept(row.dept.id)"
+              >{{ row.collapsed ? "▸" : "▾" }}</button>
+              <span v-else class="dept-tree__toggle is-blank" aria-hidden="true">·</span>
+              <span class="dept-tree__label">{{ row.dept.name }}</span>
+              <span class="dept-tree__id">{{ row.dept.id }}</span>
+            </span>
+            <span class="dept-tree__ops">
               <button
                 class="doc-list__line-btn"
                 type="button"
-                :disabled="!row.editable || row.protectedSelf || controller.Acting"
+                :disabled="!row.editable || controller.Acting"
+                @click="openDeptCreate(row.dept)"
+              >新增部门</button>
+              <button
+                class="doc-list__line-btn"
+                type="button"
+                :disabled="!row.editable || !canAddPosition || controller.Acting"
+                @click="openPosCreate(row.dept)"
+              >新增职位</button>
+              <button
+                class="doc-list__line-btn"
+                type="button"
+                :disabled="!row.editable || controller.Acting"
+                @click="openDeptEdit(row.dept)"
+              >编辑</button>
+              <button
+                class="doc-list__line-btn is-danger"
+                type="button"
+                :disabled="!row.editable || controller.Acting"
+                @click="askDeleteDept(row.dept)"
+              >删除</button>
+            </span>
+          </li>
+
+          <!-- 职位行：叶子，无展开/无新增 -->
+          <li v-else class="dept-tree__row dept-pos-row pos-row">
+            <span class="dept-tree__name" :style="{ paddingLeft: `${row.depth * 20 + 14}px` }">
+              <span class="dept-tree__leaf" aria-hidden="true">·</span>
+              <span class="dept-tree__label">{{ row.pos.name }}</span>
+              <span class="dept-tree__id">{{ row.pos.id }}</span>
+              <span class="dept-tree__meta">{{ row.rankText }}（{{ row.pos.rank }}）</span>
+              <span class="dept-tree__meta">{{ row.roleText }}</span>
+              <span v-if="row.protectedSelf" class="dept-tag">超管关联·受保护</span>
+              <span v-else-if="row.isSuperRank" class="dept-tag">超管档</span>
+            </span>
+            <span class="dept-tree__ops">
+              <button
+                class="doc-list__line-btn"
+                type="button"
+                :disabled="!row.editable || controller.Acting"
+                @click="openPosEdit(row.pos)"
+              >编辑</button>
+              <button
+                class="doc-list__line-btn"
+                type="button"
+                :disabled="!row.editable || row.protectedSelf || row.isSuperRank || controller.Acting"
                 @click="openBind(row.pos)"
               >关联角色</button>
               <button
@@ -255,13 +352,13 @@ onMounted(() => {
                 :disabled="!row.editable || row.protectedSelf || controller.Acting"
                 @click="askDeletePos(row.pos)"
               >删除</button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+            </span>
+          </li>
+        </template>
+      </ul>
     </section>
 
-    <!-- 部门弹窗 -->
+    <!-- 部门弹窗（仅名称；上级不可修改） -->
     <FormDialog
       :model-value="deptDialog !== null"
       :title="deptDialog?.id === null ? '新增部门' : '编辑部门'"
@@ -275,18 +372,12 @@ onMounted(() => {
           <span>部门名称 *</span>
           <input v-model="deptDialog.name" type="text" maxlength="30" placeholder="1~30 字" aria-label="部门名称" />
         </label>
-        <label class="dept-form__field">
-          <span>上级部门 *</span>
-          <select v-model="deptDialog.parentId" aria-label="上级部门">
-            <option v-if="deptDialog.id !== null && deptDialog.parentId === ''" value="">（根部门）</option>
-            <option v-for="o in deptOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
-          </select>
-        </label>
+        <p class="dept-hint">上级部门：{{ deptParentText }}（不可修改，如需移动请删除后重建）</p>
         <p v-if="deptError" class="dept-form__error">{{ deptError }}</p>
       </div>
     </FormDialog>
 
-    <!-- 职位弹窗 -->
+    <!-- 职位弹窗（仅名称/档位；所属部门不可修改） -->
     <FormDialog
       :model-value="posDialog !== null"
       :title="posDialog?.id === null ? '新增职位' : '编辑职位'"
@@ -300,19 +391,16 @@ onMounted(() => {
           <span>职位名称 *</span>
           <input v-model="posDialog.name" type="text" maxlength="30" placeholder="1~30 字（同部门内唯一）" aria-label="职位名称" />
         </label>
-        <label class="dept-form__field">
-          <span>所属部门 *</span>
-          <select v-model="posDialog.deptId" aria-label="所属部门">
-            <option v-for="o in deptOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
-          </select>
-        </label>
+        <p class="dept-hint">所属部门：{{ posDeptText }}（不可修改，如需移动请删除后重建）</p>
         <label class="dept-form__field">
           <span>档位 *</span>
-          <select v-model.number="posDialog.rank" aria-label="档位">
+          <select v-model.number="posDialog.rank" aria-label="档位" :disabled="posEditProtected">
             <option v-for="r in posDialogRanks" :key="r.value" :value="r.value">{{ r.label }}</option>
           </select>
         </label>
-        <p class="dept-hint">新建/编辑职位档位须严格低于本人职位档位（超管编辑自身关联职位除外）；档位：1 基层 / 2 主任 / 3 管理员。</p>
+        <p class="dept-hint">
+          {{ posEditProtected ? "超管关联职位档位固定为超管（4），不可降档。" : "新建/编辑普通职位档位须严格低于本人职位档位（4 档超管职位不可新建/不可升档）。档位：1 基层 / 2 主任 / 3 管理员 / 4 超管。" }}
+        </p>
         <p v-if="posError" class="dept-form__error">{{ posError }}</p>
       </div>
     </FormDialog>

@@ -20,7 +20,7 @@ import {
 
 import Model from "./model";
 
-export const RANK_TEXT: Readonly<Record<number, string>> = { 1: "基层", 2: "主任", 3: "管理员" };
+export const RANK_TEXT: Readonly<Record<number, string>> = { 1: "基层", 2: "主任", 3: "管理员", 4: "超管" };
 
 class Controller {
   static Inst: Controller;
@@ -175,8 +175,8 @@ class Controller {
     this.Error = "";
     try {
       const result = id === null
-        ? await CreatePosition({ name, deptId, rank: rank as 1 | 2 | 3 })
-        : await UpdatePosition({ id, name, deptId, rank: rank as 1 | 2 | 3 });
+        ? await CreatePosition({ name, deptId, rank: rank as 1 | 2 | 3 | 4 })
+        : await UpdatePosition({ id, name, deptId, rank: rank as 1 | 2 | 3 | 4 });
       const msg = this.MessageOf(result);
       if (msg) return msg;
       await this.LoadOverview();

@@ -1,7 +1,8 @@
 // 组织服务（D12，2026-12-28）：部门/职位动态 CRUD + 职位↔角色 1:1 关联（双向命令）。
 // 权限：命令权限点 dept:manage（管理类）；范围校验严格按 deptScopeOf（严格小于 + 超管自身关联特例）。
-// 保护：超管角色 role-superadmin 必保持关联某个职位（不可取消超管关联）；其关联职位不可删、
-// 不可从职位侧改关联；非超管不可操作超管关联的职位/角色。
+// 保护：超管角色 role-superadmin 必保持关联某个超管档（4 档）职位（不可取消超管关联）；其关联职位不可删、
+// 不可从职位侧改关联；非超管不可操作超管关联的职位/角色；4 档职位不可新建/不可由普通职位升档，
+// 且只能关联超管角色（反向：普通角色不可关联 4 档职位）。
 import { ERROR_CODE, fail } from "../domain/error-codes";
 import {
   SUPERADMIN_ROLE_ID,
@@ -26,7 +27,7 @@ function readOrgName(raw: unknown, invalidCode: typeof ERROR_CODE.DEPT_FIELDS_IN
 }
 
 function readRank(raw: unknown): PositionRank {
-  if (raw !== 1 && raw !== 2 && raw !== 3) fail(ERROR_CODE.POS_FIELDS_INVALID, `invalid position rank: ${String(raw)}`);
+  if (raw !== 1 && raw !== 2 && raw !== 3 && raw !== 4) fail(ERROR_CODE.POS_FIELDS_INVALID, `invalid position rank: ${String(raw)}`);
   return raw;
 }
 
@@ -106,6 +107,8 @@ export function createPos(db: FactoryDb, ctx: CommandContext, args: unknown): { 
     fail(ERROR_CODE.POS_FIELDS_INVALID, `invalid department: ${String(deptId)}`);
   }
   if (!scope.deptIds.includes(deptId)) fail(ERROR_CODE.ORG_SCOPE_FORBIDDEN, `department out of scope: ${deptId}`);
+  // D12 修订：4 档（超管档/厂长档）不可新建（仅种子厂长职位持有）
+  if (rank === 4) fail(ERROR_CODE.SUPERADMIN_POLICY_VIOLATION, "cannot create superadmin-rank position");
   if (rank >= scope.maxRank) fail(ERROR_CODE.ORG_SCOPE_FORBIDDEN, `rank must be lower than ${scope.maxRank}`);
   if (db.positions.some((p) => p.deptId === deptId && p.name === name)) {
     fail(ERROR_CODE.POS_NAME_TAKEN, `position name taken in dept: ${name}`);
@@ -130,9 +133,14 @@ export function updatePos(db: FactoryDb, ctx: CommandContext, args: unknown): { 
     fail(ERROR_CODE.POS_FIELDS_INVALID, `invalid department: ${String(deptId)}`);
   }
   if (!scope.deptIds.includes(deptId)) fail(ERROR_CODE.ORG_SCOPE_FORBIDDEN, `department out of scope: ${deptId}`);
-  // 超管自身关联职位（受保护职位）允许任意档位编辑（厂长可能换人/调整）；普通职位档位必须严格小于本人档位
-  const isProtectedSelf = scope.isSuperadmin && pos.id === scope.protectedPositionId;
-  if (!isProtectedSelf && rank >= scope.maxRank) fail(ERROR_CODE.ORG_SCOPE_FORBIDDEN, `rank must be lower than ${scope.maxRank}`);
+  // D12 修订：受保护职位（关联超管角色）档位锁定 4 档；普通职位不可升为 4 档且档位须严格小于本人档位
+  const isProtected = pos.id === protectedPositionIdOf(db) || pos.roleId === SUPERADMIN_ROLE_ID;
+  if (isProtected) {
+    if (rank !== 4) fail(ERROR_CODE.SUPERADMIN_POLICY_VIOLATION, "superadmin-linked position rank must be 4", pos.id);
+  } else {
+    if (rank === 4) fail(ERROR_CODE.SUPERADMIN_POLICY_VIOLATION, "cannot promote position to superadmin rank", pos.id);
+    if (rank >= scope.maxRank) fail(ERROR_CODE.ORG_SCOPE_FORBIDDEN, `rank must be lower than ${scope.maxRank}`);
+  }
   if (db.positions.some((p) => p.id !== pos.id && p.deptId === deptId && p.name === name)) {
     fail(ERROR_CODE.POS_NAME_TAKEN, `position name taken in dept: ${name}`);
   }
@@ -166,6 +174,10 @@ export function bindPositionRole(db: FactoryDb, ctx: CommandContext, args: unkno
   if (!scope.positionIds.includes(pos.id)) fail(ERROR_CODE.ORG_SCOPE_FORBIDDEN, `position out of scope: ${pos.id}`);
   if (pos.id === protectedPositionIdOf(db) || pos.roleId === SUPERADMIN_ROLE_ID) {
     fail(ERROR_CODE.SUPERADMIN_LINK_PROTECTED, `position linked to superadmin is protected: ${pos.id}`, pos.id);
+  }
+  // D12 修订：4 档职位只能由超管在角色页关联超管角色，不可从职位侧关联任何角色
+  if (pos.rank === 4) {
+    fail(ERROR_CODE.SUPERADMIN_POLICY_VIOLATION, `superadmin-rank position cannot bind role from position side: ${pos.id}`, pos.id);
   }
   const raw = a.roleId;
   if (raw === null || raw === undefined || raw === "") {
@@ -208,6 +220,14 @@ export function bindRolePosition(db: FactoryDb, ctx: CommandContext, args: unkno
   if (!scope.positionIds.includes(target.id)) fail(ERROR_CODE.ORG_SCOPE_FORBIDDEN, `position out of scope: ${target.id}`);
   if (!isSuper && target.id === protectedPositionIdOf(db)) {
     fail(ERROR_CODE.SUPERADMIN_LINK_PROTECTED, `position linked to superadmin is protected: ${target.id}`, target.id);
+  }
+  // D12 修订：超管角色只能关联 4 档（厂长档）职位；4 档职位只能关联超管角色
+  if (role.id === SUPERADMIN_ROLE_ID) {
+    if (target.rank !== 4) {
+      fail(ERROR_CODE.SUPERADMIN_POLICY_VIOLATION, `superadmin role must bind superadmin-rank position: ${target.id}`, target.id);
+    }
+  } else if (target.rank === 4) {
+    fail(ERROR_CODE.SUPERADMIN_POLICY_VIOLATION, `superadmin-rank position can only bind superadmin role: ${target.id}`, target.id);
   }
   if (target.roleId !== null && target.roleId !== role.id) {
     fail(ERROR_CODE.POSITION_ROLE_TAKEN, `position already linked to another role: ${target.id}`, target.id);

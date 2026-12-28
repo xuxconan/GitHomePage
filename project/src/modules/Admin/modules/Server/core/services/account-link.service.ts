@@ -64,6 +64,9 @@ export function resolveAccountLinkLeaderUserId(db: FactoryDb, employee: Employee
 
 /** 自动建号：用户名取拼音（冲突追加序号）、初始密码 123456（复用种子散列/密文常量）、角色=职位关联角色 */
 export function createAutoAccount(db: FactoryDb, employee: Employee, roleId: string, nowMs: number): User {
+  if (roleId === SUPERADMIN_ROLE_ID) {
+    fail(ERROR_CODE.SUPERADMIN_POLICY_VIOLATION, "cannot auto-create superadmin account");
+  }
   if (liveUsers(db).some((u) => u.phone === employee.phone)) {
     fail(ERROR_CODE.USER_PHONE_TAKEN, `phone taken when auto-creating account: ${employee.phone}`);
   }

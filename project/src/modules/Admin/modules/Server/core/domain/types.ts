@@ -126,10 +126,10 @@ export interface Notification {
 export type EmployeeGender = "male" | "female";
 export type EmployeeEducation = "专科" | "本科" | "硕士";
 
-/** 职位档位（H1，用户裁决）：1 基层（车间工人/职能专员）/ 2 主任 / 3 管理员。
+/** 职位档位（H1，用户裁决；D12 修订加 4 档）：1 基层（车间工人/职能专员）/ 2 主任 / 3 管理员 / 4 超管（厂长档，仅种子厂长职位）。
  *  准入规则：车间工人不接触系统（无账户）；职能基层（如人事专员）可有账户；有账户者默认 rank ≥ 2
- *  （人事专员为职能基层例外）。 */
-export type PositionRank = 1 | 2 | 3;
+ *  （人事专员为职能基层例外）。4 档只能由超管关联且不可新建/转授。 */
+export type PositionRank = 1 | 2 | 3 | 4;
 
 /** 部门（H1，静态字典同菜单表思路：种子声明、v1 无 CRUD）——部门下可再挂子部门与职位，职位只能是叶子 */
 export interface Department {

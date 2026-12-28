@@ -968,6 +968,10 @@ export function createEngineService(
       const phone = readPhone(a.phone);
       if (liveUsers(db).some((u) => u.username === username)) fail(ERROR_CODE.USER_USERNAME_TAKEN, `username taken: ${username}`);
       if (liveUsers(db).some((u) => u.phone === phone)) fail(ERROR_CODE.USER_PHONE_TAKEN, `phone taken: ${phone}`);
+      // D12 修订：不可创建新超管账号（超管角色仅种子账户持有，只能由超管切换职位关联）——先于可分配角色校验给出明确 8043
+      if (Array.isArray(a.roleIds) && a.roleIds.includes(SUPERADMIN_ROLE_ID)) {
+        fail(ERROR_CODE.SUPERADMIN_POLICY_VIOLATION, "cannot create superadmin account");
+      }
       const roleIds = readAssignableRoles(ctx.user, db, a.roleIds);
       // D12：可选关联待办员工（领导在账户新建页从 accountLinkRequests 下拉选择）
       let linkedEmployee: Employee | undefined;
@@ -977,6 +981,10 @@ export function createEngineService(
         const emp = db.employees.find((e) => e.id === rawEmployeeId);
         if (!emp || emp.userId !== null || emp.workStatus === "resigned" || emp.approvalId !== null) {
           fail(ERROR_CODE.ACCOUNT_LINK_INVALID, `invalid employee to link: ${rawEmployeeId}`, rawEmployeeId);
+        }
+        const empPos = db.positions.find((p) => p.id === emp.positionId);
+        if (empPos && (empPos.rank === 4 || empPos.roleId === SUPERADMIN_ROLE_ID)) {
+          fail(ERROR_CODE.SUPERADMIN_POLICY_VIOLATION, `cannot create superadmin account for position: ${empPos.id}`, emp.id);
         }
         const pending = db.accountLinkRequests.find((r) => r.employeeId === emp.id);
         const isSuper = ctx.user.permissions.includes("*");
@@ -1046,6 +1054,12 @@ export function createEngineService(
       const phone = readPhone(a.phone);
       if (liveUsers(db).some((u) => u.id !== user.id && u.phone === phone)) fail(ERROR_CODE.USER_PHONE_TAKEN, `phone taken: ${phone}`);
       const roleIds = readAssignableRoles(ctx.user, db, a.roleIds);
+      // D12 修订：超管角色不可转授给其他账户，也不可从现有超管账户移除（保持唯一超管账户稳定）
+      const hadSuper = user.roleIds.includes(SUPERADMIN_ROLE_ID);
+      const hasSuper = roleIds.includes(SUPERADMIN_ROLE_ID);
+      if (hadSuper !== hasSuper) {
+        fail(ERROR_CODE.SUPERADMIN_POLICY_VIOLATION, hadSuper ? "cannot remove superadmin role" : "cannot grant superadmin role", user.id);
+      }
       user.displayName = a.displayName.trim();
       user.phone = phone;
       user.roleIds = roleIds;
@@ -1221,8 +1235,10 @@ export function createEngineService(
       const createDraft = audit.op === "create" && a.pass ? audit.data : null;
       if (createDraft) {
         const position = db.positions.find((p) => p.id === createDraft.positionId);
+        // D12 修订：超管档职位（厂长）不自动建号，跳过手机号占用预检
+        const isSuperPosition = position !== undefined && (position.rank === 4 || position.roleId === SUPERADMIN_ROLE_ID);
         const role = position?.roleId ? db.roles.find((r) => r.id === position.roleId && !r.deleted) : undefined;
-        if (role && liveUsers(db).some((u) => u.phone === createDraft.phone)) {
+        if (!isSuperPosition && role && liveUsers(db).some((u) => u.phone === createDraft.phone)) {
           fail(ERROR_CODE.USER_PHONE_TAKEN, `phone taken when auto-creating account: ${createDraft.phone}`);
         }
       }
@@ -1238,18 +1254,22 @@ export function createEngineService(
       }
       if (a.pass && audit.op === "create" && audit.data) {
         // D12：入职账号联动——职位已关联角色 → 自动建号（拼音用户名 + 冲突序号）；
-        // 未关联角色 → 沿 leaderId 向上找有 SYS 权限的领导写待办并通知（由领导手动建号关联）
+        // 未关联角色 → 沿 leaderId 向上找有 SYS 权限的领导写待办并通知（由领导手动建号关联）；
+        // D12 修订：超管档职位（厂长）不自动建号、不写待办（超管账号不可新建，只能由超管自行切换职位关联）
         const position = db.positions.find((p) => p.id === emp.positionId);
+        const isSuperPosition = position !== undefined && (position.rank === 4 || position.roleId === SUPERADMIN_ROLE_ID);
         const role = position?.roleId ? db.roles.find((r) => r.id === position.roleId && !r.deleted) : undefined;
-        if (role) {
-          const user = createAutoAccount(db, emp, role.id, at);
-          emp.userId = user.id;
-          result.autoAccount = { userId: user.id, username: user.username };
-        } else {
-          const leaderUserId = resolveAccountLinkLeaderUserId(db, emp);
-          if (leaderUserId !== "") {
-            appendAccountLinkRequest(db, leaderUserId, emp.id, at);
-            result.needAccountLink = { leaderUserId, employeeId: emp.id };
+        if (!isSuperPosition) {
+          if (role) {
+            const user = createAutoAccount(db, emp, role.id, at);
+            emp.userId = user.id;
+            result.autoAccount = { userId: user.id, username: user.username };
+          } else {
+            const leaderUserId = resolveAccountLinkLeaderUserId(db, emp);
+            if (leaderUserId !== "") {
+              appendAccountLinkRequest(db, leaderUserId, emp.id, at);
+              result.needAccountLink = { leaderUserId, employeeId: emp.id };
+            }
           }
         }
       }

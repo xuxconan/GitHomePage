@@ -454,13 +454,18 @@ describe("账户新建/编辑页", () => {
     wrapper.unmount();
   });
 
-  it("角色复选框只列可管理的角色（query.list(\"roles\") 返回项），可多选", async () => {
+  it("角色复选框只列可管理的角色（query.list(\"roles\") 返回项），可多选；超管角色不提供（不可新建/转授）", async () => {
+    vi.mocked(apis.QueryRoles).mockResolvedValue({
+      code: 0,
+      data: [...MOCK_ROLES, { id: "role-superadmin", name: "超级管理员", level: 9, permissions: ["*"], dataScope: "all", deleted: false, createdAt: 1700000002000, updatedAt: 1700000002000 }],
+    });
     const { wrapper } = await mountCreate();
     const labels = wrapper.findAll(".sys-account__role").map((l) => l.text());
     expect(labels).toHaveLength(2);
     expect(labels[0]).toContain("ERP 管理员");
     expect(labels[0]).toContain("管理层 · 2 级");
     expect(labels[1]).toContain("ERP 专员");
+    expect(labels.some((l) => l.includes("超级管理员"))).toBe(false);
 
     const boxes = wrapper.findAll(".sys-account__role input");
     await boxes[0]!.setValue(true);

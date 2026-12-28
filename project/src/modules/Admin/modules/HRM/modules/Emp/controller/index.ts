@@ -32,7 +32,7 @@ import Model from "./model";
 const PHONE_PATTERN = /^1[3-9]\d{9}$/;
 
 /** 职位档位 → 文案（rank 1 基层 / 2 主任 / 3 管理员，H1 用户裁决三档） */
-export const RANK_TEXT: Readonly<Record<number, string>> = { 1: "基层", 2: "主任", 3: "管理员" };
+export const RANK_TEXT: Readonly<Record<number, string>> = { 1: "基层", 2: "主任", 3: "管理员", 4: "超管" };
 
 /** 审批权限点（D10 职责分离）：待审批队列的装载与展示条件 */
 const AUDIT_PERMISSION = "emp:audit";

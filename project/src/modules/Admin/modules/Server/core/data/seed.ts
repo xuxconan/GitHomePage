@@ -299,9 +299,9 @@ export function buildSeedDb(): FactoryDb {
       department("DEP-07", "仓储部", "DEP-01"),
       department("DEP-08", "人事部", "DEP-01"),
     ],
-    // ── 职位（叶子；rank：1 基层 / 2 主任 / 3 管理员）──
+    // ── 职位（叶子；rank：1 基层 / 2 主任 / 3 管理员 / 4 超管（厂长档））──
     positions: [
-      position("POS-01", "厂长", "DEP-01", 3),
+      position("POS-01", "厂长", "DEP-01", 4),
       position("POS-02", "运营经理", "DEP-02", 3),
       position("POS-03", "采购管理员", "DEP-03", 3),
       position("POS-04", "采购主任", "DEP-03", 2),

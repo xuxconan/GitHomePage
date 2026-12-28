@@ -58,7 +58,7 @@ export const ERROR_CODE = {
   ECO_NO_CHANGE: 6003, // 与当前生效 BOM 相同，无实质变更（create 即拦 D31；submit 为基线漂移后巧合相同的兜底）
   ECO_BASELINE_DRIFT: 6004, // 变更基线已漂移（生效版本已变化），须重新提交（approve 校验；release 防御性复用，D30 后结构性不可达）
   // ── 7xxx 设备（预留：维护/恢复的占用互斥由转移表 1002 把关，暂无专用码）──
-  // ── 8xxx 认证·权限·人事·考勤·组织（v2.4 起段名由"认证会话"扩为"认证与权限"，D32~D37；D10 再扩"人事" 8025~8027；D11 再扩"考勤" 8028~8032；D12 再扩"组织" 8033~8042）──
+  // ── 8xxx 认证·权限·人事·考勤·组织（v2.4 起段名由"认证会话"扩为"认证与权限"，D32~D37；D10 再扩"人事" 8025~8027；D11 再扩"考勤" 8028~8032；D12 再扩"组织" 8033~8043）──
   AUTH_FAILED: 8001, // 登录信息不匹配（账号/密码/手机号，统一文案防枚举）
   LOGIN_FIELDS_INCOMPLETE: 8002, // 登录四要素字段不完整（服务端兜底）
   PHONE_FORMAT_INVALID: 8003, // 手机号格式不正确（服务端兜底）
@@ -98,12 +98,13 @@ export const ERROR_CODE = {
   DEPT_NAME_TAKEN: 8034, // 部门名称已存在
   ORG_SCOPE_FORBIDDEN: 8035, // 范围越权：账号角色未关联职位（只读），或目标部门/职位超出可操作范围
   DEPT_IN_USE: 8036, // 部门下存在子部门/职位/员工，不可删除
-  POS_FIELDS_INVALID: 8037, // 职位字段不合法（名称 1~30 字 / 部门 / 档位 1~3）
+  POS_FIELDS_INVALID: 8037, // 职位字段不合法（名称 1~30 字 / 部门 / 档位 1~4）
   POS_NAME_TAKEN: 8038, // 职位名称在同部门内已存在
   POS_IN_USE: 8039, // 职位下存在员工，不可删除
   POSITION_ROLE_TAKEN: 8040, // 职位或角色已被其他对象关联（1:1 关联，需先解除）
   SUPERADMIN_LINK_PROTECTED: 8041, // 超管关联受保护：不能取消超管关联 / 不能删除超管关联职位 / 非超管不可操作超管关联职位或角色
   ACCOUNT_LINK_INVALID: 8042, // 待关联员工无效（不存在/已有账户/已离职/无待办或非本人待办）
+  SUPERADMIN_POLICY_VIOLATION: 8043, // 超管规则：超管角色只能关联超管档（厂长）职位 / 超管档职位只能关联超管角色 / 不可新建或转授超管账号
   // ── 9xxx 短信 ──
   SMS_COOLDOWN: 9001, // 验证码发送冷却中（60s）
   SMS_INVALID: 9002, // 验证码错误/过期/已消费/尝试超限/uuid 不匹配
@@ -183,6 +184,7 @@ export const ERROR_MESSAGES: Readonly<Record<ErrorCodeValue, string>> = {
   [ERROR_CODE.POSITION_ROLE_TAKEN]: "该职位或角色已被其他对象关联，请先解除原关联",
   [ERROR_CODE.SUPERADMIN_LINK_PROTECTED]: "超管关联受保护：不可取消超管关联，其他管理员不可操作超管关联的职位或角色",
   [ERROR_CODE.ACCOUNT_LINK_INVALID]: "待关联员工无效（不存在、已有账户、已离职或不在您的待办中）",
+  [ERROR_CODE.SUPERADMIN_POLICY_VIOLATION]: "超管规则限制：超管角色只能关联超管档（厂长）职位，不可新建或转授超管账号",
   [ERROR_CODE.NO_SESSION]: "请先登录",
   [ERROR_CODE.UNKNOWN_RESOURCE]: "不支持的查询类型",
   [ERROR_CODE.USER_FIELDS_INVALID]: "账户信息不合法：账号须为 3~20 位字母、数字或下划线，姓名必填",

@@ -110,9 +110,11 @@ const bindPositionOptions = computed(() => {
   const role = current.value;
   if (!role) return [] as Array<{ label: string; value: string }>;
   const allowed = new Set(controller.Scope?.positionIds ?? []);
+  const isSuperRole = role.id === "role-superadmin"; // D12 修订：超管角色只能关联 4 档（厂长档）职位
   return controller.Positions
     .filter((p) => {
       if (!allowed.has(p.id)) return false;
+      if (isSuperRole ? p.rank !== 4 : p.rank === 4) return false; // 超管↔超管档 双向限制
       if (p.roleId === role.id) return true; // 当前关联职位保留
       return p.roleId === null; // 未被其他角色关联
     })
@@ -250,7 +252,7 @@ onMounted(() => {
       <div v-if="current" class="doc-list__receive">
         <p class="doc-list__receive-line">
           角色与职位严格一对一关联（一个角色最多关联一个职位，一个职位最多关联一个角色）。
-          <template v-if="current.id === 'role-superadmin'">超管角色不可取消关联，只能更换关联职位。</template>
+          <template v-if="current.id === 'role-superadmin'">超管角色不可取消关联，只能在超管档（厂长）职位之间切换；且只能由超管本人操作。</template>
         </p>
         <label class="doc-list__receive-field">
           <span>关联职位</span>

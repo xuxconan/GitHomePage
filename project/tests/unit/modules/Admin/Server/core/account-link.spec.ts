@@ -162,6 +162,35 @@ describe("职位未关联角色 → 领导链查找 + 待办 + 通知（D12）",
   });
 });
 
+describe("新厂长入职不自动建号 + 不可新建超管账号（D12 修订）", () => {
+  it("超管档职位（POS-01 厂长）入职审批通过：不自动建号、不写待办、不发建号通知；user.create 不可分配超管角色", async () => {
+    const h = createTestCore();
+    const admin = await loginAs(h.core, SEED_ACCOUNTS.admin);
+    const created = await callAs(h.core, admin, "emp.create", {
+      ...baseArgs, name: "新厂长", pinyin: "xinchangzhang", phone: "13900009999",
+      deptId: "DEP-01", positionId: "POS-01", leaderId: null,
+    });
+    expect(created.body?.code).toBe(0);
+    const audit = await callAs(h.core, admin, "emp.audit", { id: "EE-0019", pass: true });
+    expect(audit.body?.code).toBe(0);
+    const data = audit.body!.data as Record<string, unknown>;
+    expect(data.autoAccount).toBeUndefined();
+    expect(data.needAccountLink).toBeUndefined();
+    expect(employeeOf(h, "EE-0019")).toMatchObject({ userId: null, positionId: "POS-01" });
+    expect(snapshot(h).users).toHaveLength(11); // 未新增账户
+    expect(snapshot(h).accountLinkRequests).toEqual([]); // 不写待办
+    expect(snapshot(h).notifications.filter((n) => n.title.includes("尚未关联角色"))).toEqual([]);
+
+    // 不可新建超管账号：user.create 带 role-superadmin → 8043
+    const createSuper = await callAs(h.core, admin, "user.create", {
+      username: "super2", password: "123456", displayName: "二号超管", phone: "13900008888",
+      roleIds: ["role-superadmin"],
+    });
+    expect(createSuper.body?.code).toBe(8043);
+    expect(snapshot(h).users).toHaveLength(11);
+  });
+});
+
 describe("员工手机号占用前置校验（D12）", () => {
   it("emp.create / emp.update 手机号与未删除账户冲突 → 8008 零副作用", async () => {
     const h = createTestCore();
