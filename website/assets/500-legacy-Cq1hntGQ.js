@@ -1,1 +1,0 @@
-(function(){System.register([`./index-legacy-DJS9lTVg.js`],function(e,t){var n,r;function i(e,t){return`500`}return{setters:[function(e){n=e.B}],execute:function(){r={},e(`default`,n(r,[[`render`,i]]))}}})})();
