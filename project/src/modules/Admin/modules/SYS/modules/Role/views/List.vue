@@ -42,6 +42,7 @@ const COLUMNS: DataTableColumn[] = [
   { key: "name", label: "角色名称" },
   { key: "levelGroup", label: "层级", width: 140 },
   { key: "dataScopeText", label: "数据范围", width: 100 },
+  { key: "positionText", label: "关联职位", width: 140 }, // D12：职位↔角色 1:1
   { key: "permissionCount", label: "权限数", width: 90, align: "right" },
   { key: "createdAtText", label: "创建时间", width: 150, sortable: true, sortField: "createdAt" },
 ];
@@ -52,6 +53,7 @@ const tableRows = computed(() =>
     ...role,
     levelGroup: controller.LevelGroupOf(role.level),
     dataScopeText: controller.DataScopeTextOf(role.dataScope),
+    positionText: controller.PositionTextOf(role.id),
     permissionCount: role.permissions.length,
     createdAtText: formatDateTime(role.createdAt),
   })),
@@ -99,6 +101,43 @@ function openDelete(): void {
   deleteVisible.value = true;
 }
 
+// ── 关联职位弹窗（D12）：候选=范围内且未被其他角色关联的职位；超管角色不可取消关联 ──
+const bindVisible = ref(false);
+const bindPositionId = ref("");
+const bindError = ref("");
+
+const bindPositionOptions = computed(() => {
+  const role = current.value;
+  if (!role) return [] as Array<{ label: string; value: string }>;
+  const allowed = new Set(controller.Scope?.positionIds ?? []);
+  return controller.Positions
+    .filter((p) => {
+      if (!allowed.has(p.id)) return false;
+      if (p.roleId === role.id) return true; // 当前关联职位保留
+      return p.roleId === null; // 未被其他角色关联
+    })
+    .map((p) => ({ label: `${p.name}（${p.id}）`, value: p.id }));
+});
+
+function openBind(): void {
+  if (!current.value) return;
+  bindError.value = "";
+  bindPositionId.value = controller.PositionOfRole(current.value.id)?.id ?? "";
+  bindVisible.value = true;
+}
+
+async function submitBind(): Promise<void> {
+  if (!current.value) return;
+  const error = await controller.BindPosition(current.value.id, bindPositionId.value === "" ? null : bindPositionId.value);
+  if (error) {
+    bindError.value = error;
+    return;
+  }
+  showToast("角色关联职位已更新", "info");
+  bindVisible.value = false;
+  drawerVisible.value = false;
+}
+
 /** 确认删除：成功 Toast（info）并关闭弹窗与抽屉；失败就地显示 */
 async function submitDelete(): Promise<void> {
   if (!current.value) return;
@@ -115,6 +154,7 @@ async function submitDelete(): Promise<void> {
 onMounted(() => {
   void controller.LoadRoles();
   void controller.LoadPermissions();
+  void controller.LoadAssociationContext(); // D12：关联职位列/候选
 });
 </script>
 
@@ -156,6 +196,7 @@ onMounted(() => {
           <div><dt>角色名称</dt><dd>{{ current.name }}</dd></div>
           <div><dt>层级</dt><dd>{{ controller.LevelTextOf(current.level) }}</dd></div>
           <div><dt>数据范围</dt><dd>{{ controller.DataScopeTextOf(current.dataScope) }}</dd></div>
+          <div><dt>关联职位</dt><dd>{{ controller.PositionTextOf(current.id) }}</dd></div>
           <div><dt>权限数</dt><dd>{{ current.permissions.length }}</dd></div>
           <div><dt>创建时间</dt><dd>{{ formatDateTime(current.createdAt) }}</dd></div>
         </dl>
@@ -176,6 +217,7 @@ onMounted(() => {
 
         <div class="doc-list__ops" :class="{ 'is-acting': controller.Acting }">
           <button v-perm="'role:edit'" class="doc-list__op" type="button" :disabled="controller.Acting" @click="editRole">编辑</button>
+          <button v-perm="'dept:manage'" class="doc-list__op" type="button" :disabled="controller.Acting" @click="openBind">关联职位</button>
           <button v-perm="'role:delete'" class="doc-list__op is-danger" type="button" :disabled="controller.Acting" @click="openDelete">删除角色</button>
         </div>
       </template>
@@ -194,6 +236,30 @@ onMounted(() => {
           确认删除角色 <b>{{ current.name }}</b>？删除后不可恢复；仍被账户引用的角色不能删除。
         </p>
         <p v-if="deleteError" class="doc-list__receive-error">{{ deleteError }}</p>
+      </div>
+    </FormDialog>
+
+    <FormDialog
+      :model-value="bindVisible"
+      :title="current ? `关联职位 · ${current.name}` : '关联职位'"
+      confirm-text="保存关联"
+      :busy="controller.Acting"
+      @update:model-value="(v: boolean) => { if (!v) bindVisible = false; }"
+      @confirm="submitBind"
+    >
+      <div v-if="current" class="doc-list__receive">
+        <p class="doc-list__receive-line">
+          角色与职位严格一对一关联（一个角色最多关联一个职位，一个职位最多关联一个角色）。
+          <template v-if="current.id === 'role-superadmin'">超管角色不可取消关联，只能更换关联职位。</template>
+        </p>
+        <label class="doc-list__receive-field">
+          <span>关联职位</span>
+          <select v-model="bindPositionId" aria-label="关联职位">
+            <option v-if="current.id !== 'role-superadmin'" value="">不关联</option>
+            <option v-for="o in bindPositionOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
+          </select>
+        </label>
+        <p v-if="bindError" class="doc-list__receive-error">{{ bindError }}</p>
       </div>
     </FormDialog>
   </main>

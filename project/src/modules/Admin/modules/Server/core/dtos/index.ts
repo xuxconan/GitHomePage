@@ -164,7 +164,7 @@ export interface DeptCreateArgs {
 export interface DeptUpdateArgs {
   id: string;
   name: string;
-  parentId: string;
+  parentId: string | null; // 根部门可保持 null（仅改名）
 }
 export interface PosCreateArgs {
   name: string;

@@ -80,7 +80,14 @@ onMounted(() => {
       @row-click="openRow"
     >
       <template #actions>
-        <button v-perm="'leave:apply'" class="doc-list__new" type="button" @click="goApply">发起请假</button>
+        <!-- D12：未配置直属领导的员工（含超管/厂长）隐藏发起请假（菜单由服务端 auth.menus 同步隐藏） -->
+        <button
+          v-if="controller.Profile && controller.Profile.leaderId !== ''"
+          v-perm="'leave:apply'"
+          class="doc-list__new"
+          type="button"
+          @click="goApply"
+        >发起请假</button>
       </template>
       <template #cell-status="{ value }">
         <StatusBadge :status="String(value)" :map="STATUS_META" />

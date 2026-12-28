@@ -5,14 +5,14 @@
 //（8016~8022），是最终防线。
 import AdminController from "../../../../../controller";
 
-import type { BusinessResult, DataScope, PermissionDef, Role } from "../../../../Server/core";
+import type { BusinessResult, DataScope, DeptScope, PermissionDef, Position, Role } from "../../../../Server/core";
 
 import { CurrentUser } from "../../../../Login/apis";
 
 import Model from "./model";
 import type { PermissionNode } from "./model";
 
-import { CreateRole, DeleteRole, QueryPermissions, QueryRoles, UpdateRole } from "../apis";
+import { BindRolePosition, CreateRole, DeleteRole, QueryDeptScopes, QueryPermissions, QueryPositions, QueryRoles, UpdateRole } from "../apis";
 
 export type { PermissionNode };
 
@@ -53,6 +53,8 @@ class Controller {
   Acting = Model.Inst.Acting;
   Error = Model.Inst.Error;
   Permissions = Model.Inst.Permissions;
+  Positions = Model.Inst.Positions;
+  Scope = Model.Inst.Scope;
   PermissionTree = Model.Inst.PermissionTree;
   RoleName = Model.Inst.RoleName;
   RoleLevel = Model.Inst.RoleLevel;
@@ -84,6 +86,8 @@ class Controller {
     this.Loading = false;;
     this.Acting = false;;
     this.Error = "";;
+    this.Positions = [];;
+    this.Scope = null;;
     this.Permissions = [];;
     this.PermissionTree = [];;
     this.RoleName = "";;
@@ -93,6 +97,42 @@ class Controller {
     this.Submitting = false;;
     this.CreateError = "";;
     this.lastSort = undefined;
+  }
+
+  /** 关联上下文装载（D12）：职位列表 + 部门管理范围（角色页"关联职位"列/候选） */
+  async LoadAssociationContext(): Promise<void> {
+    const [positions, scopes] = await Promise.all([QueryPositions(), QueryDeptScopes()]);
+    if (positions.code === 0) this.Positions = positions.data as Position[];
+    if (scopes.code === 0) {
+      const rows = scopes.data as DeptScope[];
+      this.Scope = rows[0] ?? null;
+    }
+  }
+
+  /** 角色当前关联的职位（未关联返回 undefined） */
+  PositionOfRole(roleId: string): Position | undefined {
+    return this.Positions.find((p) => p.roleId === roleId);
+  }
+
+  /** 关联职位名（未关联返回 —） */
+  PositionTextOf(roleId: string): string {
+    return this.PositionOfRole(roleId)?.name ?? "—";
+  }
+
+  /** 角色侧绑定/取消职位（D12）：成功后重查角色 + 关联上下文；返回错误文案 */
+  async BindPosition(roleId: string, positionId: string | null): Promise<string> {
+    this.Acting = true;
+    this.Error = "";
+    try {
+      const result = await BindRolePosition(roleId, positionId);
+      const msg = this.MessageOf(result);
+      if (msg) return msg;
+      await this.reload();
+      await this.LoadAssociationContext();
+      return "";
+    } finally {
+      this.Acting = false;
+    }
   }
 
   /** 业务结果 → 用户文案（0 = 无错误） */

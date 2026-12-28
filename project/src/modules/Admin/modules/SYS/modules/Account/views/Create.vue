@@ -26,6 +26,7 @@ async function loadForm(): Promise<void> {
   // 可选角色（复选框选项）与账户列表（编辑回填的数据源）一次并行拉取
   const tasks: Promise<void>[] = [controller.LoadRoles()];
   const id = editId.value;
+  if (id === null) tasks.push(controller.LoadPendingLinks()); // D12：新建页关联员工待办下拉
   if (id !== null) {
     // 编辑模式：先拉列表再按 id 回填（账户快照来自 query.list，服务端只返回可管理对象）
     tasks.push(controller.LoadAccounts().then(() => {
@@ -102,6 +103,25 @@ watch(editId, (id, prev) => {
           aria-label="手机号"
         />
       </label>
+
+      <!-- 关联员工（D12）：仅新建；下拉来自发给当前领导的待关联员工待办，选中自动回填姓名/手机号 -->
+      <label v-if="!isEdit" class="doc-create__field">
+        <span class="doc-create__label">关联员工</span>
+        <select
+          class="doc-create__input"
+          :value="controller.LinkedEmployeeId"
+          aria-label="关联员工"
+          @change="controller.SelectPendingEmployee(($event.target as HTMLSelectElement).value)"
+        >
+          <option value="">不关联</option>
+          <option v-for="p in controller.PendingLinks" :key="p.id" :value="p.employeeId">
+            {{ p.employeeName }}（{{ p.employeeNo }} · {{ p.positionName }}）
+          </option>
+        </select>
+      </label>
+      <p v-if="!isEdit && controller.PendingLinks.length > 0" class="doc-create__hint">
+        待关联员工来自发给您的通知待办；关联成功后该待办移除，并回写员工档案的账户关联。
+      </p>
 
       <!-- 初始密码仅新建：编辑模式不提供改密（改密走列表页"重置密码"） -->
       <label v-if="!isEdit" class="doc-create__field">

@@ -91,6 +91,9 @@ const ERP_ADMIN: SessionUser = {
 vi.mock("@/modules/Admin/modules/SYS/modules/Role/apis", () => ({
   QueryRoles: vi.fn(),
   QueryPermissions: vi.fn(),
+  QueryPositions: vi.fn(),
+  QueryDeptScopes: vi.fn(),
+  BindRolePosition: vi.fn(),
   CreateRole: vi.fn(),
   UpdateRole: vi.fn(),
   DeleteRole: vi.fn(),
@@ -110,6 +113,8 @@ function loginAs(user: SessionUser): void {
 function restubApis(): void {
   vi.mocked(apis.QueryRoles).mockResolvedValue({ code: 0, data: MOCK_ROLES });
   vi.mocked(apis.QueryPermissions).mockResolvedValue({ code: 0, data: MOCK_PERMISSIONS });
+  vi.mocked(apis.QueryPositions).mockResolvedValue({ code: 0, data: [] });
+  vi.mocked(apis.QueryDeptScopes).mockResolvedValue({ code: 0, data: [] });
   vi.mocked(apis.CreateRole).mockResolvedValue({ code: 0, data: { id: "ROLE-0001" } });
   vi.mocked(apis.UpdateRole).mockResolvedValue({ code: 0, data: { id: "role-erp-clerk" } });
   vi.mocked(apis.DeleteRole).mockResolvedValue({ code: 0, data: { id: "role-erp-admin" } });

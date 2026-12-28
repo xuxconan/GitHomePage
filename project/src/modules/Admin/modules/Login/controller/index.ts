@@ -21,6 +21,7 @@ import OplogController from "../../SYS/modules/Oplog/controller";
 import EssWorkbenchController from "../../ESS/modules/Workbench/controller";
 import EssNotifController from "../../ESS/modules/Notif/controller";
 import EssLeaveController from "../../ESS/modules/Leave/controller";
+import DeptController from "../../SYS/modules/Dept/controller";
 import { startLeaveSync } from "../../ESS/modules/Leave/sync";
 import EmpController from "../../HRM/modules/Emp/controller";
 import TwinController from "../../DTWIN/modules/Screen/controller";
@@ -149,6 +150,7 @@ class Controller {
     EcoController.Inst.Reset();
     ProductController.Inst.Reset();
     AccountController.Inst.Reset();
+    DeptController.Inst.Reset(); // D12：部门管理域数据态归零
     RoleController.Inst.Reset();
     PermissionController.Inst.Reset();
     TxmonController.Inst.Reset(); // 交易监控(S2):聚合快照归零

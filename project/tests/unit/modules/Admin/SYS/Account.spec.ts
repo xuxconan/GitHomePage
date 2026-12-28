@@ -43,6 +43,7 @@ const MOCK_ACCOUNTS: AccountRow[] = [
 vi.mock("@/modules/Admin/modules/SYS/modules/Account/apis", () => ({
   QueryAccounts: vi.fn(),
   QueryRoles: vi.fn(),
+  QueryAccountLinkRequests: vi.fn(),
   CreateUser: vi.fn(),
   UpdateUser: vi.fn(),
   ResetUserPassword: vi.fn(),
@@ -61,6 +62,7 @@ import { CurrentUser } from "@/modules/Admin/modules/Login/apis";
 function restubApis(): void {
   vi.mocked(apis.QueryAccounts).mockResolvedValue({ code: 0, data: MOCK_ACCOUNTS });
   vi.mocked(apis.QueryRoles).mockResolvedValue({ code: 0, data: MOCK_ROLES });
+  vi.mocked(apis.QueryAccountLinkRequests).mockResolvedValue({ code: 0, data: [] });
   vi.mocked(apis.CreateUser).mockResolvedValue({ code: 0, data: { id: "U-011" } });
   vi.mocked(apis.UpdateUser).mockResolvedValue({ code: 0, data: { id: "U-003" } });
   vi.mocked(apis.ResetUserPassword).mockResolvedValue({ code: 0, data: { id: "U-003", password: "135790" } });

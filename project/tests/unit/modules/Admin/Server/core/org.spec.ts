@@ -93,6 +93,16 @@ describe("部门管理（D12）", () => {
     expect((await callAs(h.core, zhou, "dept.delete", { id: "DEP-03" })).body?.code).toBe(ERROR_CODE.ORG_SCOPE_FORBIDDEN);
   });
 
+  it("根部门仅改名：parentId 保持 null 合法；非根部门传 null 判 8033", async () => {
+    const h = createTestCore();
+    const admin = await loginAs(h.core, SEED_ACCOUNTS.admin);
+    expect((await callAs(h.core, admin, "dept.update", { id: "DEP-01", name: "庐州智造集团", parentId: null })).body?.code).toBe(0);
+    expect(deptOf(h, "DEP-01")).toMatchObject({ name: "庐州智造集团", parentId: null });
+    expect((await callAs(h.core, admin, "dept.update", { id: "DEP-04", name: "制造部", parentId: null })).body?.code).toBe(
+      ERROR_CODE.DEPT_FIELDS_INVALID,
+    );
+  });
+
   it("权限：无 dept:manage 的角色（人事专员）→ 1001；未关联职位的账号只读 8035", async () => {
     const h = createTestCore();
     const su = await loginAs(h.core, SEED_ACCOUNTS.hrAssistant); // 无 SYS 管理权限

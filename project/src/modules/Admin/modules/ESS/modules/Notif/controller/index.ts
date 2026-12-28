@@ -25,6 +25,7 @@ export const REF_ROUTES: Readonly<Record<string, { route: string; perm: string; 
   eco: { route: "plm-eco-list", perm: "eco:list", label: "去变更单列表" },
   user: { route: "sys-account-list", perm: "user:list", label: "去账户列表" },
   leave: { route: "ess-leave-list", perm: "leave:list", label: "去请假单列表" }, // D11：请假单通知跳转
+  employeeAccount: { route: "sys-account-create", perm: "user:create", label: "去新建账户" }, // D12：待关联员工通知跳转
 };
 
 class Controller {

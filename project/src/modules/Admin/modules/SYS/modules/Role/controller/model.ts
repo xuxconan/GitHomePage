@@ -2,7 +2,7 @@
 // 列表 / 新建（兼编辑）两页共用本 Model（同 ERP 域 List/Create 共用模式）。
 import { reactive } from "vue";
 
-import type { DataScope, PermissionDef, Role } from "../../../../Server/core";
+import type { DataScope, DeptScope, PermissionDef, Position, Role } from "../../../../Server/core";
 
 /** 权限树节点（呈现层派生，d7 §4.4）：目录行按 parent 组装成三级树（系统 → 业务域 → 权限点）——
  *  树不是第二份数据，节点直接持有目录行；列表抽屉的权限清单与新建/编辑页的权限树编辑器共用 */
@@ -20,6 +20,10 @@ type IModelProps = {
   acting: boolean;
   /** 列表查询/命令错误文案（业务码 → ERROR_MESSAGES，C14） */
   error: string;
+  /** 职位列表（D12：关联职位列/候选；positions 登录态） */
+  positions: Position[];
+  /** 当前账号部门管理范围（D12：self-scope；关联职位候选范围与超管特例） */
+  scope: DeptScope | null;
   /** 权限目录扁平数组（query.list("permissions")，顺序即树的先序） */
   permissions: PermissionDef[];
   /** 权限树（controller 按 parent 组装；抽屉权限清单 + 权限树编辑器共用） */
@@ -51,6 +55,8 @@ class Model {
       loading: false,
       acting: false,
       error: "",
+      positions: [],
+      scope: null,
       permissions: [],
       permissionTree: [],
       roleName: "",

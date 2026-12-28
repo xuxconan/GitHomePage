@@ -187,6 +187,13 @@ describe("ESS 请假单列表页（D11）", () => {
     c.Profile = null;
   });
 
+  it("未配置直属领导（超管/厂长）隐藏「发起请假」按钮（D12）", async () => {
+    vi.mocked(apis.QueryLeaveProfile).mockResolvedValue({ code: 0, data: [{ ...LEADER_PROFILE, leaderId: "", leaderName: "" }] });
+    const { wrapper } = await mountAt(List, "/admin/ess/leave/list");
+    expect(wrapper.find(".doc-list__new").exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it("渲染本人及下级请假单；可审批行点击进审批页，不可审批行打开详情抽屉；发起请假跳申请页", async () => {
     // 注意：页面控制器的 profile 由页面 LoadOverview 装载（LEADER_PROFILE：何敏，是 PENDING_REQ 的直属领导）
     const { wrapper, router } = await mountAt(List, "/admin/ess/leave/list");

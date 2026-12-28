@@ -12,11 +12,13 @@ import Model from "./model";
 import {
   CreateUser,
   DeleteUser,
+  QueryAccountLinkRequests,
   QueryAccounts,
   QueryRoles,
   ResetUserPassword,
   RevealUserPassword,
   UpdateUser,
+  type AccountLinkRow,
   type AccountRow,
 } from "../apis";
 
@@ -44,6 +46,8 @@ class Controller {
   Revealing = Model.Inst.Revealing;
   Error = Model.Inst.Error;
   Roles = Model.Inst.Roles;
+  PendingLinks = Model.Inst.PendingLinks;
+  LinkedEmployeeId = Model.Inst.LinkedEmployeeId;
   Username = Model.Inst.Username;
   DisplayName = Model.Inst.DisplayName;
   Phone = Model.Inst.Phone;
@@ -77,6 +81,8 @@ class Controller {
     this.Revealing = false;;
     this.Error = "";;
     this.Roles = [];;
+    this.PendingLinks = [];;
+    this.LinkedEmployeeId = "";;
     this.Username = "";;
     this.DisplayName = "";;
     this.Phone = "";;
@@ -155,7 +161,25 @@ class Controller {
     this.Phone = "";
     this.Password = "";
     this.RoleIds = [];
+    this.PendingLinks = [];
+    this.LinkedEmployeeId = "";
     this.CreateError = "";
+  }
+
+  /** 装载当前领导的待关联员工待办（D12，self-scope；新建页"关联员工"下拉） */
+  async LoadPendingLinks(): Promise<void> {
+    const result = await QueryAccountLinkRequests();
+    if (result.code === 0) this.PendingLinks = result.data as AccountLinkRow[];
+  }
+
+  /** 选择待关联员工（D12）：自动回填姓名与手机号（可继续手改） */
+  SelectPendingEmployee(employeeId: string): void {
+    this.LinkedEmployeeId = employeeId;
+    if (employeeId === "") return;
+    const row = this.PendingLinks.find((p) => p.employeeId === employeeId);
+    if (!row) return;
+    this.DisplayName = row.employeeName;
+    this.Phone = row.phone;
   }
 
   /** 编辑模式装载：按 id 回填表单（Create 页 query.id，同 ERP D21）；账号只读不改；找不到返回 false */
@@ -198,9 +222,13 @@ class Controller {
       const displayName = this.DisplayName.trim();
       const phone = this.Phone.trim();
       const roleIds = [...this.RoleIds];
+      const linkedEmployeeId = this.LinkedEmployeeId;
       const result = editId
         ? await UpdateUser({ id: editId, displayName, phone, roleIds })
-        : await CreateUser({ username: this.Username.trim(), password: this.Password, displayName, phone, roleIds });
+        : await CreateUser({
+          username: this.Username.trim(), password: this.Password, displayName, phone, roleIds,
+          ...(linkedEmployeeId !== "" ? { employeeId: linkedEmployeeId } : {}),
+        });
       if (result.code !== 0) return { error: this.MessageOf(result) };
       return result.data as { id: string };
     } finally {

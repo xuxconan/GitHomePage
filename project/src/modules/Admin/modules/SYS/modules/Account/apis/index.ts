@@ -1,11 +1,12 @@
 // 账户域业务 API（MVC apis 层，D7）：query.list（accounts / roles）+ user.create/update/resetPassword/delete。
 // 管理范围全部在服务端（D32 全覆盖规则）：accounts / roles 只返回操作者可管理的对象，客户端不做范围判断。
-import type { Role, User, UserCreateArgs, UserRevealPasswordData, UserResetPasswordData, UserUpdateArgs } from "../../../../Server/core";
+import type { AccountLinkRow, Role, User, UserCreateArgs, UserRevealPasswordData, UserResetPasswordData, UserUpdateArgs } from "../../../../Server/core";
 import { transportStub } from "../../../../../stub";
 
 /** 账户列表行（query.list("accounts")，D35）：User 去掉 passwordHash 与 passwordCipher（凭据脱敏，C13/D39——
  *  密码明文只能经超管专属命令 user.revealPassword 单条取回）+ 派生的账户层级（不落库，无角色为 0） */
 export type AccountRow = Omit<User, "passwordHash" | "passwordCipher"> & { level: number };
+export type { AccountLinkRow } from "../../../../Server/core";
 
 /** 账户列表（需 user:list；创建时间服务端排序，D24） */
 export function QueryAccounts(sort?: { field: "createdAt"; order: "asc" | "desc" }) {
@@ -40,4 +41,9 @@ export function RevealUserPassword(id: string) {
 /** 删除账户（软删除，D33）：删除后不可登录，名下单据与审计字段保留 */
 export function DeleteUser(id: string) {
   return transportStub.request<{ id: string }>("user.delete", { id });
+}
+
+/** 当前领导的待关联员工待办（D12，self-scope）：账户新建页"关联员工"下拉数据源 */
+export function QueryAccountLinkRequests() {
+  return transportStub.request<AccountLinkRow[]>("query.list", { resource: "accountLinkRequests" });
 }

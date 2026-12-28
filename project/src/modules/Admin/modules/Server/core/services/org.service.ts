@@ -59,14 +59,20 @@ export function updateDept(db: FactoryDb, ctx: CommandContext, args: unknown): {
   if (!dept) fail(ERROR_CODE.NOT_FOUND, `department not found: ${idOf(a)}`, idOf(a));
   if (!scope.deptIds.includes(dept.id)) fail(ERROR_CODE.ORG_SCOPE_FORBIDDEN, `department out of scope: ${dept.id}`);
   const name = readOrgName(a.name, ERROR_CODE.DEPT_FIELDS_INVALID);
-  const parentId = a.parentId;
-  if (typeof parentId !== "string" || !db.departments.some((d) => d.id === parentId)) {
-    fail(ERROR_CODE.DEPT_FIELDS_INVALID, `invalid parent department: ${String(parentId)}`);
-  }
-  if (!scope.deptIds.includes(parentId)) fail(ERROR_CODE.ORG_SCOPE_FORBIDDEN, `parent out of scope: ${parentId}`);
-  // 成环拦截：新上级不能是自身或自身后代
-  if (parentId === dept.id || deptSubtreeIds(db, dept.id).includes(parentId)) {
-    fail(ERROR_CODE.DEPT_FIELDS_INVALID, `department cycle: ${dept.id} -> ${parentId}`);
+  // 根部门（parentId 上为 null 的现有根）可只改名保持 parentId=null；其余必须指定存在且在范围内的上级部门
+  let parentId: string | null;
+  if (a.parentId === null && dept.parentId === null) {
+    parentId = null;
+  } else {
+    if (typeof a.parentId !== "string" || !db.departments.some((d) => d.id === a.parentId)) {
+      fail(ERROR_CODE.DEPT_FIELDS_INVALID, `invalid parent department: ${String(a.parentId)}`);
+    }
+    parentId = a.parentId as string;
+    if (!scope.deptIds.includes(parentId)) fail(ERROR_CODE.ORG_SCOPE_FORBIDDEN, `parent out of scope: ${parentId}`);
+    // 成环拦截：新上级不能是自身或自身后代
+    if (parentId === dept.id || deptSubtreeIds(db, dept.id).includes(parentId)) {
+      fail(ERROR_CODE.DEPT_FIELDS_INVALID, `department cycle: ${dept.id} -> ${parentId}`);
+    }
   }
   if (db.departments.some((d) => d.id !== dept.id && d.name === name)) {
     fail(ERROR_CODE.DEPT_NAME_TAKEN, `department name taken: ${name}`);

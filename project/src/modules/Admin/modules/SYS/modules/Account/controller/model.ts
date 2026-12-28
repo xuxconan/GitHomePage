@@ -4,7 +4,7 @@ import { reactive } from "vue";
 
 import type { Role } from "../../../../Server/core";
 
-import type { AccountRow } from "../apis";
+import type { AccountLinkRow, AccountRow } from "../apis";
 
 type IModelProps = {
   /** 账户列表（服务端快照：只含操作者可管理的账户，命令成功后整体重查） */
@@ -19,6 +19,10 @@ type IModelProps = {
   error: string;
   /** 可选角色（服务端只返回操作者可管理的角色）：账户行角色名关联 + 新建/编辑页复选框选项 */
   roles: Role[];
+  /** 待关联员工待办（D12，self-scope）：新建账户页"关联员工"下拉选项 */
+  pendingLinks: AccountLinkRow[];
+  /** 新建账户页已选待关联员工 id（"" = 不关联） */
+  linkedEmployeeId: string;
   // ── 新建/编辑表单 ──
   username: string;
   displayName: string;
@@ -49,6 +53,8 @@ class Model {
       revealing: false,
       error: "",
       roles: [],
+      pendingLinks: [],
+      linkedEmployeeId: "",
       username: "",
       displayName: "",
       phone: "",

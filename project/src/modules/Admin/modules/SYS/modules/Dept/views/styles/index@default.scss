@@ -1,0 +1,163 @@
+// 部门管理页样式（D12）：列表骨架复用 doc-list；本文件承载部门树/职位表/弹窗表单私有样式；
+// 颜色一律消费主题变量（SYS 玫红 335° 主题），语义色除外。
+@use "../../../../../../styles/page.scss";
+
+.dept-page {
+  max-width: 960px;
+
+  &__readonly {
+    margin: 0 0 12px;
+    padding: 8px 12px;
+    border: 1px solid #d0a050; // 语义色 warning
+    border-radius: 4px;
+    color: #d0a050;
+    font-size: 13px;
+  }
+}
+
+.dept-hint {
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: var(--color-text-dim);
+  line-height: 1.6;
+}
+
+.dept-card {
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-card);
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+
+  &__title {
+    margin: 0;
+    font-size: 16px;
+    color: var(--color-text);
+  }
+}
+
+.dept-tree {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  &__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--color-border);
+
+    &:last-child {
+      border-bottom: none;
+    }
+  }
+
+  &__name {
+    font-size: 13px;
+    color: var(--color-text);
+  }
+
+  &__id {
+    margin-left: 6px;
+    font-size: 12px;
+    color: var(--color-text-dim);
+  }
+
+  &__ops {
+    display: flex;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+}
+
+.dept-table {
+  width: 100%;
+  border-collapse: collapse;
+
+  th,
+  td {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--color-border);
+    font-size: 13px;
+    text-align: left;
+    color: var(--color-text);
+  }
+
+  th {
+    color: var(--color-text-dim);
+    font-weight: 500;
+  }
+
+  &__row:last-child td {
+    border-bottom: none;
+  }
+
+  &__ops {
+    display: flex;
+    gap: 8px;
+  }
+}
+
+.dept-tag {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border: 1px solid #d0a050;
+  border-radius: 10px;
+  color: #d0a050;
+  font-size: 12px;
+}
+
+.dept-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  &__field {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+
+    span {
+      flex: 0 0 96px;
+      font-size: 13px;
+      color: var(--color-text-dim);
+    }
+
+    input,
+    select {
+      flex: 1;
+      min-width: 0;
+      padding: 7px 10px;
+      border: 1px solid var(--color-border);
+      border-radius: 4px;
+      background: var(--color-bg-soft);
+      color: var(--color-text);
+      font-size: 13px;
+
+      &:focus {
+        outline: none;
+        border-color: var(--color-accent);
+      }
+    }
+  }
+
+  &__error {
+    margin: 0;
+    font-size: 12px;
+    color: #d06666; // 语义色 danger
+  }
+}
+
+.doc-list__line-btn.is-danger:hover:not(:disabled) {
+  border-color: #d06666;
+  color: #d06666;
+}
