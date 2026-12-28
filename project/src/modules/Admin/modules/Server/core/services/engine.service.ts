@@ -49,6 +49,12 @@ import {
   updateDept,
   updatePos,
 } from "./org.service";
+import {
+  appendAccountLinkRequest,
+  completeAccountLink,
+  createAutoAccount,
+  resolveAccountLinkLeaderUserId,
+} from "./account-link.service";
 import type { RoadGraph } from "./roadnet";
 
 type CommandHandler = (ctx: CommandContext, args: unknown, db: FactoryDb) => unknown;
@@ -949,7 +955,7 @@ export function createEngineService(
     // 主数据无状态机：不占转移表；目标定位与管理范围校验（D32 全覆盖规则）由 dispatch 按 TARGET_RESOURCE.manage 统一执行
     "user.create": (ctx, args, db) => {
       // 散列前置（D36）：明文密码经认证控制器散列后才进总线（密码策略也在散列前校验），这里只收 passwordHash 与密码密文 passwordCipher（D39）
-      const a = (args ?? {}) as { username?: unknown; passwordHash?: unknown; passwordCipher?: unknown; displayName?: unknown; phone?: unknown; roleIds?: unknown };
+      const a = (args ?? {}) as { username?: unknown; passwordHash?: unknown; passwordCipher?: unknown; displayName?: unknown; phone?: unknown; roleIds?: unknown; employeeId?: unknown };
       const username = a.username;
       if (
         typeof username !== "string" || !USERNAME_PATTERN.test(username) ||
@@ -963,6 +969,22 @@ export function createEngineService(
       if (liveUsers(db).some((u) => u.username === username)) fail(ERROR_CODE.USER_USERNAME_TAKEN, `username taken: ${username}`);
       if (liveUsers(db).some((u) => u.phone === phone)) fail(ERROR_CODE.USER_PHONE_TAKEN, `phone taken: ${phone}`);
       const roleIds = readAssignableRoles(ctx.user, db, a.roleIds);
+      // D12：可选关联待办员工（领导在账户新建页从 accountLinkRequests 下拉选择）
+      let linkedEmployee: Employee | undefined;
+      const rawEmployeeId = a.employeeId;
+      if (rawEmployeeId !== undefined && rawEmployeeId !== null && rawEmployeeId !== "") {
+        if (typeof rawEmployeeId !== "string") fail(ERROR_CODE.ACCOUNT_LINK_INVALID, "employeeId must be string");
+        const emp = db.employees.find((e) => e.id === rawEmployeeId);
+        if (!emp || emp.userId !== null || emp.workStatus === "resigned" || emp.approvalId !== null) {
+          fail(ERROR_CODE.ACCOUNT_LINK_INVALID, `invalid employee to link: ${rawEmployeeId}`, rawEmployeeId);
+        }
+        const pending = db.accountLinkRequests.find((r) => r.employeeId === emp.id);
+        const isSuper = ctx.user.permissions.includes("*");
+        if (!pending || (pending.leaderUserId !== ctx.user.id && !isSuper)) {
+          fail(ERROR_CODE.ACCOUNT_LINK_INVALID, `no pending account-link request for current leader: ${emp.id}`, emp.id);
+        }
+        linkedEmployee = emp;
+      }
       db.seq.u += 1;
       const id = `U-${String(db.seq.u).padStart(3, "0")}`;
       const at = now();
@@ -978,6 +1000,13 @@ export function createEngineService(
         createdAt: at,
         updatedAt: at,
       });
+      // D12：关联待办员工 → 回写 employee.userId 并移除待办（不生成待分配雇员行）
+      if (linkedEmployee) {
+        linkedEmployee.userId = id;
+        linkedEmployee.updatedAt = at;
+        completeAccountLink(db, linkedEmployee.id);
+        return { id };
+      }
       // H1（用户裁决"账号保留、id 关联雇员"）：创建账户即同步生成"待分配"雇员档案行——
       // deptId/positionId 空串 = 待人事分配（编辑命令后续批次）；薪水 0 = 未定。保证每个账户都有
       // 雇员行（DTWIN 宿舍/HR 列表不缺人）。工号/在岗状态归雇员主档（H3b：方案 B 双写过渡已完结，
@@ -1099,6 +1128,8 @@ export function createEngineService(
     // 覆盖展示（"显示时候显示待审核表的数据"）；审批通过把提案覆盖到员工行，驳回真删空壳行 ──
     "emp.create": (ctx, args, db) => {
       const draft: EmployeeDraft = { ...readEmployeeCore(db, args), leaderId: readLeaderId(db, args, "") }; // 入职恒在岗（在岗↔请假由请假系统驱动）
+      // D12：员工手机号将被自动建号用作登录手机号 → 不得与未删除账户冲突（前置校验，避免入职审批时失败）
+      if (liveUsers(db).some((u) => u.phone === draft.phone)) fail(ERROR_CODE.USER_PHONE_TAKEN, `employee phone taken: ${draft.phone}`);
       db.seq.emp += 1;
       const id = `EE-${String(db.seq.emp).padStart(4, "0")}`;
       const at = now();
@@ -1129,6 +1160,9 @@ export function createEngineService(
       if (emp.approvalId !== null) fail(ERROR_CODE.EMP_PENDING_EXISTS, `pending audit exists: ${emp.id}`, emp.id);
       if (emp.workStatus === "resigned") fail(ERROR_CODE.EMP_RESIGNED, `resigned readonly: ${emp.id}`, emp.id);
       const draft = cloneDraft({ ...readEmployeeCore(db, args), leaderId: readLeaderId(db, args, emp.id) }); // 校验先行（失败零副作用）
+      if (liveUsers(db).some((u) => u.phone === draft.phone && u.id !== emp.userId)) {
+        fail(ERROR_CODE.USER_PHONE_TAKEN, `employee phone taken: ${draft.phone}`);
+      }
       const at = now();
       db.seq.ea += 1;
       const auditId = `EA-${String(db.seq.ea).padStart(4, "0")}`;
@@ -1168,8 +1202,30 @@ export function createEngineService(
       const auditId = emp.approvalId;
       if (auditId === null) fail(ERROR_CODE.EMP_NOT_PENDING, `no pending audit: ${emp.id}`, emp.id);
       const audit = db.employeeAudits.find((x) => x.id === auditId) ?? fail(ERROR_CODE.EMP_NOT_PENDING, `audit row missing: ${auditId}`, emp.id);
+      const at = now();
       // 审批行与关联随即删除——op/提交人/员工名经命令结果转出（通知规则从 result.data 取收件人）
-      const result = { id: emp.id, op: audit.op, pass: a.pass, submittedBy: audit.submittedBy, employeeName: emp.name };
+      const result: {
+        id: string;
+        op: string;
+        pass: boolean;
+        submittedBy: string;
+        employeeName: string;
+        autoAccount?: { userId: string; username: string };
+        needAccountLink?: { leaderUserId: string; employeeId: string };
+      } = {
+        id: emp.id, op: audit.op, pass: a.pass, submittedBy: audit.submittedBy,
+        // D12 修正：crate 空壳行 name 为空——通知取提案姓名（驳回真删后 db 无从读取，也须靠结果转出）
+        employeeName: audit.data?.name ?? emp.name,
+      };
+      // D12：入职职位已关联角色时，手机号冲突须在覆盖员工行之前拦截（失败零副作用）
+      const createDraft = audit.op === "create" && a.pass ? audit.data : null;
+      if (createDraft) {
+        const position = db.positions.find((p) => p.id === createDraft.positionId);
+        const role = position?.roleId ? db.roles.find((r) => r.id === position.roleId && !r.deleted) : undefined;
+        if (role && liveUsers(db).some((u) => u.phone === createDraft.phone)) {
+          fail(ERROR_CODE.USER_PHONE_TAKEN, `phone taken when auto-creating account: ${createDraft.phone}`);
+        }
+      }
       if (a.pass) {
         if (audit.op === "dismiss") {
           emp.workStatus = "resigned"; // 归档假删除：行保留
@@ -1179,6 +1235,23 @@ export function createEngineService(
       } else if (audit.op === "create") {
         const idx = db.employees.indexOf(emp);
         if (idx >= 0) db.employees.splice(idx, 1); // 驳回入职：真删除（用户口径）
+      }
+      if (a.pass && audit.op === "create" && audit.data) {
+        // D12：入职账号联动——职位已关联角色 → 自动建号（拼音用户名 + 冲突序号）；
+        // 未关联角色 → 沿 leaderId 向上找有 SYS 权限的领导写待办并通知（由领导手动建号关联）
+        const position = db.positions.find((p) => p.id === emp.positionId);
+        const role = position?.roleId ? db.roles.find((r) => r.id === position.roleId && !r.deleted) : undefined;
+        if (role) {
+          const user = createAutoAccount(db, emp, role.id, at);
+          emp.userId = user.id;
+          result.autoAccount = { userId: user.id, username: user.username };
+        } else {
+          const leaderUserId = resolveAccountLinkLeaderUserId(db, emp);
+          if (leaderUserId !== "") {
+            appendAccountLinkRequest(db, leaderUserId, emp.id, at);
+            result.needAccountLink = { leaderUserId, employeeId: emp.id };
+          }
+        }
       }
       emp.approvalId = null;
       const auditIdx = db.employeeAudits.indexOf(audit);

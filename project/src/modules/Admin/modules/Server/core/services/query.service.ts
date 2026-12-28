@@ -13,7 +13,7 @@ import {
 import { ok, type BusinessResult, type QueryListArgs } from "../dtos";
 import { subordinateIdsOf } from "../domain/leave";
 import { deptScopeOf } from "../domain/org";
-import type { FactoryDb, LeaveProfile, Role, SessionUser, User } from "../domain/types";
+import type { AccountLinkRow, FactoryDb, LeaveProfile, Role, SessionUser, User } from "../domain/types";
 
 const QUERY_RESOURCES = [
   "users",
@@ -32,6 +32,7 @@ const QUERY_RESOURCES = [
   "leaveRequests", // 请假单（D11，登录态 self-scope）：本人 + 全部下级（leaderId 链递归）
   "leaveProfiles", // 请假上下文（D11，登录态 self-scope）：当前员工的剩余年假 + 直属领导（申请页/审批页用）
   "deptScopes", // 部门管理范围（D12，登录态 self-scope）：未关联职位只读；已关联=部门子树+严格小于档位职位
+  "accountLinkRequests", // 领导待关联员工待办（D12，登录态 self-scope）：账户新建页关联员工下拉
   "purchaseOrders",
   "shipments",
   "salesOrders",
@@ -46,7 +47,7 @@ const QUERY_RESOURCES = [
 
 type QueryResource = (typeof QUERY_RESOURCES)[number];
 /** 直接对应 db 集合的资源 */
-type DbResource = Exclude<QueryResource, "users" | "accounts" | "roles" | "permissions" | "employees" | "leaveProfiles" | "deptScopes">;
+type DbResource = Exclude<QueryResource, "users" | "accounts" | "roles" | "permissions" | "employees" | "leaveProfiles" | "deptScopes" | "accountLinkRequests">;
 
 /** 要求页面访问点的资源（未标注的仅需登录态）。permissions 的权限点 permission:list 对管理层开放——
  *  角色权限的显示与选择都要查目录；权限查询页只对超管可见，靠的是页面所在的菜单组超管专属（D35）。
@@ -113,6 +114,29 @@ export function createQueryService() {
           };
         }),
       );
+    }
+    // 账号待办（D12，self-scope）：只返回当前登录领导名下的待关联员工，投影拼员工/职位/部门信息
+    if (name === "accountLinkRequests") {
+      const rows: AccountLinkRow[] = db.accountLinkRequests
+        .filter((r) => r.leaderUserId === user?.id)
+        .sort((a, b) => b.createdAt - a.createdAt)
+        .map((r) => {
+          const emp = db.employees.find((e) => e.id === r.employeeId);
+          const pos = emp ? db.positions.find((p) => p.id === emp.positionId) : undefined;
+          const dept = emp ? db.departments.find((d) => d.id === emp.deptId) : undefined;
+          return {
+            id: r.id,
+            employeeId: r.employeeId,
+            employeeName: emp?.name ?? "",
+            employeeNo: emp?.employeeNo ?? "",
+            phone: emp?.phone ?? "",
+            positionId: emp?.positionId ?? "",
+            positionName: pos?.name ?? "待分配",
+            deptName: dept?.name ?? "待分配",
+            createdAt: r.createdAt,
+          };
+        });
+      return ok(rows.map((r) => ({ ...r })));
     }
     // 部门管理范围（D12，self-scope）：按登录账号角色→关联职位计算（未关联职位 hasPosition=false 只读）
     if (name === "deptScopes") {

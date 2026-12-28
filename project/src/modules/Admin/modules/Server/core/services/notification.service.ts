@@ -32,7 +32,7 @@ type NotificationRule = (
   actor: SessionUser,
   args: unknown,
   result?: { code: number; data?: unknown },
-) => NotifyDraft | null;
+) => NotifyDraft | NotifyDraft[] | null; // D12：支持一次命令派生多条通知（emp.audit → 提交人 + 关联领导）
 
 const docOf = <T extends { id: string }>(list: readonly T[], id: string): T | undefined =>
   list.find((d) => d.id === id);
@@ -126,18 +126,35 @@ export const NOTIFICATION_RULES: Partial<Record<CommandType, NotificationRule>> 
   },
   // D10 人事审批（2026-12-27）：审批结果通知提交人（audit 类，同 po/so 先例）；
   // 裁决后审批行已删（create 驳回员工行亦真删），op/提交人/员工名经命令结果 data 转出（transport 传入 result）
-  "emp.audit": (_db, _id, _actor, args, result) => {
+  "emp.audit": (db, _id, _actor, args, result) => {
     const pass = (args as { pass?: unknown } | undefined)?.pass === true;
-    const d = (result?.data ?? {}) as { op?: string; submittedBy?: string; employeeName?: string; id?: string };
+    const d = (result?.data ?? {}) as {
+      op?: string; submittedBy?: string; employeeName?: string; id?: string;
+      needAccountLink?: { leaderUserId?: string; employeeId?: string };
+    };
     if (!d.submittedBy) return null;
     const opText = d.op === "create" ? "入职" : d.op === "dismiss" ? "辞退" : d.op === "update" ? "档案编辑" : "人事变动";
-    return {
+    const drafts: NotifyDraft[] = [{
       recipientId: d.submittedBy,
       kind: "audit",
       title: `${d.employeeName ?? "员工"} ${opText}审批${pass ? "通过" : "驳回"}`,
       refType: "emp",
       refId: d.id,
-    };
+    }];
+    // D12：职位未关联角色 → 追加通知领导建角色并在账户管理关联员工（待办已由 emp.audit 写入 accountLinkRequests）
+    const link = d.needAccountLink;
+    if (link?.leaderUserId && link.employeeId) {
+      const emp = db.employees.find((e) => e.id === link.employeeId);
+      const pos = emp ? db.positions.find((p) => p.id === emp.positionId) : undefined;
+      drafts.push({
+        recipientId: link.leaderUserId,
+        kind: "audit",
+        title: `新员工 ${emp?.name ?? d.employeeName ?? ""} 的职位「${pos?.name ?? "未分配"}」尚未关联角色，请创建角色并在账户管理中为其创建账号并关联员工`,
+        refType: "employeeAccount",
+        refId: link.employeeId,
+      });
+    }
+    return drafts;
   },
 };
 
@@ -166,9 +183,12 @@ export function createNotificationService(deps: { now: () => number }) {
     const targetId = typeof (input.args as { id?: unknown } | undefined)?.id === "string"
       ? (input.args as { id: string }).id
       : "";
-    const draft = rule(db, targetId, input.user, input.args, input.result);
-    if (!draft || draft.recipientId === input.user.id) return; // 不自我通知
-    append(db, draft);
+    const drafts = rule(db, targetId, input.user, input.args, input.result);
+    if (!drafts) return;
+    for (const draft of Array.isArray(drafts) ? drafts : [drafts]) {
+      if (draft.recipientId === input.user.id) continue; // 不自我通知
+      append(db, draft);
+    }
   }
 
   /** 标记已读（self-scope）：他人通知/不存在 → NOT_FOUND（不泄露存在性）；幂等（已读重复标仍成功） */
