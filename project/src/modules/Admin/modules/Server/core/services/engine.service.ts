@@ -37,6 +37,18 @@ import {
 import type { InventoryServiceApi } from "./inventory.service";
 import { completeShipmentsForPo, upsertShipmentForPo } from "./shipment.service";
 import { applyLeave, auditLeave } from "./leave.service";
+import { SUPERADMIN_ROLE_ID } from "../domain/org";
+import {
+  bindPositionRole,
+  bindRolePosition,
+  clearRolePositions,
+  createDept,
+  createPos,
+  deleteDept,
+  deletePos,
+  updateDept,
+  updatePos,
+} from "./org.service";
 import type { RoadGraph } from "./roadnet";
 
 type CommandHandler = (ctx: CommandContext, args: unknown, db: FactoryDb) => unknown;
@@ -87,6 +99,13 @@ export const TARGET_RESOURCE: Partial<
   "emp.audit": { list: "employees", entity: "emp", noTransition: true },
   // D11 请假：单级直属领导审批（status pending→approved/rejected 由 handler 手动守卫 8031）
   "leave.audit": { list: "leaveRequests", entity: "leave", noTransition: true },
+  // D12 组织管理：部门/职位 update/delete 与双向关联（create 无既有目标；范围/保护由 org.service 校验）
+  "dept.update": { list: "departments", entity: "dept", noTransition: true },
+  "dept.delete": { list: "departments", entity: "dept", noTransition: true },
+  "pos.update": { list: "positions", entity: "position", noTransition: true },
+  "pos.delete": { list: "positions", entity: "position", noTransition: true },
+  "pos.bindRole": { list: "positions", entity: "position", noTransition: true },
+  "role.bindPosition": { list: "roles", entity: "role", noTransition: true },
 };
 
 /** 事件 → args 中目标 id 的字段名（统一 id，唯一例外缺省） */
@@ -1062,9 +1081,11 @@ export function createEngineService(
     },
     "role.delete": (ctx, args, db) => {
       const role = findOr404(db.roles, targetIdOf(args), "role");
+      if (role.id === SUPERADMIN_ROLE_ID) fail(ERROR_CODE.SUPERADMIN_LINK_PROTECTED, "cannot delete superadmin role", role.id);
       if (liveUsers(db).some((u) => u.roleIds.includes(role.id))) {
         fail(ERROR_CODE.ROLE_IN_USE, `role in use: ${role.id}`, role.id); // 引用拒删，防悬挂 roleIds
       }
+      clearRolePositions(db, role.id); // D12：删除角色时解除职位关联
       role.deleted = true;
       bump(role);
       return { id: role.id };
@@ -1169,6 +1190,16 @@ export function createEngineService(
     // ── D11 请假（2026-12-27）：单级直属领导审批；逻辑在 leave.service（字段/重叠/审批/年假扣减）──
     "leave.apply": (ctx, args, db) => applyLeave(db, ctx, args, now()),
     "leave.audit": (ctx, args, db) => auditLeave(db, ctx, args, now()),
+
+    // ── D12 组织管理（2026-12-28）：部门/职位 CRUD + 职位↔角色 1:1 关联（范围/守卫在 org.service）──
+    "dept.create": (ctx, args, db) => createDept(db, ctx, args),
+    "dept.update": (ctx, args, db) => updateDept(db, ctx, args),
+    "dept.delete": (ctx, args, db) => deleteDept(db, ctx, args),
+    "pos.create": (ctx, args, db) => createPos(db, ctx, args),
+    "pos.update": (ctx, args, db) => updatePos(db, ctx, args),
+    "pos.delete": (ctx, args, db) => deletePos(db, ctx, args),
+    "pos.bindRole": (ctx, args, db) => bindPositionRole(db, ctx, args),
+    "role.bindPosition": (ctx, args, db) => bindRolePosition(db, ctx, args),
 
     "sys.reset": (ctx, args, db) => {
       // 【预留命令】规划中的服务端 GUI（模拟终端）专用入口，前端暂无调用方（勿因"零引用"删除）。

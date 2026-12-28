@@ -12,6 +12,7 @@ import {
 } from "../domain/permissions";
 import { ok, type BusinessResult, type QueryListArgs } from "../dtos";
 import { subordinateIdsOf } from "../domain/leave";
+import { deptScopeOf } from "../domain/org";
 import type { FactoryDb, LeaveProfile, Role, SessionUser, User } from "../domain/types";
 
 const QUERY_RESOURCES = [
@@ -30,6 +31,7 @@ const QUERY_RESOURCES = [
   "employeeAudits", // 人事变动待审批单（D10，emp:audit 把守）：HRM 档案页审批面板消费
   "leaveRequests", // 请假单（D11，登录态 self-scope）：本人 + 全部下级（leaderId 链递归）
   "leaveProfiles", // 请假上下文（D11，登录态 self-scope）：当前员工的剩余年假 + 直属领导（申请页/审批页用）
+  "deptScopes", // 部门管理范围（D12，登录态 self-scope）：未关联职位只读；已关联=部门子树+严格小于档位职位
   "purchaseOrders",
   "shipments",
   "salesOrders",
@@ -44,7 +46,7 @@ const QUERY_RESOURCES = [
 
 type QueryResource = (typeof QUERY_RESOURCES)[number];
 /** 直接对应 db 集合的资源 */
-type DbResource = Exclude<QueryResource, "users" | "accounts" | "roles" | "permissions" | "employees" | "leaveProfiles">;
+type DbResource = Exclude<QueryResource, "users" | "accounts" | "roles" | "permissions" | "employees" | "leaveProfiles" | "deptScopes">;
 
 /** 要求页面访问点的资源（未标注的仅需登录态）。permissions 的权限点 permission:list 对管理层开放——
  *  角色权限的显示与选择都要查目录；权限查询页只对超管可见，靠的是页面所在的菜单组超管专属（D35）。
@@ -111,6 +113,10 @@ export function createQueryService() {
           };
         }),
       );
+    }
+    // 部门管理范围（D12，self-scope）：按登录账号角色→关联职位计算（未关联职位 hasPosition=false 只读）
+    if (name === "deptScopes") {
+      return ok([{ ...deptScopeOf(db, user!) }]);
     }
     // 请假上下文（D11，self-scope）：当前登录员工一行——剩余年假 + 部门名 + 直属领导姓名；未关联员工返回 []
     if (name === "leaveProfiles") {

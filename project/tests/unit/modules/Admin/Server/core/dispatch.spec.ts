@@ -22,6 +22,8 @@ const ALL_COMMANDS: CommandType[] = [
   "role.create", "role.update", "role.delete",
   "emp.create", "emp.update", "emp.dismiss", "emp.audit", // D10：编辑/辞退提案 + 审批裁决
   "leave.apply", "leave.audit", // D11：请假申请 / 直属领导审批
+  "dept.create", "dept.update", "dept.delete", "pos.create", "pos.update", "pos.delete", // D12：部门/职位 CRUD
+  "pos.bindRole", "role.bindPosition", // D12：职位↔角色关联
 ];
 
 describe("TARGET_RESOURCE 登记覆盖（越权防御 meta-test）", () => {
@@ -31,6 +33,7 @@ describe("TARGET_RESOURCE 登记覆盖（越权防御 meta-test）", () => {
       "po.create", "so.create", "mo.create", "wo.create", "eco.create", "user.create", "role.create",
       "emp.create", // H1：人事录入（发号即建，无既有目标）
       "leave.apply", // D11：请假申请（发号即建，无既有目标）
+      "dept.create", "pos.create", // D12：部门/职位新建（发号即建，无既有目标）
       "sys.reset",
     ];
     const missing = ALL_COMMANDS.filter((cmd) => !noTarget.includes(cmd) && !(cmd in TARGET_RESOURCE));
@@ -39,8 +42,10 @@ describe("TARGET_RESOURCE 登记覆盖（越权防御 meta-test）", () => {
     const stale = Object.keys(TARGET_RESOURCE).filter((cmd) => !ALL_COMMANDS.includes(cmd as CommandType));
     expect(stale).toEqual([]);
     // 管理类命令必须声明 manage（账户/角色的写命令缺 manage = 跳过全覆盖规则校验）
+    // role.bindPosition 例外（D12）：角色侧关联不走 canManageRole（超管需能移动自身角色关联），
+    // 范围与超管保护由 org.service 的 handler 自行校验
     const manageMissing = Object.entries(TARGET_RESOURCE)
-      .filter(([cmd]) => cmd.startsWith("user.") || cmd.startsWith("role."))
+      .filter(([cmd]) => (cmd.startsWith("user.") || cmd.startsWith("role.")) && cmd !== "role.bindPosition")
       .filter(([, spec]) => spec.manage !== "user" && spec.manage !== "role")
       .map(([cmd]) => cmd);
     expect(manageMissing).toEqual([]);

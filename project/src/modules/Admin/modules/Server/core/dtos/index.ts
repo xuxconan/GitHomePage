@@ -1,7 +1,7 @@
 // 对外 DTO 全集（架构文档 §3）：core 唯一出口 index.ts 会转出口需要的类型。
 // 只含类型与两个极简构造器——业务逻辑一律不落在本层。
 import type { BusinessErrorCode } from "../domain/error-codes";
-import type { DataScope, EmployeeEducation, EmployeeGender, SessionUser,
+import type { DataScope, EmployeeEducation, EmployeeGender, PositionRank, SessionUser,
   LeaveHalf,
   LeaveType,
   WorkStatus,
@@ -30,7 +30,10 @@ export type CommandType =
   | "user.create" | "user.update" | "user.resetPassword" | "user.delete" | "user.revealPassword"
   | "role.create" | "role.update" | "role.delete"
   | "emp.create" | "emp.update" | "emp.dismiss" | "emp.audit" // D10：编辑/辞退走待审批，audit 为审批裁决
-  | "leave.apply" | "leave.audit"; // D11：请假申请 / 直属领导单级审批
+  | "leave.apply" | "leave.audit" // D11：请假申请 / 直属领导单级审批
+  | "dept.create" | "dept.update" | "dept.delete" // D12：部门动态 CRUD
+  | "pos.create" | "pos.update" | "pos.delete" // D12：职位动态 CRUD
+  | "pos.bindRole" | "role.bindPosition"; // D12：职位↔角色 1:1 关联（双向命令）
 
 /** 传输层方法：业务命令 + 免权限命令（三级清单见架构文档 §4.7）；
  *  notif.*（S3）：self-scope 免权限点、需登录态（沿 auth.changePassword 先例） */
@@ -151,6 +154,33 @@ export interface EmpCreateArgs {
 /** emp.update 入参（D10；D11 修订）：档案字段提案（含直属领导）；在岗状态不再由员工编辑控制（改由请假系统驱动） */
 export interface EmpUpdateArgs extends EmpCreateArgs {
   id: string;
+}
+
+/** D12 组织管理入参：部门保存 / 职位保存 / 双向关联 */
+export interface DeptCreateArgs {
+  name: string;
+  parentId: string;
+}
+export interface DeptUpdateArgs {
+  id: string;
+  name: string;
+  parentId: string;
+}
+export interface PosCreateArgs {
+  name: string;
+  deptId: string;
+  rank: PositionRank;
+}
+export interface PosUpdateArgs extends PosCreateArgs {
+  id: string;
+}
+export interface BindRoleArgs {
+  id: string; // 职位 id
+  roleId: string | null;
+}
+export interface BindPositionArgs {
+  id: string; // 角色 id
+  positionId: string | null;
 }
 
 /** emp.audit 入参（D10）：审批裁决目标员工id（其 approvalId 指向的待审批事项） */

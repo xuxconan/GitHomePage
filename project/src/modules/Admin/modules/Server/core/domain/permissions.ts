@@ -235,6 +235,15 @@ export const COMMAND_PERMISSION = {
   "emp.audit": "emp:audit", // D10：人事变动审批裁决（职责分离，决议 #2）
   "leave.apply": "leave:apply", // D11：请假申请（ESS 全体持 ESS 子树）
   "leave.audit": "leave:approve", // D11：直属领导审批（资格由单据 leaderId 身份校验）
+  // D12 组织管理：统一由 dept:manage 把守（管理类；范围由账号角色关联职位在 handler 校验）
+  "dept.create": "dept:manage",
+  "dept.update": "dept:manage",
+  "dept.delete": "dept:manage",
+  "pos.create": "dept:manage",
+  "pos.update": "dept:manage",
+  "pos.delete": "dept:manage",
+  "pos.bindRole": "dept:manage",
+  "role.bindPosition": "dept:manage",
 } as const satisfies Record<CommandType, Permission>;
 
 /** 免登录方法（未登录语义，领域文档 §2.11；handshake 属传输层不在命令面）——transport 路由免 token 校验的唯一清单（v1.2-r20 消重） */

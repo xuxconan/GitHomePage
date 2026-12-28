@@ -27,6 +27,8 @@ const ALL_COMMANDS: CommandType[] = [
   "role.create", "role.update", "role.delete",
   "emp.create", "emp.update", "emp.dismiss", "emp.audit", // D10：编辑/辞退提案 + 审批裁决
   "leave.apply", "leave.audit", // D11：请假申请 / 直属领导审批
+  "dept.create", "dept.update", "dept.delete", "pos.create", "pos.update", "pos.delete", // D12：部门/职位 CRUD
+  "pos.bindRole", "role.bindPosition", // D12：职位↔角色关联
 ];
 
 describe("permissions 权限映射", () => {

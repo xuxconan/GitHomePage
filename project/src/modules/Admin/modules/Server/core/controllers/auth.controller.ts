@@ -162,7 +162,10 @@ export function createAuthController(deps: {
     menus(token) {
       const user = this.verifyToken(token);
       if (!user) fail(ERROR_CODE.FORBIDDEN, "session token invalid");
-      return ok(filterMenus(MENU_TREE, user.permissions));
+      // D12：未配置直属领导（含超管/厂长）不显示请假申请页（leave.apply 命令仍 8030 兜底）
+      const employee = deps.getDb().employees.find((e) => e.userId === user.id);
+      const hidden = employee && employee.leaderId !== null ? [] : ["leave:apply"];
+      return ok(filterMenus(MENU_TREE, user.permissions, hidden));
     },
 
     revokeUserTokens(userId) {

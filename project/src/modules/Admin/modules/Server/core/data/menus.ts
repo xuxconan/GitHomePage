@@ -422,10 +422,12 @@ export const MENU_TREE: readonly MenuNode[] = [
   },
 ];
 
-/** 菜单树按权限过滤（纯函数）：超管 ["*"] 直通；页面按权限点保留；组自底向上（无可见子级则剔除） */
-export function filterMenus(tree: readonly MenuNode[], permissions: readonly string[]): MenuNode[] {
+/** 菜单树按权限过滤（纯函数）：超管 ["*"] 直通；页面按权限点保留；组自底向上（无可见子级则剔除）。
+ *  D12 hidden：额外隐藏的权限点集合（如未配置直属领导的员工隐藏 leave:apply，通配超管同样生效） */
+export function filterMenus(tree: readonly MenuNode[], permissions: readonly string[], hidden: readonly string[] = []): MenuNode[] {
   const wildcard = permissions.includes("*");
-  const visible = (permission: string) => wildcard || permissions.includes(permission);
+  const hiddenSet = new Set(hidden);
+  const visible = (permission: string) => !hiddenSet.has(permission) && (wildcard || permissions.includes(permission));
 
   function walk(nodes: readonly MenuNode[]): MenuNode[] {
     const out: MenuNode[] = [];

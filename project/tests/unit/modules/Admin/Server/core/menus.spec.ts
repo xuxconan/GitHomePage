@@ -105,11 +105,14 @@ describe("filterMenus 权限过滤（纯函数）", () => {
 
 describe("auth.menus 集成（token 语义）", () => {
   let h: TestHarness;
-  it("登录 → menus 全量（超管）；token 失效 → 1001", async () => {
+  it("登录 → menus：超管未配置直属领导（D12）隐藏请假申请 → 32 页；token 失效 → 1001", async () => {
     h = createTestCore();
     await loginAdmin(h.core);
     const r = await call(h.core, "auth.menus");
     expect(r.body?.code).toBe(0);
-    expect(pageNames(r.body!.data as MenuNode[])).toHaveLength(33);
+    const names = pageNames(r.body!.data as MenuNode[]);
+    expect(names).toHaveLength(32); // 33 页 − 隐藏的请假申请
+    expect(names).not.toContain("请假申请");
+    expect(names).toContain("请假单列表");
   });
 });
