@@ -15,7 +15,7 @@ const employeesOf = (h: TestHarness): Employee[] => (readDataDb(h.storage) as un
 
 /** 全字段合法入参（逐项校验用例在此基础上覆写目标字段） */
 const HR_ARGS = {
-  name: "测试员工", phone: "13900001111", deptId: "DEP-04", positionId: "POS-08",
+  name: "测试员工", pinyin: "ceshi", phone: "13900001111", deptId: "DEP-04", positionId: "POS-08",
   address: "庐州市庐阳区工业南路 45 号", age: 30, gender: "male", salary: 6200,
   certificates: ["装配钳工职业资格证"], education: "专科",
   leaderId: "EE-0006", // D11：直属领导（刘洋，在职且已开通账户）
@@ -45,6 +45,10 @@ describe("emp.create（H1/H2 人事录入，全字段人工填写）", () => {
       { args: { ...HR_ARGS, leaderId: "EE-9999" }, code: 8030 }, // 直属领导不存在（D11）
       { args: { ...HR_ARGS, leaderId: "EE-0012" }, code: 8030 }, // 直属领导无账户（工人不可登录审批）
       { args: { ...HR_ARGS, leaderId: 123 }, code: 8030 }, // 直属领导类型非法
+      { args: { ...HR_ARGS, pinyin: "" }, code: 1005 }, // D12：拼音必填
+      { args: { ...HR_ARGS, pinyin: "ab" }, code: 1005 }, // 拼音过短
+      { args: { ...HR_ARGS, pinyin: "zhang san" }, code: 1005 }, // 拼音含空格/非法字符
+      { args: { ...HR_ARGS, pinyin: "123456" }, code: 1005 }, // 拼音非字母
     ];
     for (const { args, code } of cases) {
       const r = await call(h.core, "emp.create", args);
@@ -80,6 +84,7 @@ describe("emp.create（H1/H2 人事录入，全字段人工填写）", () => {
     const row = employeesOf(h).find((e) => e.id === "EE-0019")!;
     expect(row).toMatchObject({
       name: "测试员工",
+      pinyin: "ceshi",
       phone: "13900001111",
       photo: "", // 占位字段恒空串
       deptId: "DEP-04",
@@ -189,7 +194,7 @@ describe("员工查询面（H1）", () => {
 describe("人事审批流（D10）", () => {
   /** EE-0018 郑小红的编辑提案（seed：age 24 / on_duty / DEP-07·POS-12） */
   const UPDATE_ARGS = {
-    id: "EE-0018", name: "郑小红", phone: "13600002007", deptId: "DEP-07", positionId: "POS-12",
+    id: "EE-0018", name: "郑小红", pinyin: "zhengxiaohong", phone: "13600002007", deptId: "DEP-07", positionId: "POS-12",
     address: "庐州市庐阳区工业南路 45 号", age: 25, gender: "female", salary: 6600,
     certificates: [], education: "本科", leaderId: "EE-0004", // D11：直属领导可提案（在岗状态不可编辑）
   };

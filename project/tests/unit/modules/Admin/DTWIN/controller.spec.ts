@@ -549,7 +549,7 @@ describe("D10 已离职过滤(审批流联动)", () => {
     await c.Mount(makeContainer()); // 需要 world + setting（LoadDynamic 前置）
     const mk = (id: string, name: string, workStatus: string): EmployeeProfile =>
       ({
-        id, name, displayName: name, employeeNo: `EMP-${id}`, workStatus, deptId: "DEP-01", positionId: "POS-01",
+        id, name, pinyin: "testemp", displayName: name, employeeNo: `EMP-${id}`, workStatus, deptId: "DEP-01", positionId: "POS-01",
         phone: "", photo: "", address: { text: "", lng: 0, lat: 0 }, age: 30, gender: "male", salary: 1000,
         certificates: [], education: "本科", userId: null, approvalId: null, annualLeaveDays: 10, leaderId: null, createdAt: 0, createdBy: "", updatedAt: 0,
       }) as EmployeeProfile;

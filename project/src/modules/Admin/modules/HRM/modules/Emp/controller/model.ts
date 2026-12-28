@@ -17,6 +17,8 @@ type IModelProps = {
   editId: string;
   /** 录入表单：姓名 */
   name: string;
+  /** 录入表单：姓名拼音（D12：自动建号用户名取拼音，小写字母 3~16） */
+  pinyin: string;
   /** 录入表单：电话 */
   phone: string;
   /** 录入表单：部门（职位级联的父选） */
@@ -63,6 +65,7 @@ class Model {
       audits: [],
       editId: "",
       name: "",
+      pinyin: "",
       phone: "",
       deptId: "",
       positionId: "",

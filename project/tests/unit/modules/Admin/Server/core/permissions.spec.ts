@@ -153,9 +153,10 @@ describe("权限目录（D34：扁平数组 + parent + dependsOn）", () => {
     const management = PERMISSION_CATALOG.filter((p) => p.management).map((p) => p.code).sort();
     expect(management).toEqual([
       "att:list", "att:status", // D10：考勤两页（挂 menu:hrm-att，管理类随 HRM 域）
+      "dept:list", "dept:manage", // D12：部门管理页与组织写操作（管理类，挂 menu:sys-dept）
       "emp:audit", "emp:create", "emp:dismiss", "emp:edit", "emp:list", // H1 档案页/录入 + D10 审批流三点（职责分离决议 #2）
       "menu:hrm", "menu:hrm-att", "menu:hrm-home", // H2 占位页退役后仅系统点与组点；D10 增考勤管理组
-      "menu:sys", "menu:sys-account", "menu:sys-role", "menu:sys-tx",
+      "menu:sys", "menu:sys-account", "menu:sys-dept", "menu:sys-role", "menu:sys-tx", // D12 增部门管理组
       "role:create", "role:delete", "role:edit", "role:list",
       "tx:view",
       "user:create", "user:delete", "user:edit", "user:list",

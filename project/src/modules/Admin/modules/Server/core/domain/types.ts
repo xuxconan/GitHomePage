@@ -133,17 +133,19 @@ export type PositionRank = 1 | 2 | 3;
 
 /** 部门（H1，静态字典同菜单表思路：种子声明、v1 无 CRUD）——部门下可再挂子部门与职位，职位只能是叶子 */
 export interface Department {
-  readonly id: string; // DEP-01（种子静态编号，非发号器）
-  readonly name: string;
-  readonly parentId: string | null; // 根部门为 null
+  readonly id: string; // DEP-01（种子）；新增 DEP-09 递增（seq.dep）
+  name: string; // D12：部门名称可编辑（新增/改/删走 dept.* 命令，受范围权限约束）
+  parentId: string | null; // 根部门为 null
 }
 
-/** 职位（H1，静态字典）：挂部门下（deptId 必须命中部门），rank 决定薪水基准带与证书池 */
+/** 职位（H1；D12 动态 CRUD + 角色关联）：挂部门下（deptId 必须命中部门），rank 决定薪水基准带与证书池；
+ *  roleId 与角色严格 1:1 关联（null = 未关联；员工入职时若已关联角色则自动建号） */
 export interface Position {
-  readonly id: string; // POS-01
-  readonly name: string;
-  readonly deptId: string;
-  readonly rank: PositionRank;
+  readonly id: string; // POS-01；新增 POS-15 递增（seq.pos）
+  name: string;
+  deptId: string;
+  rank: PositionRank;
+  roleId: string | null; // D12：关联角色（1:1；null = 未关联）
 }
 
 /** 雇员（H1，d8 文档 §6.1 预告的真实体落地）：公司全员主档——车间工人无账户（userId null，不接触系统），
@@ -154,6 +156,7 @@ export interface Position {
 export interface Employee {
   readonly id: string; // EE-0001 递增（seq.emp）
   name: string;
+  pinyin: string; // D12：姓名拼音（小写字母 3~16；自动建号取作用户名，冲突追加序号）
   phone: string;
   photo: string;
   deptId: string; // "" = 待分配
@@ -164,7 +167,7 @@ export interface Employee {
   salary: number; // 按职位档位基准带随机
   certificates: string[]; // 证书名（按职位档位规则随机 0~1 张）
   education: EmployeeEducation; // 基层专科|本科随机，主任以上本科|硕士随机
-  readonly userId: string | null; // 关联账户；工人恒 null
+  userId: string | null; // 关联账户；工人恒 null；D12：emp.audit 自动建号 / user.create(employeeId) 关联员工时回写
   workStatus: WorkStatus; // 在岗/请假/已离职（D11：rest 退役——在岗↔请假由请假系统自动驱动；resigned = 辞退审批通过后的归档态）
   annualLeaveDays: number; // 剩余年假（天，0.5 粒度）：初始 10；终审通过的年假/优先年假请假单扣减，不会低于 0（D11）
   leaderId: string | null; // 直属领导 employee id（D11：员工录入/编辑表单可选；请假单审批人；null = 未配置）
@@ -179,6 +182,7 @@ export interface Employee {
  *  在岗状态不再由员工编辑控制（D11 撤销 D10 决议 #4，改由请假系统驱动）；新增直属领导 leaderId（可选） */
 export interface EmployeeDraft {
   name: string;
+  pinyin: string; // D12：姓名拼音（随提案走审批）
   phone: string;
   deptId: string;
   positionId: string;
@@ -419,7 +423,7 @@ export interface SessionUser {
   readonly level: number; // 账户层级 = 所挂角色最高 level（无角色 0），管理范围的判定依据（D32）
 }
 
-export type SeqKind = "po" | "so" | "mo" | "wo" | "eco" | "mv" | "log" | "nt" | "emp" | "u" | "role" | "att" | "ea" | "lv";
+export type SeqKind = "po" | "so" | "mo" | "wo" | "eco" | "mv" | "log" | "nt" | "emp" | "u" | "role" | "att" | "ea" | "lv" | "dep" | "pos" | "al";
 
 /** 全库形状（架构文档 §5）：core 持有的唯一事实源，整体序列化进 localStorage */
 export interface FactoryDb {
@@ -447,4 +451,39 @@ export interface FactoryDb {
   attendances: Attendance[]; // 考勤打卡记录（D10，仅展示）：attendance.service ensure 生成，种子恒空
   employeeAudits: EmployeeAudit[]; // 人事变动待审批单（D10）：员工行 approvalId 关联，审批完成即删行
   leaveRequests: LeaveRequest[]; // 请假单（D11）：leave.apply 提交，直属领导单级审批，种子恒空
+  accountLinkRequests: AccountLinkRequest[]; // 待关联员工的账号待办（D12）：入职职位未关联角色时产生，账户关联后删除
+}
+
+/** 账号待办（D12，collection accountLinkRequests）：员工入职时其职位未关联角色 → 沿 leaderId 向上找
+ *  有账户且持 SYS 管理权限的领导，把待处理员工挂到该领导名下（通知）；领导在账户新建页选择员工关联，
+ *  成功后删除本行。独立集合便于 self-scope 查询/去重/清理（不污染 User 行）。 */
+export interface AccountLinkRequest {
+  readonly id: string; // AL-0001（seq.al）
+  readonly leaderUserId: string; // 接收通知/负责关联的领导账户 user id
+  readonly employeeId: string; // 待关联员工 employee id
+  readonly createdAt: number;
+}
+
+/** 待关联员工下拉投影（query.list("accountLinkRequests")，D12 self-scope；服务端 join 员工/职位/部门） */
+export interface AccountLinkRow {
+  readonly id: string;
+  readonly employeeId: string;
+  readonly employeeName: string;
+  readonly employeeNo: string;
+  readonly phone: string;
+  readonly positionId: string;
+  readonly positionName: string;
+  readonly deptName: string;
+  readonly createdAt: number;
+}
+
+/** 部门管理操作范围（query.list("deptScopes")，D12 self-scope）：未关联职位 hasPosition=false 只读；
+ *  已关联：可操作部门=基准职位所在部门子树，可操作职位=子树内 rank 严格小于基准档位（超管额外含自身关联职位） */
+export interface DeptScope {
+  readonly hasPosition: boolean;
+  readonly isSuperadmin: boolean;
+  readonly deptIds: string[];
+  readonly positionIds: string[];
+  readonly maxRank: number; // 基准职位档位（无关联职位为 0）
+  readonly protectedPositionId: string; // 超管角色关联的职位 id（"" = 无）——受保护不可被非超管操作
 }

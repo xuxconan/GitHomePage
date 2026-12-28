@@ -84,6 +84,7 @@ function loadDb(storage: StorageAdapter): FactoryDb | null {
       Array.isArray(parsed.operationLogs) && Array.isArray(parsed.notifications) &&
       Array.isArray(parsed.departments) && Array.isArray(parsed.positions) && Array.isArray(parsed.employees) &&
       Array.isArray(parsed.attendances) && Array.isArray(parsed.employeeAudits) && Array.isArray(parsed.leaveRequests) &&
+      Array.isArray(parsed.accountLinkRequests) &&
       Array.isArray(parsed.shipments) &&
       Array.isArray(parsed.purchaseOrders) && Array.isArray(parsed.salesOrders) &&
       Array.isArray(parsed.productionOrders) && Array.isArray(parsed.workOrders);
@@ -284,11 +285,14 @@ export type { MenuNode } from "./data/menus";
 export type { PermissionDef, PermissionKind } from "./domain/permissions";
 export { LEAVE_TYPES } from "./domain/types"; // D11：请假类型单一事实源（前端下拉消费）
 export type {
+  AccountLinkRequest,
+  AccountLinkRow,
   Bom,
   BomLine,
   BomStatus,
   Attendance,
   DataScope,
+  DeptScope,
   LeaveHalf,
   LeaveProfile,
   LeaveRequest,

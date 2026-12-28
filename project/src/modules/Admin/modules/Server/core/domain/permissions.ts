@@ -97,6 +97,11 @@ const CATALOG_ROWS = [
   { code: "role:create", name: "新建角色", parent: "menu:sys-role", kind: "api", management: true },
   { code: "role:edit", name: "编辑角色", parent: "menu:sys-role", kind: "api", management: true },
   { code: "role:delete", name: "删除角色", parent: "menu:sys-role", kind: "api", management: true },
+  // 部门管理（D12，2026-12-28）：与角色页面同准入（管理类）；范围由账号角色关联职位决定（未关联职位只读，
+  // 已关联只能操作自己职位以下：部门子树 + rank 严格小于；超管可编辑自身关联职位且超管关联受保护）
+  { code: "menu:sys-dept", name: "部门管理", parent: "menu:sys", kind: "menu", management: true, dependsOn: ["dept:list"] },
+  { code: "dept:list", name: "部门与职位", parent: "menu:sys-dept", kind: "page", management: true },
+  { code: "dept:manage", name: "组织管理操作", parent: "menu:sys-dept", kind: "api", management: true },
   // 权限查询页只对超管可见：靠它所在的菜单组超管专属；permission:list 本身不是——角色权限的显示与选择都要查目录
   { code: "menu:sys-permission", name: "权限管理", parent: "menu:sys", kind: "menu", superadminOnly: true, dependsOn: ["permission:list"] },
   { code: "permission:list", name: "权限查询", parent: "menu:sys-permission", kind: "page" },

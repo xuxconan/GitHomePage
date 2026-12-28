@@ -92,6 +92,7 @@ export interface UserCreateArgs {
   displayName: string;
   phone: string;
   roleIds: string[];
+  employeeId?: string; // D12：关联待办员工（领导在建号时选择；关联成功移除待办且不再生成待分配雇员行）
 }
 
 export interface UserUpdateArgs {
@@ -134,6 +135,7 @@ export interface ChangePasswordArgs {
  *  （地址为住址文本；雇员不参与地图动线，GeoAddress 坐标由服务端置 0） */
 export interface EmpCreateArgs {
   name: string;
+  pinyin: string; // D12：姓名拼音（小写字母 3~16；自动建号取作用户名）
   phone: string;
   deptId: string;
   positionId: string;

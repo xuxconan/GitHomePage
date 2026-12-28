@@ -220,6 +220,7 @@ interface DetailField {
 
 /** 展示值采集（员工行与编辑提案同构，便于逐字段 diff；D11：含直属领导，在岗状态只读） */
 function detailValuesOf(src: {
+  pinyin?: string;
   deptId: string;
   positionId: string;
   phone: string;
@@ -235,6 +236,7 @@ function detailValuesOf(src: {
 }): Record<string, string> {
   const leader = src.leaderId ? controller.Employees.find((e) => e.id === src.leaderId)?.name ?? src.leaderId : "未设置";
   return {
+    pinyin: src.pinyin ?? "—",
     dept: controller.DeptNameOf(src.deptId),
     position: controller.PositionNameOf(src.positionId),
     rank: controller.RankTextOf(src.positionId),
@@ -262,6 +264,7 @@ const DETAIL_FIELDS: Array<{ key: string; label: string }> = [
   { key: "education", label: "学历" },
   { key: "salary", label: "月薪" },
   { key: "certificates", label: "证书" },
+  { key: "pinyin", label: "姓名拼音" },
   { key: "leader", label: "直属领导" },
   { key: "workStatus", label: "在岗状态" },
   { key: "annual", label: "年假" },
@@ -354,6 +357,10 @@ onMounted(() => {
         <label class="emp__field">
           <span>姓名 *</span>
           <input v-model="controller.Name" type="text" maxlength="20" placeholder="1~20 字" />
+        </label>
+        <label class="emp__field">
+          <span>姓名拼音 *</span>
+          <input v-model="controller.Pinyin" type="text" maxlength="16" placeholder="小写字母，如 zhangsan" />
         </label>
         <label class="emp__field">
           <span>联系电话 *</span>

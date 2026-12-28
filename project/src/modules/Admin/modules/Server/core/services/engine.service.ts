@@ -124,12 +124,15 @@ export function createEngineService(
   /** 员工档案字段读取与校验（同 emp.create 原矩阵；leaderId 由 readLeaderId 单独校验） */
   const readEmployeeCore = (db: FactoryDb, args: unknown): Omit<EmployeeDraft, "leaderId"> => {
     const a = (args ?? {}) as {
-      name?: unknown; phone?: unknown; deptId?: unknown; positionId?: unknown;
+      name?: unknown; pinyin?: unknown; phone?: unknown; deptId?: unknown; positionId?: unknown;
       address?: unknown; age?: unknown; gender?: unknown; salary?: unknown;
       certificates?: unknown; education?: unknown;
     };
     const name = typeof a.name === "string" ? a.name.trim() : "";
     if (name === "" || name.length > 20) fail(ERROR_CODE.VALIDATION, "employee name required (1~20 chars)");
+    // D12：姓名拼音（自动建号用户名取拼音；trim+转小写后校验 3~16 位小写字母）
+    const pinyin = typeof a.pinyin === "string" ? a.pinyin.trim().toLowerCase() : "";
+    if (!/^[a-z]{3,16}$/.test(pinyin)) fail(ERROR_CODE.VALIDATION, "employee pinyin required (3~16 lowercase letters)");
     const phone = typeof a.phone === "string" ? a.phone : "";
     if (!PHONE_PATTERN.test(phone)) fail(ERROR_CODE.PHONE_FORMAT_INVALID);
     const dept = db.departments.find((d) => d.id === a.deptId) ?? fail(ERROR_CODE.NOT_FOUND, "department not found");
@@ -158,7 +161,7 @@ export function createEngineService(
       fail(ERROR_CODE.VALIDATION, "education must be 专科|本科|硕士");
     }
     return {
-      name, phone, deptId: dept.id, positionId: position.id,
+      name, pinyin, phone, deptId: dept.id, positionId: position.id,
       address: { text: address, lng: 0, lat: 0 }, // 雇员不参与地图动线，坐标恒 0
       age, gender, salary, certificates, education,
     };
@@ -181,6 +184,7 @@ export function createEngineService(
    *  D11：不再触碰 workStatus——在岗状态由请假系统驱动） */
   const applyEmployeeDraft = (emp: Employee, d: EmployeeDraft): void => {
     emp.name = d.name;
+    emp.pinyin = d.pinyin;
     emp.phone = d.phone;
     emp.deptId = d.deptId;
     emp.positionId = d.positionId;
@@ -964,6 +968,7 @@ export function createEngineService(
       db.employees.push({
         id: eeId,
         name: a.displayName.trim(),
+        pinyin: typeof a.username === "string" ? a.username.trim().toLowerCase() : "", // D12：待分配行占位（人事编辑时补正；账号用户名即拼音风格默认）
         phone,
         photo: "",
         deptId: "",
@@ -1084,7 +1089,7 @@ export function createEngineService(
       });
       db.employees.push({
         id, // 空壳行（D10 用户口径）：仅 id + 关联待审批 id，其余字段占位空值——展示时以待审批表数据为准
-        name: "", phone: "", photo: "", deptId: "", positionId: "",
+        name: "", pinyin: "", phone: "", photo: "", deptId: "", positionId: "",
         address: { text: "", lng: 0, lat: 0 },
         age: 0, gender: "male", salary: 0, certificates: [], education: "本科",
         userId: null, // emp.create 恒建无账户档案（车间工人/职能新增基层）；账户持有者档案由 user.create 同步生成

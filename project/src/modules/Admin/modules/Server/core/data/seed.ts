@@ -39,6 +39,7 @@ const SYS_MANAGEMENT = [
   "menu:sys",
   "menu:sys-account", "user:list", "user:create", "user:edit", "user:delete",
   "menu:sys-role", "role:list", "role:create", "role:edit", "role:delete",
+  "menu:sys-dept", "dept:list", "dept:manage", // D12：部门管理（部门/职位 CRUD + 角色关联 + 范围权限）
   "permission:list",
   "menu:sys-tx", "tx:view",
 ] as const;
@@ -85,13 +86,29 @@ const ADDR: Readonly<Record<string, GeoAddress>> = {
 const department = (id: string, name: string, parentId: string | null): Department =>
   ({ id, name, parentId });
 
+/** 角色↔职位 1:1 种子关联（D12）：引导管理员范围；POS-08 操作工 / POS-11 质检员 / POS-12 仓管员 不关联
+ *  （用于演示"职位未关联角色 → 通知领导创建角色并关联员工"流程） */
+const POSITION_ROLE: Readonly<Record<string, string>> = {
+  "POS-01": "role-superadmin",
+  "POS-02": "role-ops-manager",
+  "POS-03": "role-erp-admin",
+  "POS-04": "role-erp-clerk",
+  "POS-05": "role-mes-admin",
+  "POS-06": "role-workshop-supervisor",
+  "POS-07": "role-mes-operator",
+  "POS-09": "role-plm-admin",
+  "POS-10": "role-plm-engineer",
+  "POS-13": "role-hr-admin",
+  "POS-14": "role-hr-assistant",
+};
+
 const position = (id: string, name: string, deptId: string, rank: Position["rank"]): Position =>
-  ({ id, name, deptId, rank });
+  ({ id, name, deptId, rank, roleId: POSITION_ROLE[id] ?? null });
 
 /** 直属领导种子映射（D11 用户裁决：员工表 leaderId 显式字段）：全部领导均为在职且关联账户的员工
  *  （审批需登录）；多级链便于验收"上级可看间接下级请假单、只有直属领导能审批"（如 苏晓→何敏→赵六→超级管理员） */
 const LEADER_OF: Readonly<Record<string, string | null>> = {
-  "EE-0001": "EE-0002", // 超级管理员 → 赵六（运营经理）
+  "EE-0001": null, // D12：超级管理员（厂长）无上级领导（同时不再显示请假申请入口）
   "EE-0002": "EE-0001", // 赵六 → 超级管理员
   "EE-0003": "EE-0002", // 孙七（采购管理员）
   "EE-0004": "EE-0002", // 周八（制造管理员）
@@ -111,13 +128,35 @@ const LEADER_OF: Readonly<Record<string, string | null>> = {
   "EE-0018": "EE-0002", // 郑小红（仓管员）→ 赵六
 };
 
+/** 姓名拼音种子（D12：自动建号用户名取拼音；种子账户用户名沿用原值） */
+const PINYIN_OF: Readonly<Record<string, string>> = {
+  "EE-0001": "chaojiguanliyuan",
+  "EE-0002": "zhaoliu",
+  "EE-0003": "sunqi",
+  "EE-0004": "zhouba",
+  "EE-0005": "wujiu",
+  "EE-0006": "liuyang",
+  "EE-0007": "zhangsan",
+  "EE-0008": "lisi",
+  "EE-0009": "wangwu",
+  "EE-0010": "hemin",
+  "EE-0011": "suxiao",
+  "EE-0012": "fengjianjun",
+  "EE-0013": "machangshun",
+  "EE-0014": "zhaochunmei",
+  "EE-0015": "sunyumei",
+  "EE-0016": "zhoujianguo",
+  "EE-0017": "wutianyou",
+  "EE-0018": "zhengxiaohong",
+};
+
 function employee(
   id: string, userId: string | null, name: string, phone: string, deptId: string, positionId: string,
   address: GeoAddress, age: number, gender: EmployeeGender, salary: number, certificates: string[],
   education: EmployeeEducation,
 ): Employee {
   return {
-    id, name, phone, photo: "", deptId, positionId, address: { ...address }, age, gender, salary,
+    id, name, pinyin: PINYIN_OF[id] ?? "", phone, photo: "", deptId, positionId, address: { ...address }, age, gender, salary,
     certificates, education, userId, workStatus: "on_duty",
     annualLeaveDays: 10, // D11：每员工初始 10 天年假
     leaderId: LEADER_OF[id] ?? null,
@@ -130,7 +169,7 @@ function employee(
 export function buildSeedDb(): FactoryDb {
   return {
     version: DB_VERSION,
-    seq: { po: 0, so: 0, mo: 0, wo: 0, eco: 0, mv: 0, log: 0, nt: 0, emp: 18, u: 11, role: 0, att: 0, ea: 0, lv: 0 }, // u=11：U-001~U-011 已被种子账户占用；emp=18：EE-0001~0018 种子雇员；att/ea：考勤与人事审批发号（D10）；lv：请假单发号（D11）
+    seq: { po: 0, so: 0, mo: 0, wo: 0, eco: 0, mv: 0, log: 0, nt: 0, emp: 18, u: 11, role: 0, att: 0, ea: 0, lv: 0, dep: 8, pos: 14, al: 0 }, // u=11：U-001~U-011 已被种子账户占用；emp=18：EE-0001~0018 种子雇员；att/ea：考勤与人事审批发号（D10）；lv：请假单发号（D11）；dep/pos/al：部门/职位/账号待办发号（D12）
     materials: [
       { code: "A", name: "原材料 A", type: "raw", safetyStock: 50, price: 10 },
       { code: "B", name: "原材料 B", type: "raw", safetyStock: 50, price: 25 },
@@ -303,5 +342,6 @@ export function buildSeedDb(): FactoryDb {
     attendances: [], // 考勤打卡记录（D10）：种子恒空——attendance.service ensure 按真实时钟生成（锚定当前系统时间，不进种子 NOW=0 确定性原则）
     employeeAudits: [], // 人事变动待审批单（D10）：种子恒空——emp.create/update/dismiss 命令面产生
     leaveRequests: [], // 请假单（D11）：种子恒空——leave.apply 命令面产生
+    accountLinkRequests: [], // 账号待办（D12）：种子恒空——入职审批遇职位未关联角色时产生
   };
 }

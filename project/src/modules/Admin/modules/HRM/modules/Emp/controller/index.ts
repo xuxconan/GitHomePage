@@ -47,6 +47,7 @@ class Controller {
   Audits = Model.Inst.Audits;
   EditId = Model.Inst.EditId;
   Name = Model.Inst.Name;
+  Pinyin = Model.Inst.Pinyin;
   Phone = Model.Inst.Phone;
   DeptId = Model.Inst.DeptId;
   PositionId = Model.Inst.PositionId;
@@ -88,6 +89,7 @@ class Controller {
     this.Audits = [];
     this.EditId = "";
     this.Name = "";
+    this.Pinyin = "";
     this.Phone = "";
     this.DeptId = "";
     this.PositionId = "";
@@ -176,6 +178,8 @@ class Controller {
   /** 录入/编辑共用表单预检并收集档案字段（失败返回 error，成功返回 args；H2 修订：全字段人工填写） */
   private collectForm(): { error: string; args: EmpCreateArgs | null } {
     if (this.Name.trim() === "") return { error: "请填写姓名", args: null };
+    const pinyin = this.Pinyin.trim().toLowerCase();
+    if (!/^[a-z]{3,16}$/.test(pinyin)) return { error: "姓名拼音须为 3~16 位小写字母（如 zhangsan）", args: null };
     if (!PHONE_PATTERN.test(this.Phone)) return { error: "手机号格式不正确", args: null };
     if (this.DeptId === "") return { error: "请选择部门", args: null };
     if (this.PositionId === "") return { error: "请选择职位", args: null };
@@ -192,6 +196,7 @@ class Controller {
       error: "",
       args: {
         name: this.Name.trim(),
+        pinyin,
         phone: this.Phone,
         deptId: this.DeptId,
         positionId: this.PositionId,
@@ -210,6 +215,7 @@ class Controller {
   private resetForm(): void {
     this.EditId = "";
     this.Name = "";
+    this.Pinyin = "";
     this.Phone = "";
     this.DeptId = "";
     this.PositionId = "";
@@ -232,6 +238,7 @@ class Controller {
   OpenEdit(emp: EmployeeRow): void {
     this.EditId = emp.id;
     this.Name = emp.name;
+    this.Pinyin = emp.pinyin;
     this.Phone = emp.phone;
     this.DeptId = emp.deptId;
     this.PositionId = emp.positionId;

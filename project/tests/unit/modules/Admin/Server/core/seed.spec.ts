@@ -104,7 +104,7 @@ describe("seed 种子数据", () => {
   });
 
   it("序列与单据：从零起步，首单号 -0001 起", () => {
-    expect(db.seq).toEqual({ po: 0, so: 0, mo: 0, wo: 0, eco: 0, mv: 0, log: 0, nt: 0, emp: 18, u: 11, role: 0, att: 0, ea: 0, lv: 0 }); // D10：att 考勤 / ea 人事审批发号器；D11：lv 请假发号器
+    expect(db.seq).toEqual({ po: 0, so: 0, mo: 0, wo: 0, eco: 0, mv: 0, log: 0, nt: 0, emp: 18, u: 11, role: 0, att: 0, ea: 0, lv: 0, dep: 8, pos: 14, al: 0 }); // D10：att/ea；D11：lv；D12：dep/pos/al
     expect(db.purchaseOrders).toEqual([]);
     expect(db.salesOrders).toEqual([]);
     expect(db.productionOrders).toEqual([]);
@@ -164,17 +164,32 @@ describe("种子角色矩阵（D32 全覆盖规则 / D34 权限目录）", () =>
     expect(nameOf("U-010")).toMatchObject({ name: "何敏", positionId: "POS-13" });
     expect(nameOf("U-011")).toMatchObject({ name: "苏晓", positionId: "POS-14" });
 
-    // D11：全员初始年假 10 天；直属领导映射合法（命中在职且关联账户的员工）；请假集合种子恒空
+    // D11/D12：全员初始年假 10 天；直属领导映射合法（超管无上级）；拼音齐备；请假/待办集合种子恒空
     expect(db.employees.every((e) => e.annualLeaveDays === 10)).toBe(true);
     expect(db.leaveRequests).toEqual([]);
+    expect(db.accountLinkRequests).toEqual([]);
+    expect(db.employees.every((e) => /^[a-z]{3,16}$/.test(e.pinyin))).toBe(true);
+    const pinyinOf = new Map(db.employees.map((e) => [e.id, e.pinyin]));
+    expect(pinyinOf.get("EE-0001")).toBe("chaojiguanliyuan");
+    expect(pinyinOf.get("EE-0007")).toBe("zhangsan");
     const byId = new Map(db.employees.map((e) => [e.id, e]));
+    expect(byId.get("EE-0001")?.leaderId).toBeNull(); // D12：超级管理员（厂长）无上级
     for (const e of db.employees) {
+      if (e.id === "EE-0001") continue;
       expect(e.leaderId).toBeTruthy();
       const leader = byId.get(e.leaderId!);
       expect(leader).toBeDefined();
       expect(leader!.workStatus).not.toBe("resigned");
       expect(leader!.userId).not.toBeNull(); // 审批人须关联账户（可登录）
       expect(leader!.id).not.toBe(e.id);
+    }
+    // D12：角色↔职位 1:1 种子关联（11 组；POS-08/11/12 未关联用于演示通知流程）
+    const linked = db.positions.filter((p) => p.roleId !== null);
+    expect(linked).toHaveLength(11);
+    expect(new Set(linked.map((p) => p.roleId)).size).toBe(11);
+    expect(db.positions.find((p) => p.id === "POS-01")?.roleId).toBe("role-superadmin");
+    for (const id of ["POS-08", "POS-11", "POS-12"]) {
+      expect(db.positions.find((p) => p.id === id)?.roleId).toBeNull();
     }
   });
 

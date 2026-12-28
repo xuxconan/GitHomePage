@@ -41,17 +41,17 @@ const MOCK_DEPARTMENTS: Department[] = [
   { id: "DEP-08", name: "人事部", parentId: "DEP-01" },
 ];
 const MOCK_POSITIONS: Position[] = [
-  { id: "POS-01", name: "厂长", deptId: "DEP-01", rank: 3 },
-  { id: "POS-03", name: "采购管理员", deptId: "DEP-03", rank: 3 },
-  { id: "POS-04", name: "采购主任", deptId: "DEP-03", rank: 2 },
-  { id: "POS-08", name: "一线操作工", deptId: "DEP-04", rank: 1 },
-  { id: "POS-13", name: "人事管理员", deptId: "DEP-08", rank: 3 },
-  { id: "POS-14", name: "人事专员", deptId: "DEP-08", rank: 1 },
+  { id: "POS-01", name: "厂长", deptId: "DEP-01", rank: 3, roleId: null },
+  { id: "POS-03", name: "采购管理员", deptId: "DEP-03", rank: 3, roleId: null },
+  { id: "POS-04", name: "采购主任", deptId: "DEP-03", rank: 2, roleId: null },
+  { id: "POS-08", name: "一线操作工", deptId: "DEP-04", rank: 1, roleId: null },
+  { id: "POS-13", name: "人事管理员", deptId: "DEP-08", rank: 3, roleId: null },
+  { id: "POS-14", name: "人事专员", deptId: "DEP-08", rank: 1, roleId: null },
 ];
 const MOCK_EMPLOYEES: Employee[] = [
-  { id: "EE-0001", userId: "U-001", name: "超级管理员", phone: "18500000000", photo: "", deptId: "DEP-01", positionId: "POS-01", address: ADDR, age: 45, gender: "male", salary: 22000, certificates: ["注册安全工程师证书"], education: "硕士", workStatus: "on_duty", annualLeaveDays: 10, leaderId: null, approvalId: null, employeeNo: "EMP197001010001", createdAt: T0, createdBy: "", updatedAt: T0 },
-  { id: "EE-0002", userId: null, name: "冯建军", phone: "13600002001", photo: "", deptId: "DEP-04", positionId: "POS-08", address: ADDR, age: 45, gender: "male", salary: 6200, certificates: ["熔化焊接与热切割特种作业操作证"], education: "专科", workStatus: "on_duty", annualLeaveDays: 10, leaderId: null, approvalId: null, employeeNo: "EMP197001010012", createdAt: T0 + 60_000, createdBy: "", updatedAt: T0 + 60_000 },
-  { id: "EE-0003", userId: "U-020", name: "待分配户", phone: "18500000099", photo: "", deptId: "", positionId: "", address: ADDR, age: 30, gender: "female", salary: 0, certificates: [], education: "本科", workStatus: "on_duty", annualLeaveDays: 10, leaderId: null, approvalId: null, employeeNo: "EMP197001010020", createdAt: T0 + 120_000, createdBy: "U-001", updatedAt: T0 + 120_000 },
+  { id: "EE-0001", userId: "U-001", name: "超级管理员", pinyin: "guanliyuan", phone: "18500000000", photo: "", deptId: "DEP-01", positionId: "POS-01", address: ADDR, age: 45, gender: "male", salary: 22000, certificates: ["注册安全工程师证书"], education: "硕士", workStatus: "on_duty", annualLeaveDays: 10, leaderId: null, approvalId: null, employeeNo: "EMP197001010001", createdAt: T0, createdBy: "", updatedAt: T0 },
+  { id: "EE-0002", userId: null, name: "冯建军", pinyin: "fengjianjun", phone: "13600002001", photo: "", deptId: "DEP-04", positionId: "POS-08", address: ADDR, age: 45, gender: "male", salary: 6200, certificates: ["熔化焊接与热切割特种作业操作证"], education: "专科", workStatus: "on_duty", annualLeaveDays: 10, leaderId: null, approvalId: null, employeeNo: "EMP197001010012", createdAt: T0 + 60_000, createdBy: "", updatedAt: T0 + 60_000 },
+  { id: "EE-0003", userId: "U-020", name: "待分配户", pinyin: "daifenpei", phone: "18500000099", photo: "", deptId: "", positionId: "", address: ADDR, age: 30, gender: "female", salary: 0, certificates: [], education: "本科", workStatus: "on_duty", annualLeaveDays: 10, leaderId: null, approvalId: null, employeeNo: "EMP197001010020", createdAt: T0 + 120_000, createdBy: "U-001", updatedAt: T0 + 120_000 },
 ];
 
 /** 会话夹具（仅提供权限串——CanAudit 读取用） */
@@ -76,6 +76,7 @@ function resetModel(): void {
   c.Audits = [];
   c.EditId = "";
   c.Name = "";
+  c.Pinyin = "";
   c.Phone = "";
   c.DeptId = "";
   c.PositionId = "";
@@ -182,15 +183,16 @@ describe("员工档案页视图（H2）", () => {
     await wrapper.find(".form-dialog__btn--primary").trigger("click");
     expect(vi.mocked(apis.CreateEmployee)).not.toHaveBeenCalled();
 
-    // 填表（H2 修订：全字段人工填写）：input 顺序 = 姓名/电话/住址/年龄/月薪/证书
+    // 填表（D12：姓名后新增姓名拼音）：input 顺序 = 姓名/姓名拼音/电话/住址/年龄/月薪/证书
     const inputs = dialog.findAll("input");
-    expect(inputs).toHaveLength(6);
+    expect(inputs).toHaveLength(7);
     await inputs[0]!.setValue("测试员工");
-    await inputs[1]!.setValue("13900001111");
-    await inputs[2]!.setValue("庐州市庐阳区工业南路 45 号");
-    await inputs[3]!.setValue("30");
-    await inputs[4]!.setValue("6200");
-    await inputs[5]!.setValue("装配钳工职业资格证、ISO 9001 内审员证书");
+    await inputs[1]!.setValue("ceshi");
+    await inputs[2]!.setValue("13900001111");
+    await inputs[3]!.setValue("庐州市庐阳区工业南路 45 号");
+    await inputs[4]!.setValue("30");
+    await inputs[5]!.setValue("6200");
+    await inputs[6]!.setValue("装配钳工职业资格证、ISO 9001 内审员证书");
     const selects = dialog.findAll("select");
     expect(selects).toHaveLength(5); // 部门/职位/性别/学历/直属领导（D11：录入也可选直属领导）
     await selects[0]!.setValue("DEP-03");
@@ -210,6 +212,7 @@ describe("员工档案页视图（H2）", () => {
     await flushPromises();
     expect(vi.mocked(apis.CreateEmployee)).toHaveBeenCalledWith({
       name: "测试员工",
+      pinyin: "ceshi",
       phone: "13900001111",
       deptId: "DEP-03",
       positionId: "POS-04",
@@ -285,6 +288,7 @@ describe("员工档案页审批流 UI（D10）", () => {
     expect(selects).toHaveLength(5); // 部门/职位/性别/学历/直属领导（在岗状态已不可编辑）
     const inputs = dialog.findAll("input");
     expect((inputs[0]!.element as HTMLInputElement).value).toBe("超级管理员");
+    expect((inputs[1]!.element as HTMLInputElement).value).toBe("guanliyuan"); // D12：姓名拼音预填
     const leaderSelect = selects[4]!;
     expect((leaderSelect.element as HTMLSelectElement).value).toBe(""); // 该行 leaderId 为 null → 暂不设置
     const opts = leaderSelect.findAll("option").map((o) => o.text());
@@ -294,12 +298,13 @@ describe("员工档案页审批流 UI（D10）", () => {
     expect(opts.some((t) => t.includes("超级管理员"))).toBe(false); // 排除本人
 
     await leaderSelect.setValue("EE-0003");
-    await inputs[4]!.setValue("23000"); // 月薪
+    await inputs[5]!.setValue("23000"); // 月薪
     await wrapper.find(".form-dialog__btn--primary").trigger("click");
     await flushPromises();
     expect(vi.mocked(apis.UpdateEmployee)).toHaveBeenCalledWith(expect.objectContaining({
       id: "EE-0001",
       name: "超级管理员",
+      pinyin: "guanliyuan",
       leaderId: "EE-0003",
       salary: 23000,
       deptId: "DEP-01",
@@ -345,7 +350,7 @@ describe("员工档案页审批流 UI（D10）", () => {
   it("待审批入职（create）：列表与详情展示待审批表提案数据；审批人抽屉底部 审核通过/审核驳回 → AuditEmployee", async () => {
     const createAudit: EmployeeAudit = {
       id: "EA-0001", employeeId: "EE-0019", op: "create", submittedBy: "U-010", submittedAt: T0,
-      data: { name: "新人甲", phone: "13900001111", deptId: "DEP-04", positionId: "POS-08", address: ADDR, age: 28, gender: "male", salary: 6200, certificates: [], education: "专科", leaderId: null },
+      data: { name: "新人甲", pinyin: "xinrenjia", phone: "13900001111", deptId: "DEP-04", positionId: "POS-08", address: ADDR, age: 28, gender: "male", salary: 6200, certificates: [], education: "专科", leaderId: null },
     };
     vi.mocked(apis.QueryEmployeeAudits).mockResolvedValue({ code: 0, data: [createAudit] });
     vi.mocked(apis.QueryEmployees).mockResolvedValue({
@@ -382,7 +387,7 @@ describe("员工档案页审批流 UI（D10）", () => {
   it("待审批编辑（update）：审批人抽屉显示提案值，变更字段高亮（原值 → 新值）；驳回调用 AuditEmployee", async () => {
     const updateAudit: EmployeeAudit = {
       id: "EA-0002", employeeId: "EE-0001", op: "update", submittedBy: "U-010", submittedAt: T0,
-      data: { name: "超级管理员", phone: "18500000000", deptId: "DEP-01", positionId: "POS-01", address: ADDR, age: 46, gender: "male", salary: 22000, certificates: ["注册安全工程师证书"], education: "硕士", leaderId: "EE-0003" },
+      data: { name: "超级管理员", pinyin: "guanliyuan", phone: "18500000000", deptId: "DEP-01", positionId: "POS-01", address: ADDR, age: 46, gender: "male", salary: 22000, certificates: ["注册安全工程师证书"], education: "硕士", leaderId: "EE-0003" },
     };
     vi.mocked(apis.QueryEmployeeAudits).mockResolvedValue({ code: 0, data: [updateAudit] });
     vi.mocked(apis.QueryEmployees).mockResolvedValue({

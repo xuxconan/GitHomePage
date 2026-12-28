@@ -277,6 +277,19 @@ export const MENU_TREE: readonly MenuNode[] = [
         ],
       },
       {
+        // 部门管理（D12）：部门/职位动态 CRUD + 职位↔角色 1:1 关联；范围由账号角色关联职位决定
+        name: "部门管理",
+        permission: "menu:sys-dept",
+        children: [
+          {
+            name: "部门与职位",
+            permission: "dept:list",
+            route: { path: "sys/dept/list", name: "sys-dept-list", component: "SYS/modules/Dept/views/List.vue" },
+            isPage: true,
+          },
+        ],
+      },
+      {
         name: "权限管理",
         permission: "menu:sys-permission",
         children: [

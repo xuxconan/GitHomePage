@@ -10,10 +10,10 @@ const pageNames = (nodes: readonly MenuNode[]): string[] =>
   nodes.flatMap((n) => (n.children ? pageNames(n.children) : [n.name]));
 
 describe("filterMenus 权限过滤（纯函数）", () => {
-  it("超管 [\"*\"] 直通：32 个页面全可见、八系统组齐全（D11 起 ESS 请假三页入列）", () => {
+  it("超管 [\"*\"] 直通：33 个页面全可见、八系统组齐全（D12 起 SYS 部门管理页入列）", () => {
     const out = filterMenus(MENU_TREE, ["*"]);
     expect(out).toHaveLength(8);
-    expect(pageNames(out)).toHaveLength(32);
+    expect(pageNames(out)).toHaveLength(33);
   });
 
   it("ESS 子树（S4 + D11 请假管理三页）：全员可见点（种子经 PORTAL_SHOWCASE 授予）", () => {
@@ -36,8 +36,8 @@ describe("filterMenus 权限过滤（纯函数）", () => {
 
   it("SYS 子树（S0 更名 + S2 增两组）：五组共 7 页；权限管理/操作日志两组超管专属，管理层角色看不到", () => {
     const sys = MENU_TREE.filter((n) => n.permission === "menu:sys");
-    expect(sys[0]!.children).toHaveLength(5);
-    expect(pageNames(sys)).toEqual(["账户列表", "账户新建", "角色列表", "角色新建", "权限查询", "交易总览", "日志查询"]);
+    expect(sys[0]!.children).toHaveLength(6);
+    expect(pageNames(sys)).toEqual(["账户列表", "账户新建", "角色列表", "角色新建", "部门与职位", "权限查询", "交易总览", "日志查询"]);
 
     // 管理层角色持有管理类权限点与 permission:list，但没有超管专属组（权限管理/操作日志）→ 两支整组剔除
     const manager = [
@@ -80,9 +80,9 @@ describe("filterMenus 权限过滤（纯函数）", () => {
     expect(out).toHaveLength(0);
   });
 
-  it("菜单表完整性：32 页面、组权限点均在权限目录清单（三类零遗漏）", () => {
+  it("菜单表完整性：33 页面、组权限点均在权限目录清单（三类零遗漏）", () => {
     const pages = pageNames(MENU_TREE);
-    expect(pages).toHaveLength(32);
+    expect(pages).toHaveLength(33);
     const perms = new Set<string>(PERMISSION_CATALOG.map((p) => p.code));
     const walk = (nodes: readonly MenuNode[]): void => {
       for (const n of nodes) {
@@ -110,6 +110,6 @@ describe("auth.menus 集成（token 语义）", () => {
     await loginAdmin(h.core);
     const r = await call(h.core, "auth.menus");
     expect(r.body?.code).toBe(0);
-    expect(pageNames(r.body!.data as MenuNode[])).toHaveLength(32);
+    expect(pageNames(r.body!.data as MenuNode[])).toHaveLength(33);
   });
 });
