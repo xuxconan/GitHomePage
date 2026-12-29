@@ -1,1 +1,0 @@
-import{q as e}from"./index-BjN14m71.js";var t={};function n(e,t){return`404`}var r=e(t,[[`render`,n]]);export{r as default};

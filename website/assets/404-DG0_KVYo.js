@@ -1,0 +1,1 @@
+import{Y as e}from"./index-9lqO67zB.js";var t={};function n(e,t){return`404`}var r=e(t,[[`render`,n]]);export{r as default};
