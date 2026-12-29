@@ -65,7 +65,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <main class="doc-list leave-page">
+  <main class="doc-list">
     <p v-if="controller.Error" class="doc-list__error">{{ controller.Error }}</p>
     <p v-if="controller.Profile" class="leave-summary">
       {{ controller.Profile.name }}（{{ controller.Profile.employeeNo }}）· 我的剩余年假：<b>{{ controller.Profile.annualLeaveDays }} 天</b>

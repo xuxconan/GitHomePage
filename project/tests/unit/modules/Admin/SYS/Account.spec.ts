@@ -100,6 +100,9 @@ function resetModel(): void {
   c.Revealing = false;
   c.Error = "";
   c.Roles = [];
+  c.PendingLinks = [];
+  c.LinkedEmployeeId = "";
+  c.LinkedProfile = false;
   c.Username = "";
   c.DisplayName = "";
   c.Phone = "";
@@ -536,6 +539,18 @@ describe("账户新建/编辑页", () => {
     expect(vi.mocked(apis.CreateUser)).not.toHaveBeenCalled();
     expect(router.currentRoute.value.name).toBe("sys-account-list");
     expect(useToasts().items.some((t) => t.message === "账户 sunqi 已更新")).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("已关联员工档案的账户：编辑页姓名/手机号只读并提示以员工档案为准", async () => {
+    vi.mocked(apis.QueryAccounts).mockResolvedValue({
+      code: 0,
+      data: MOCK_ACCOUNTS.map((a) => (a.id === "U-003" ? { ...a, linkedEmployeeId: "EE-0003" } : a)),
+    });
+    const { wrapper } = await mountCreate("U-003");
+    expect(field(wrapper, "姓名").attributes("readonly")).toBeDefined();
+    expect(field(wrapper, "手机号").attributes("readonly")).toBeDefined();
+    expect(wrapper.find(".doc-create__hint").text()).toContain("以员工档案为准");
     wrapper.unmount();
   });
 

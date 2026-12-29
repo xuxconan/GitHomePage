@@ -131,7 +131,7 @@ export type EmployeeEducation = "专科" | "本科" | "硕士";
  *  （人事专员为职能基层例外）。4 档只能由超管关联且不可新建/转授。 */
 export type PositionRank = 1 | 2 | 3 | 4;
 
-/** 部门（H1，静态字典同菜单表思路：种子声明、v1 无 CRUD）——部门下可再挂子部门与职位，职位只能是叶子 */
+/** 部门（H1；D12 动态 CRUD）：部门下可再挂子部门与职位，职位只能是叶子 */
 export interface Department {
   readonly id: string; // DEP-01（种子）；新增 DEP-09 递增（seq.dep）
   name: string; // D12：部门名称可编辑（新增/改/删走 dept.* 命令，受范围权限约束）
@@ -349,7 +349,7 @@ export interface EmployeeProfile extends Employee {
 export const LEAVE_TYPES = ["事假", "病假", "年假", "婚假", "产假", "陪产假", "丧假", "调休", "其他"] as const;
 export type LeaveType = (typeof LEAVE_TYPES)[number];
 export type LeaveHalf = "am" | "pm"; // 上午（09:00–12:00）/ 下午（13:00–17:00）
-export type LeaveStatus = "pending" | "approved" | "rejected"; // 待直属领导审批 / 已通过 / 已驳回
+export type LeaveStatus = "pending" | "approved" | "rejected" | "invalidated"; // 待直属领导审批 / 已通过 / 已驳回 / 已失效（直属领导变更或领导离职时 pending 单失效）
 
 /** 请假单（D11）：半天格模型——startDate+startHalf+days(0.5 步进) 为源，startAt/endAt 为派生快照
  *  （首半天格起点/末半天格终点，展示排序用）；跨周末以纯函数 leaveSlots 计算的半天格集合做重叠/活跃判定。
@@ -478,7 +478,8 @@ export interface AccountLinkRow {
 }
 
 /** 部门管理操作范围（query.list("deptScopes")，D12 self-scope）：未关联职位 hasPosition=false 只读；
- *  已关联：可操作部门=基准职位所在部门子树，可操作职位=子树内 rank 严格小于基准档位（超管额外含自身关联职位） */
+ *  非超管：可操作部门=基准职位所在部门子树，可操作职位=子树内 rank 严格小于基准档位；
+ *  超管：全部门 + 全职位（maxRank=4，不随基准职位收缩） */
 export interface DeptScope {
   readonly hasPosition: boolean;
   readonly isSuperadmin: boolean;

@@ -38,7 +38,7 @@ export interface EmployeeDetailState {
   positionName: string; // H2:职位翻名（待分配档案 → —）
   genderAge: string; // H2:"男 · 32 岁"
   education: string; // H2:学历
-  workStatusText: string; // H2:在岗/休息
+  workStatusText: string; // D11:在岗/请假/已离职
 }
 
 /** 设备信息卡(showEquipmentBasic 简卡 / showEquipmentInfo 详情卡;跟随坐标由组件取 mousePos) */

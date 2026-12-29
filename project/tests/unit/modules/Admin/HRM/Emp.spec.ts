@@ -41,7 +41,7 @@ const MOCK_DEPARTMENTS: Department[] = [
   { id: "DEP-08", name: "人事部", parentId: "DEP-01" },
 ];
 const MOCK_POSITIONS: Position[] = [
-  { id: "POS-01", name: "厂长", deptId: "DEP-01", rank: 3, roleId: null },
+  { id: "POS-01", name: "厂长", deptId: "DEP-01", rank: 4, roleId: null },
   { id: "POS-03", name: "采购管理员", deptId: "DEP-03", rank: 3, roleId: null },
   { id: "POS-04", name: "采购主任", deptId: "DEP-03", rank: 2, roleId: null },
   { id: "POS-08", name: "一线操作工", deptId: "DEP-04", rank: 1, roleId: null },
@@ -129,10 +129,10 @@ describe("员工档案页视图（H2）", () => {
     wrapper.unmount();
   });
 
-  it("stats 四卡：总数 3 / 管理档 1 / 主任档 0 / 基层档 1（待分配不计档）", async () => {
+  it("stats 五卡：总数 3 / 超管档 1 / 管理档 0 / 主任档 0 / 基层档 1（待分配不计档）", async () => {
     const wrapper = await mountList();
     expect(wrapper.findAll(".stat-card").map((c) => c.text().replace(/\s+/g, ""))).toEqual([
-      "员工总数3", "管理档1", "主任档0", "基层档1",
+      "员工总数3", "超管档1", "管理档0", "主任档0", "基层档1",
     ]);
     wrapper.unmount();
   });
@@ -208,6 +208,8 @@ describe("员工档案页视图（H2）", () => {
     await selects[1]!.setValue("POS-04");
     await selects[2]!.setValue("male");
     await selects[3]!.setValue("专科");
+    // D12 修订：非厂长必须选直属领导；DEP-03 的直属上级 DEP-01 有厂长候选
+    await selects[4]!.setValue("EE-0001");
     await wrapper.find(".form-dialog__btn--primary").trigger("click");
     await flushPromises();
     expect(vi.mocked(apis.CreateEmployee)).toHaveBeenCalledWith({
@@ -222,10 +224,31 @@ describe("员工档案页视图（H2）", () => {
       salary: 6200,
       certificates: ["装配钳工职业资格证", "ISO 9001 内审员证书"],
       education: "专科",
-      leaderId: null,
+      leaderId: "EE-0001",
     });
     expect(vi.mocked(apis.QueryEmployees)).toHaveBeenCalledTimes(2); // 命令后整体重查
     expect(useToasts().items.some((t) => t.message === "已提交入职审批，待审核")).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("录入表单直属领导（D12 修订）：未选部门时禁用；非厂长未选直属领导客户端拦截", async () => {
+    const wrapper = await mountList();
+    await wrapper.find(".doc-list__new").trigger("click");
+    const dialog = wrapper.find(".emp__form");
+    const selects = dialog.findAll("select");
+    const leaderSelect = selects[4]!;
+    expect(leaderSelect.attributes("disabled")).toBeDefined(); // 必须先选部门
+    const inputs = dialog.findAll("input");
+    await inputs[0]!.setValue("测试员工");
+    await inputs[1]!.setValue("ceshi");
+    await inputs[2]!.setValue("13900001111");
+    await selects[0]!.setValue("DEP-03");
+    expect(leaderSelect.attributes("disabled")).toBeUndefined();
+    await selects[1]!.setValue("POS-04"); // 非厂长（rank2）
+    await wrapper.find(".form-dialog__btn--primary").trigger("click");
+    await flushPromises();
+    expect(vi.mocked(apis.CreateEmployee)).not.toHaveBeenCalled();
+    expect(useToasts().items.some((t) => t.message.includes("请选择直属领导"))).toBe(true);
     wrapper.unmount();
   });
 
@@ -277,9 +300,9 @@ describe("员工档案页审批流 UI（D10）", () => {
     resetModel();
   });
 
-  it("编辑表单（D11）：预填档案 + 直属领导下拉（候选=在职有账户员工，排除本人）→ 提交 UpdateEmployee（不含在岗状态）", async () => {
+  it("编辑表单（D12 修订）：预填档案 + 直属领导候选按部门范围过滤 + 排除本人 → 提交 UpdateEmployee（不含在岗状态）", async () => {
     const wrapper = await mountList(["*"]);
-    await wrapper.findAll(".data-table__row")[0]!.trigger("click");
+    await wrapper.findAll(".data-table__row")[1]!.trigger("click"); // 冯建军（DEP-04 一线操作工）
     await wrapper.findAll(".doc-list__op")[0]!.trigger("click"); // 编辑
     const dialog = wrapper.find(".emp__form");
     expect(dialog.text()).toContain("直属领导");
@@ -287,30 +310,29 @@ describe("员工档案页审批流 UI（D10）", () => {
     const selects = dialog.findAll("select");
     expect(selects).toHaveLength(5); // 部门/职位/性别/学历/直属领导（在岗状态已不可编辑）
     const inputs = dialog.findAll("input");
-    expect((inputs[0]!.element as HTMLInputElement).value).toBe("超级管理员");
-    expect((inputs[1]!.element as HTMLInputElement).value).toBe("guanliyuan"); // D12：姓名拼音预填
+    expect((inputs[0]!.element as HTMLInputElement).value).toBe("冯建军");
+    expect((inputs[1]!.element as HTMLInputElement).value).toBe("fengjianjun"); // D12：姓名拼音预填
     const leaderSelect = selects[4]!;
-    expect((leaderSelect.element as HTMLSelectElement).value).toBe(""); // 该行 leaderId 为 null → 暂不设置
+    expect((leaderSelect.element as HTMLSelectElement).value).toBe(""); // 该行 leaderId 为 null
     const opts = leaderSelect.findAll("option").map((o) => o.text());
-    expect(opts[0]).toBe("暂不设置");
-    expect(opts).toContain("待分配户（EMP197001010020）"); // 有账户候选
-    expect(opts.some((t) => t.includes("冯建军"))).toBe(false); // 无账户员工不可选（审批需登录）
-    expect(opts.some((t) => t.includes("超级管理员"))).toBe(false); // 排除本人
+    expect(opts[0]).toBe("请选择直属领导");
+    expect(opts).toContain("超级管理员（EMP197001010001）"); // 直属上级 DEP-01 的厂长候选
+    expect(opts.some((t) => t.includes("冯建军"))).toBe(false); // 排除本人
+    expect(opts.some((t) => t.includes("待分配户"))).toBe(false); // 待分配/无职位不在候选内
 
-    await leaderSelect.setValue("EE-0003");
-    await inputs[5]!.setValue("23000"); // 月薪
+    await leaderSelect.setValue("EE-0001");
+    await inputs[5]!.setValue("6600"); // 月薪
     await wrapper.find(".form-dialog__btn--primary").trigger("click");
     await flushPromises();
     expect(vi.mocked(apis.UpdateEmployee)).toHaveBeenCalledWith(expect.objectContaining({
-      id: "EE-0001",
-      name: "超级管理员",
-      pinyin: "guanliyuan",
-      leaderId: "EE-0003",
-      salary: 23000,
-      deptId: "DEP-01",
-      positionId: "POS-01",
-      education: "硕士",
-      certificates: ["注册安全工程师证书"],
+      id: "EE-0002",
+      name: "冯建军",
+      pinyin: "fengjianjun",
+      leaderId: "EE-0001",
+      salary: 6600,
+      deptId: "DEP-04",
+      positionId: "POS-08",
+      education: "专科",
     }));
     expect(vi.mocked(apis.UpdateEmployee).mock.calls[0]![0]).not.toHaveProperty("workStatus"); // D11：在岗状态不可编辑
     expect(vi.mocked(apis.QueryEmployees)).toHaveBeenCalledTimes(2);

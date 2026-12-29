@@ -55,6 +55,20 @@ export const METHOD_META: Readonly<Record<string, string>> = {
   "role.create": "新建角色",
   "role.update": "编辑角色",
   "role.delete": "删除角色",
+  "role.bindPosition": "角色关联职位",
+  "emp.create": "录入员工",
+  "emp.update": "编辑员工",
+  "emp.dismiss": "辞退员工",
+  "emp.audit": "审核人事变动",
+  "leave.apply": "请假申请",
+  "leave.audit": "审批请假",
+  "dept.create": "新建部门",
+  "dept.update": "编辑部门",
+  "dept.delete": "删除部门",
+  "pos.create": "新建职位",
+  "pos.update": "编辑职位",
+  "pos.delete": "删除职位",
+  "pos.bindRole": "职位关联角色",
 };
 
 /** 方法名 → 类别前缀（筛选键；点号前第一段，auth 归"身份"展示） */
@@ -73,6 +87,10 @@ export const KIND_OPTIONS: ReadonlyArray<{ label: string; value: string }> = [
   { label: "设备", value: "eq" },
   { label: "账户", value: "user" },
   { label: "角色", value: "role" },
+  { label: "员工", value: "emp" },
+  { label: "请假", value: "leave" },
+  { label: "部门", value: "dept" },
+  { label: "职位", value: "pos" },
   { label: "系统", value: "sys" },
   { label: "身份", value: "身份" },
 ];

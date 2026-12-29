@@ -104,6 +104,20 @@ export function appendAccountLinkRequest(db: FactoryDb, leaderUserId: string, em
   return row;
 }
 
+/** 删除/停用账户后：把挂在该账户名下的待关联员工待办改派给兜底超管（无可用兜底则移除） */
+export function reassignAccountLinkRequests(db: FactoryDb, fromLeaderUserId: string): void {
+  const fallback = superadminUserIdOf(db);
+  for (let i = db.accountLinkRequests.length - 1; i >= 0; i -= 1) {
+    const row = db.accountLinkRequests[i]!;
+    if (row.leaderUserId !== fromLeaderUserId) continue;
+    if (fallback !== "" && fallback !== fromLeaderUserId) {
+      db.accountLinkRequests[i] = { ...row, leaderUserId: fallback };
+    } else {
+      db.accountLinkRequests.splice(i, 1);
+    }
+  }
+}
+
 /** 移除某员工的全部待办（账户关联成功后） */
 export function completeAccountLink(db: FactoryDb, employeeId: string): void {
   for (let i = db.accountLinkRequests.length - 1; i >= 0; i -= 1) {

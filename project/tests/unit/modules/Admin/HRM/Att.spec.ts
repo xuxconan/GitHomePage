@@ -75,7 +75,7 @@ describe("考勤记录页视图（D10-S3）", () => {
     const wrapper = await mountList();
     await wrapper.findAll("select")[0]!.setValue("EE-0001");
     await wrapper.find(".filter-bar__btn.is-primary").trigger("click");
-    let rows = wrapper.findAll(".data-table__row");
+    const rows = wrapper.findAll(".data-table__row");
     expect(rows).toHaveLength(2);
     expect(rows.every((r) => r.text().includes("张三"))).toBe(true);
 

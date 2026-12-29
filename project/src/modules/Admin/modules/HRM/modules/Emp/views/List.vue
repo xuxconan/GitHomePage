@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 员工档案页（H2；D10 审批流扩展）：全员主档列表（部门/档位/在岗状态筛选 + 待分配标记）
-// + FormDialog 录入/编辑（同一表单：编辑时回填并含在岗状态；提交即提案，待审批通过才生效）
+// + FormDialog 录入/编辑（同一表单：编辑时回填档案字段；提交即提案，待审批通过才生效）
 // + DetailDrawer 完整档案与操作区。
 // D10 审核风格对齐 ERP：待审批条目照常留在列表（姓名格挂 待审批·入职/编辑/辞退 徽标），
 // 点击进详情抽屉看审核内容，底部统一 审核通过 / 审核驳回 按钮（emp:audit 持有者）——
@@ -27,6 +27,7 @@ import type { EmployeeRow } from "../apis";
 const controller = EmpController.Inst;
 
 const RANK_META: Record<string, BadgeMeta> = {
+  超管: { label: "超管", type: "primary" },
   管理员: { label: "管理员", type: "danger" },
   主任: { label: "主任", type: "primary" },
   基层: { label: "基层", type: "info" },
@@ -65,6 +66,7 @@ const FILTERS = computed<FilterField[]>(() => [
   ] },
   { key: "rankText", label: "档位", options: [
     { label: "全部", value: "" },
+    { label: "超管", value: "超管" },
     { label: "管理员", value: "管理员" },
     { label: "主任", value: "主任" },
     { label: "基层", value: "基层" },
@@ -115,6 +117,7 @@ const stats = computed(() => {
   const rankTexts = controller.Employees.map((e) => controller.RankTextOf(e.positionId));
   return [
     { label: "员工总数", value: controller.Employees.length },
+    { label: "超管档", value: rankTexts.filter((r) => r === "超管").length },
     { label: "管理档", value: rankTexts.filter((r) => r === "管理员").length },
     { label: "主任档", value: rankTexts.filter((r) => r === "主任").length },
     { label: "基层档", value: rankTexts.filter((r) => r === "基层").length },
@@ -160,16 +163,16 @@ function openEdit(): void {
 /** 职位级联：只列所选部门的职位 */
 const formPositions = computed(() => controller.PositionsOf(controller.DeptId));
 
-/** 直属领导候选（D11）：在职且已关联账户的员工（审批需登录），编辑时排除本人 */
+/** 直属领导候选（D12 修订）：选部门后才有候选；本部门或直属上级部门 rank>=2 在职有账户员工；排除本人及下级 */
 const leaderOptions = computed(() =>
-  controller.Employees
-    .filter((e) => e.userId !== null && e.workStatus !== "resigned" && e.id !== controller.EditId)
+  controller.LeaderCandidatesOf(controller.DeptId, controller.EditId)
     .map((e) => ({ label: `${e.name}（${e.employeeNo}）`, value: e.id })),
 );
 
-/** 部门切换时复位职位（级联惯例，防脏组合） */
+/** 部门切换时复位职位与直属领导（级联惯例，防脏组合） */
 function onFormDeptChange(): void {
   controller.PositionId = "";
+  controller.LeaderId = "";
 }
 
 async function submitForm(): Promise<void> {
@@ -411,8 +414,8 @@ onMounted(() => {
         </label>
         <label class="emp__field">
           <span>直属领导</span>
-          <select v-model="controller.LeaderId">
-            <option value="">暂不设置</option>
+          <select v-model="controller.LeaderId" :disabled="controller.DeptId === ''">
+            <option value="">{{ controller.DeptId === "" ? "请先选择部门" : "请选择直属领导" }}</option>
             <option v-for="o in leaderOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
           </select>
         </label>
@@ -420,8 +423,8 @@ onMounted(() => {
           <span>证书</span>
           <input v-model="controller.Certificates" type="text" placeholder="多张用顿号分隔，可不填（最多 5 张）" />
         </label>
-        <p v-if="isEdit" class="emp__hint">在岗状态由请假系统自动维护，不可手动修改；提交后进入待审批：审批通过才应用编辑，驳回则保持原档案。</p>
-        <p v-else class="emp__hint">除证书与直属领导外均为必填，按实际信息人工填写；提交后进入待审批，审批通过才正式入职。</p>
+        <p v-if="isEdit" class="emp__hint">在岗状态由请假系统自动维护，不可手动修改；提交后进入待审批：审批通过才应用编辑，驳回则保持原档案。直属领导除厂长级外必选，须先选部门（候选=本部门或直属上级部门的非基层职位员工，且不能选自己的下级）。</p>
+        <p v-else class="emp__hint">除证书外均为必填（厂长级可暂不设置直属领导）；直属领导须先选部门，候选=本部门或直属上级部门的非基层职位员工。提交后进入待审批，审批通过才正式入职。</p>
       </div>
     </FormDialog>
 

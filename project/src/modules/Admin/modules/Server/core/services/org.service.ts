@@ -7,11 +7,11 @@ import { ERROR_CODE, fail } from "../domain/error-codes";
 import {
   SUPERADMIN_ROLE_ID,
   deptScopeOf,
-  deptSubtreeIds,
   isSuperadminUser,
   protectedPositionIdOf,
 } from "../domain/org";
 import type { CommandContext } from "../dtos";
+import { canManageRole } from "../domain/permissions";
 import type { DeptScope, FactoryDb, PositionRank } from "../domain/types";
 
 function requireScope(db: FactoryDb, ctx: CommandContext): DeptScope {
@@ -60,7 +60,7 @@ export function updateDept(db: FactoryDb, ctx: CommandContext, args: unknown): {
   if (!dept) fail(ERROR_CODE.NOT_FOUND, `department not found: ${idOf(a)}`, idOf(a));
   if (!scope.deptIds.includes(dept.id)) fail(ERROR_CODE.ORG_SCOPE_FORBIDDEN, `department out of scope: ${dept.id}`);
   const name = readOrgName(a.name, ERROR_CODE.DEPT_FIELDS_INVALID);
-  // 根部门（parentId 上为 null 的现有根）可只改名保持 parentId=null；其余必须指定存在且在范围内的上级部门
+  // D12 修订：拒绝移动部门（要调整上级请删除后重建）；仅允许保持原 parentId 改名（根部门 null 可保持 null）
   let parentId: string | null;
   if (a.parentId === null && dept.parentId === null) {
     parentId = null;
@@ -68,12 +68,10 @@ export function updateDept(db: FactoryDb, ctx: CommandContext, args: unknown): {
     if (typeof a.parentId !== "string" || !db.departments.some((d) => d.id === a.parentId)) {
       fail(ERROR_CODE.DEPT_FIELDS_INVALID, `invalid parent department: ${String(a.parentId)}`);
     }
-    parentId = a.parentId as string;
-    if (!scope.deptIds.includes(parentId)) fail(ERROR_CODE.ORG_SCOPE_FORBIDDEN, `parent out of scope: ${parentId}`);
-    // 成环拦截：新上级不能是自身或自身后代
-    if (parentId === dept.id || deptSubtreeIds(db, dept.id).includes(parentId)) {
-      fail(ERROR_CODE.DEPT_FIELDS_INVALID, `department cycle: ${dept.id} -> ${parentId}`);
+    if (a.parentId !== dept.parentId) {
+      fail(ERROR_CODE.ORG_MOVE_FORBIDDEN, `department move is not supported: ${dept.id} -> ${a.parentId}`, dept.id);
     }
+    parentId = a.parentId;
   }
   if (db.departments.some((d) => d.id !== dept.id && d.name === name)) {
     fail(ERROR_CODE.DEPT_NAME_TAKEN, `department name taken: ${name}`);
@@ -92,6 +90,9 @@ export function deleteDept(db: FactoryDb, ctx: CommandContext, args: unknown): {
   if (db.departments.some((d) => d.parentId === id)) fail(ERROR_CODE.DEPT_IN_USE, `department has children: ${id}`, id);
   if (db.positions.some((p) => p.deptId === id)) fail(ERROR_CODE.DEPT_IN_USE, `department has positions: ${id}`, id);
   if (db.employees.some((e) => e.deptId === id)) fail(ERROR_CODE.DEPT_IN_USE, `department has employees: ${id}`, id);
+  if (db.employeeAudits.some((a) => a.data !== null && a.data.deptId === id)) {
+    fail(ERROR_CODE.DEPT_IN_USE, `department referenced by pending employee audit: ${id}`, id);
+  }
   db.departments.splice(idx, 1);
   return { id };
 }
@@ -132,6 +133,9 @@ export function updatePos(db: FactoryDb, ctx: CommandContext, args: unknown): { 
   if (typeof deptId !== "string" || !db.departments.some((d) => d.id === deptId)) {
     fail(ERROR_CODE.POS_FIELDS_INVALID, `invalid department: ${String(deptId)}`);
   }
+  if (deptId !== pos.deptId) {
+    fail(ERROR_CODE.ORG_MOVE_FORBIDDEN, `position move is not supported: ${pos.id} -> ${deptId}`, pos.id);
+  }
   if (!scope.deptIds.includes(deptId)) fail(ERROR_CODE.ORG_SCOPE_FORBIDDEN, `department out of scope: ${deptId}`);
   // D12 修订：受保护职位（关联超管角色）档位锁定 4 档；普通职位不可升为 4 档且档位须严格小于本人档位
   const isProtected = pos.id === protectedPositionIdOf(db) || pos.roleId === SUPERADMIN_ROLE_ID;
@@ -158,6 +162,9 @@ export function deletePos(db: FactoryDb, ctx: CommandContext, args: unknown): { 
   if (id === protectedPositionIdOf(db)) fail(ERROR_CODE.SUPERADMIN_LINK_PROTECTED, `cannot delete superadmin position: ${id}`, id);
   if (!scope.positionIds.includes(id)) fail(ERROR_CODE.ORG_SCOPE_FORBIDDEN, `position out of scope: ${id}`);
   if (db.employees.some((e) => e.positionId === id)) fail(ERROR_CODE.POS_IN_USE, `position has employees: ${id}`, id);
+  if (db.employeeAudits.some((a) => a.data !== null && a.data.positionId === id)) {
+    fail(ERROR_CODE.POS_IN_USE, `position referenced by pending employee audit: ${id}`, id);
+  }
   db.positions.splice(idx, 1);
   return { id };
 }
@@ -188,6 +195,8 @@ export function bindPositionRole(db: FactoryDb, ctx: CommandContext, args: unkno
   if (raw === SUPERADMIN_ROLE_ID) fail(ERROR_CODE.SUPERADMIN_LINK_PROTECTED, "superadmin role can only be moved from role side", pos.id);
   const role = db.roles.find((r) => r.id === raw);
   if (!role || role.deleted) fail(ERROR_CODE.NOT_FOUND, `role not found: ${raw}`, raw);
+  // D12 修订：非超管只能操作自己可管理的角色（防止把高权限角色绑到低范围职位）
+  if (!canManageRole(ctx.user, role)) fail(ERROR_CODE.ROLE_OUT_OF_SCOPE, `role out of scope: ${role.id}`, role.id);
   if (db.positions.some((p) => p.id !== pos.id && p.roleId === raw)) {
     fail(ERROR_CODE.POSITION_ROLE_TAKEN, `role already linked to another position: ${raw}`, raw);
   }
@@ -202,6 +211,10 @@ export function bindRolePosition(db: FactoryDb, ctx: CommandContext, args: unkno
   const id = idOf(a);
   const role = db.roles.find((r) => r.id === id);
   if (!role || role.deleted) fail(ERROR_CODE.NOT_FOUND, `role not found: ${id}`, id);
+  // D12 修订：非超管只能移动自己可管理的角色（role-superadmin 由仅超管规则单独保护）
+  if (role.id !== SUPERADMIN_ROLE_ID && !canManageRole(ctx.user, role)) {
+    fail(ERROR_CODE.ROLE_OUT_OF_SCOPE, `role out of scope: ${role.id}`, role.id);
+  }
   const scope = requireScope(db, ctx);
   const isSuper = isSuperadminUser(ctx.user);
   const raw = a.positionId;

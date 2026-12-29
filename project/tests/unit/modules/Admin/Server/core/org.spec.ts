@@ -65,9 +65,10 @@ describe("组织纯函数（D12）", () => {
 
 // ── 2. 部门 CRUD 与守卫 ──
 describe("部门管理（D12）", () => {
-  it("新增/编辑/删除与范围：周八只能在制造部子树操作；越权 8035；成环/重名/非空删除守卫", async () => {
+  it("新增/编辑/删除与范围：周八只能在制造部子树操作；越权 8035；拒绝移动 8044/重名/非空删除守卫", async () => {
     const h = createTestCore();
     const zhou = await loginAs(h.core, SEED_ACCOUNTS.mesAdmin); // 周八 POS-05 rank3 DEP-04
+    const admin = await loginAs(h.core, SEED_ACCOUNTS.admin);
     // 越权：在采购部（DEP-03）下建部门 → 8035
     expect((await callAs(h.core, zhou, "dept.create", { name: "越权科", parentId: "DEP-03" })).body?.code).toBe(
       ERROR_CODE.ORG_SCOPE_FORBIDDEN,
@@ -83,10 +84,13 @@ describe("部门管理（D12）", () => {
     expect((await callAs(h.core, zhou, "dept.create", { name: "x科", parentId: "DEP-99" })).body?.code).toBe(
       ERROR_CODE.DEPT_FIELDS_INVALID,
     );
-    // 改名 + 成环拦截（把 DEP-04 的上级设成自己的子部门 DEP-09）
+    // 改名（保持原 parentId）；移动上级被拒绝 8044（D12 修订：不支持移动，删除重建）
     expect((await callAs(h.core, zhou, "dept.update", { id: "DEP-09", name: "装配一车间", parentId: "DEP-04" })).body?.code).toBe(0);
     expect((await callAs(h.core, zhou, "dept.update", { id: "DEP-04", name: "制造部", parentId: "DEP-09" })).body?.code).toBe(
-      ERROR_CODE.DEPT_FIELDS_INVALID,
+      ERROR_CODE.ORG_MOVE_FORBIDDEN,
+    );
+    expect((await callAs(h.core, admin, "dept.update", { id: "DEP-01", name: "庐州智造厂", parentId: "DEP-04" })).body?.code).toBe(
+      ERROR_CODE.ORG_MOVE_FORBIDDEN,
     );
     // 删除守卫：DEP-04 有子部门/职位/员工 → 8036；空部门 DEP-09 可删
     expect((await callAs(h.core, zhou, "dept.delete", { id: "DEP-04" })).body?.code).toBe(ERROR_CODE.DEPT_IN_USE);
@@ -162,6 +166,10 @@ describe("职位管理（D12）", () => {
     expect((await callAs(h.core, zhou, "pos.update", { id: "POS-15", name: "包装组长", deptId: "DEP-04", rank: 3 })).body?.code).toBe(
       ERROR_CODE.ORG_SCOPE_FORBIDDEN,
     );
+    // 不支持移动职位（deptId 变化）→ 8044
+    expect((await callAs(h.core, zhou, "pos.update", { id: "POS-15", name: "包装组长", deptId: "DEP-03", rank: 1 })).body?.code).toBe(
+      ERROR_CODE.ORG_MOVE_FORBIDDEN,
+    );
     // 删除守卫：POS-07 有员工（李四）→ 8039；POS-15 无员工可删
     expect((await callAs(h.core, zhou, "pos.delete", { id: "POS-07" })).body?.code).toBe(ERROR_CODE.POS_IN_USE);
     expect((await callAs(h.core, zhou, "pos.delete", { id: "POS-15" })).body?.code).toBe(0);
@@ -175,8 +183,8 @@ describe("职位↔角色关联与超管保护（D12）", () => {
     const h = createTestCore();
     const admin = await loginAs(h.core, SEED_ACCOUNTS.admin);
     const zhou = await loginAs(h.core, SEED_ACCOUNTS.mesAdmin); // 周八 DEP-04 scope
-    // 占用：POS-08 未关联，绑定已关联 POS-04 的 role-erp-clerk → 8040
-    expect((await callAs(h.core, zhou, "pos.bindRole", { id: "POS-08", roleId: "role-erp-clerk" })).body?.code).toBe(
+    // 占用：POS-08 未关联，绑定已关联 POS-07 的 role-mes-operator → 8040（周八可管理该角色）
+    expect((await callAs(h.core, zhou, "pos.bindRole", { id: "POS-08", roleId: "role-mes-operator" })).body?.code).toBe(
       ERROR_CODE.POSITION_ROLE_TAKEN,
     );
     // 合法：POS-08 关联一个未关联角色？seed 全部角色都已关联；先删除无账户引用？全部角色都有账户。
@@ -204,6 +212,21 @@ describe("职位↔角色关联与超管保护（D12）", () => {
     // 重新绑定后删除角色 → 职位关联被清理
     expect((await callAs(h.core, zhou, "role.bindPosition", { id: roleId, positionId: "POS-08" })).body?.code).toBe(0);
     expect((await callAs(h.core, admin, "role.delete", { id: roleId })).body?.code).toBe(0);
+    expect(posOf(h, "POS-08")?.roleId).toBeNull();
+  });
+
+  it("非超管只能关联/移动自己可管理的角色（防越权）", async () => {
+    const h = createTestCore();
+    const admin = await loginAs(h.core, SEED_ACCOUNTS.admin);
+    const zhou = await loginAs(h.core, SEED_ACCOUNTS.mesAdmin);
+    const highRole = await callAs(h.core, admin, "role.create", {
+      name: "ERP 角色", level: 1, dataScope: "own", permissions: ["menu:erp"],
+    });
+    const roleId = (highRole.body!.data as { id: string }).id;
+    expect((await callAs(h.core, zhou, "pos.bindRole", { id: "POS-08", roleId })).body?.code).toBe(ERROR_CODE.ROLE_OUT_OF_SCOPE);
+    expect((await callAs(h.core, zhou, "role.bindPosition", { id: roleId, positionId: "POS-08" })).body?.code).toBe(
+      ERROR_CODE.ROLE_OUT_OF_SCOPE,
+    );
     expect(posOf(h, "POS-08")?.roleId).toBeNull();
   });
 
@@ -278,5 +301,25 @@ describe("未配置直属领导隐藏请假申请（D12）", () => {
     const zhang = await loginAs(h.core, SEED_ACCOUNTS.erpClerk); // 张三 leaderId=孙七
     const zhangMenus = pageNames((await callAs(h.core, zhang, "auth.menus")).body!.data as never);
     expect(zhangMenus).toContain("请假申请");
+  });
+});
+
+describe("D12 修订：待审批提案引用的部门/职位不可删除", () => {
+  it("部门/职位被待审批入职提案引用时删除被 8036/8039 拦截，审批驳回后可删", async () => {
+    const h = createTestCore();
+    const admin = await loginAs(h.core, SEED_ACCOUNTS.admin);
+    expect((await callAs(h.core, admin, "dept.create", { name: "新车间", parentId: "DEP-01" })).body?.code).toBe(0);
+    expect((await callAs(h.core, admin, "pos.create", { name: "新岗位", deptId: "DEP-09", rank: 1 })).body?.code).toBe(0);
+    const emp = await callAs(h.core, admin, "emp.create", {
+      name: "新车间员工", pinyin: "xinchejian", phone: "13900008888", deptId: "DEP-09", positionId: "POS-15",
+      address: "庐州市庐阳区工业南路 45 号", age: 30, gender: "male", salary: 6200,
+      certificates: [], education: "专科", leaderId: "EE-0001",
+    });
+    expect(emp.body?.code).toBe(0);
+    expect((await callAs(h.core, admin, "dept.delete", { id: "DEP-09" })).body?.code).toBe(ERROR_CODE.DEPT_IN_USE);
+    expect((await callAs(h.core, admin, "pos.delete", { id: "POS-15" })).body?.code).toBe(ERROR_CODE.POS_IN_USE);
+    expect((await callAs(h.core, admin, "emp.audit", { id: "EE-0019", pass: false })).body?.code).toBe(0);
+    expect((await callAs(h.core, admin, "pos.delete", { id: "POS-15" })).body?.code).toBe(0);
+    expect((await callAs(h.core, admin, "dept.delete", { id: "DEP-09" })).body?.code).toBe(0);
   });
 });

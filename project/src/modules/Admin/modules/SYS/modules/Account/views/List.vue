@@ -69,7 +69,7 @@ const stats = computed(() => [
   { label: "账户总数", value: controller.Accounts.length },
   { label: "管理层账户", value: controller.Accounts.filter((a) => a.level >= MANAGEMENT_LEVEL).length },
   { label: "非管理层账户", value: controller.Accounts.filter((a) => a.level < MANAGEMENT_LEVEL).length },
-  { label: "可管理角色数", value: controller.Roles.length },
+  { label: "可管理角色数", value: controller.Roles.filter((r) => r.id !== "role-superadmin").length },
 ]);
 
 // 详情抽屉（选中账户 = 视图态）

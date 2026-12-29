@@ -218,9 +218,9 @@ onMounted(() => {
         <p v-else class="doc-list__hint">该角色没有任何权限</p>
 
         <div class="doc-list__ops" :class="{ 'is-acting': controller.Acting }">
-          <button v-perm="'role:edit'" class="doc-list__op" type="button" :disabled="controller.Acting" @click="editRole">编辑</button>
+          <button v-if="current.id !== 'role-superadmin'" v-perm="'role:edit'" class="doc-list__op" type="button" :disabled="controller.Acting" @click="editRole">编辑</button>
           <button v-perm="'dept:manage'" class="doc-list__op" type="button" :disabled="controller.Acting" @click="openBind">关联职位</button>
-          <button v-perm="'role:delete'" class="doc-list__op is-danger" type="button" :disabled="controller.Acting" @click="openDelete">删除角色</button>
+          <button v-if="current.id !== 'role-superadmin'" v-perm="'role:delete'" class="doc-list__op is-danger" type="button" :disabled="controller.Acting" @click="openDelete">删除角色</button>
         </div>
       </template>
     </DetailDrawer>

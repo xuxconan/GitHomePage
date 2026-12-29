@@ -3,7 +3,7 @@
 > 状态：已评审（2026-12-28 用户裁决）。冻结为本阶段实施依据；变更先改本文档再改码。
 > 范围 = 超管/请假入口修正 + SYS 部门管理（部门/职位动态 CRUD + 职位↔角色 1:1 关联 + 范围权限）+ 员工姓名拼音字段 + 员工入职→账号联动（自动建号 / 通知领导建号并关联员工）+ 员工手机号校验。
 > 基线：D11 收官 68001c8（84 文件 693 用例绿，DB_VERSION 13）。
-> 实施状态：S0~S4 已落地（7dce632 / bdaa61a / fb5965f / 72fba82 / e0b7d7b），S5 收尾（5ed9a00）；2026-12-28 修订（§9）已实施；上线待用户确认。
+> 实施状态：S0~S4 已落地（7dce632 / bdaa61a / fb5965f / 72fba82 / e0b7d7b），S5 收尾（5ed9a00）；2026-12-28 修订（§9）已上线（4a4d447 / 4adbbf7）；2026-12-29 全仓审查修复（§10）已实施。
 
 ## 0. 裁决记录（2026-12-28，用户答复）
 
@@ -230,6 +230,21 @@ export interface DeptScope {
 - **下拉框样式统一**：`page.scss` `.doc-list__receive-field` 增 `select` 样式（与输入框同款暗色风格），作用于角色页关联职位弹窗。
 - **测试**：org.spec / account-link.spec / seed.spec / employee.spec / Dept.spec / RoleLink.spec / Account.spec 更新；门禁 89 文件 719 用例全绿 + type-check 零。
 
+## 10. 2026-12-29 全仓审查修复（用户确认）
+
+- **P1-1 角色字典/超管角色可见**：新增登录态查询资源 `roleNames`（{id,name}，不受角色管理范围过滤，不依赖 `role:list`），部门页改用它翻名；`roles` 查询对通配超管额外返回 `role-superadmin`，角色页对超管角色隐藏编辑/删除、仅保留关联职位；账户页可管理角色统计排除超管角色。
+- **P1-2 关联权限**：`pos.bindRole` / `role.bindPosition` 增加 `canManageRole` 校验（非超管只能操作自己可管理的角色；`role-superadmin` 保持仅超管规则）。
+- **P2-1 直属领导变更/离职 → pending 请假单失效**：`LeaveStatus` 增 `invalidated`（已失效）；仅 `pending` 单失效，`approved` 永不失效（不涉及年假退回/在岗同步）；`emp.audit update` 领导实际变更时失效并聚合通知员工重新申请；领导被辞退/账户被删除时其名下 pending 单失效并通知申请人；离职领导/已失效单审批被拒（`leave.audit` 校验操作者非 resigned）。
+- **P2-2 账户生命周期清理**：`readLeaderId`、`leave.apply`、HRM 候选统一校验账户存在且未删除；`user.delete` 清关联员工 `userId`、失效其名下 pending 请假并通知、`accountLinkRequests` 改派兜底超管；`user.delete` 禁止删除超管账户。
+- **P2-3 员工档案为主**：`emp.audit update` 通过时同步关联未删除账户的 `displayName/phone`（审批前重新校验手机号冲突；用户名/密码/角色不同步）；`user.create(employeeId)` 强制取员工姓名/手机号；`user.update` 对已关联员工账户拒绝修改姓名/手机号（8045），前端编辑页只读并提示（`AccountRow.linkedEmployeeId`）。
+- **P2-4 HRM 4 档适配**：员工页 `RANK_META`/档位筛选/统计补 `超管`（5 张统计卡）。
+- **P3-1 待审批引用守卫**：删除部门/职位时扫描 `employeeAudits.data` 的 `deptId/positionId`，被待审批提案引用时按 8036/8039 拦截。
+- **P3-2 操作日志**：`METHOD_META`/`KIND_OPTIONS` 补 `emp.*`/`leave.*`/`dept.*`/`pos.*`/`role.bindPosition`。
+- **P3-3.1 离职停用账户**：`emp.audit` dismiss 通过时停用（软删除）关联非超管账户并清 `userId`、吊销 token；超管账户永不停用。
+- **P3-3.2 拒绝移动**：`dept.update` 改变 `parentId` / `pos.update` 改变 `deptId` 一律 8044 `ORG_MOVE_FORBIDDEN`；仅保留原值改名。
+- **P3-3.3/4 直属领导规则**：新增 `domain/leader.ts` 统一校验：非厂长（rank4）必选；候选须在职、有效账户、`leave:approve`（或通配）、位于本部门或直属上级部门且 `rank>=2`；禁止选择本人及下级（环路拦截）；HRM 表单选部门后才启用直属领导、部门变更清空职位与领导、编辑排除下级；种子 8 处不合规 leader 改为 EE-0001 厂长；`DB_VERSION 15→16`；`leave.apply` 复用同校验。
+- **其他**：`RANK_TEXT`/`LEAVE_HALF_TEXT`/`WORK_STATUS_META` 收口共享；清理全部 ESLint 错误；新增 8045 `ACCOUNT_PROFILE_MASTERED`；门禁 89 文件 731 用例全绿 + type-check 零 + eslint 零。
+
 ## 变更记录
 
 | 日期 | 版本 | 说明 |
@@ -237,3 +252,4 @@ export interface DeptScope {
 | 2026-12-28 | v1.0 | 初稿冻结（用户裁决：1:1 关联 / 范围严格小于 + 超管自身关联特例与保护 / 领导查找口径 / 员工拼音用户名 / 无领导隐藏请假申请 / 待办表建议） |
 | 2026-12-28 | v1.1 | 实施收官：S0 7dce632 → S1 bdaa61a → S2 fb5965f → S3 72fba82 → S4 e0b7d7b（含根部门仅改名 `parentId=null` 修正与 org.spec 补例）→ S5 5ed9a00；门禁 89 文件 717 用例全绿 + type-check 零。实施偏差：HRM 员工表单姓名拼音字段实际已随 D12-S1 落地（非 S4）；其余按冻结设计执行。上线待用户确认 |
 | 2026-12-28 | v1.2 | **D12 修订（用户裁决）**：部门管理改统一树（部门可展开收起、职位叶子/无新增、弹窗去掉上级与所属部门选择、不支持移动）；超管档 4 档 + 超管范围全部门全职位；`role-superadmin` 只能由超管在 4 档厂长职位间切换且不可取消/不可新建 4 档职位；新厂长入职不自动建号/不写待办（超管档职位）；禁止新建/转授超管账号；新增 8043 `SUPERADMIN_POLICY_VIOLATION`；DB_VERSION 15；角色页下拉框样式统一；门禁 89 文件 719 用例全绿 + type-check 零 |
+| 2026-12-29 | v1.3 | **全仓审查修复（§10）**：角色字典/超管角色可见、关联管理范围校验、pending 请假失效通知、账户生命周期清理、员工档案主数据同步、HRM 超管档适配、待审批引用删除守卫、Oplog 标签、离职停用/超管豁免、拒绝移动 8044、直属领导必选/候选范围/环路/权限规则 + 种子 leader 修正 + DB_VERSION 16、共享常量收口与 lint 清零；门禁 89 文件 731 用例全绿 |

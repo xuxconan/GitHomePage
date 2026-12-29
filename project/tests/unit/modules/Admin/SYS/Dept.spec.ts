@@ -13,7 +13,7 @@ import type { Department, DeptScope, Position, Role } from "@/modules/Admin/modu
 vi.mock("@/modules/Admin/modules/SYS/modules/Dept/apis", () => ({
   QueryDepartments: vi.fn(),
   QueryPositions: vi.fn(),
-  QueryRoles: vi.fn(),
+  QueryRoleNames: vi.fn(),
   QueryDeptScopes: vi.fn(),
   CreateDepartment: vi.fn(),
   UpdateDepartment: vi.fn(),
@@ -73,7 +73,7 @@ function btnOf(el: ReturnType<ReturnType<typeof mount>["find"]> | { findAll: (s:
 function restub(): void {
   vi.mocked(apis.QueryDepartments).mockResolvedValue({ code: 0, data: DEPARTMENTS });
   vi.mocked(apis.QueryPositions).mockResolvedValue({ code: 0, data: POSITIONS });
-  vi.mocked(apis.QueryRoles).mockResolvedValue({ code: 0, data: ROLES });
+  vi.mocked(apis.QueryRoleNames).mockResolvedValue({ code: 0, data: ROLES });
   vi.mocked(apis.QueryDeptScopes).mockResolvedValue({ code: 0, data: [SUPER_SCOPE] });
   vi.mocked(apis.CreateDepartment).mockResolvedValue({ code: 0, data: { id: "DEP-09" } });
   vi.mocked(apis.UpdateDepartment).mockResolvedValue({ code: 0, data: { id: "DEP-04" } });

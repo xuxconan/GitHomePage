@@ -12,6 +12,7 @@ import {
 import { PERMISSION_CATALOG, PERMISSION_MAP, subtreeOf } from "@/modules/Admin/modules/Server/core/domain/permissions";
 import type { Employee } from "@/modules/Admin/modules/Server/core";
 import { sha256Hash } from "@/modules/Admin/modules/Server/core/security/hash";
+import { leaderCandidateProblem } from "@/modules/Admin/modules/Server/core/domain/leader";
 
 describe("seed 种子数据", () => {
   const db = buildSeedDb();
@@ -182,6 +183,7 @@ describe("种子角色矩阵（D32 全覆盖规则 / D34 权限目录）", () =>
       expect(leader!.workStatus).not.toBe("resigned");
       expect(leader!.userId).not.toBeNull(); // 审批人须关联账户（可登录）
       expect(leader!.id).not.toBe(e.id);
+      expect(leaderCandidateProblem(db, leader!, e.deptId, e.id)).toBe(""); // D12 修订：候选范围/权限/无环
     }
     // D12：角色↔职位 1:1 种子关联（11 组；POS-08/11/12 未关联用于演示通知流程）
     const linked = db.positions.filter((p) => p.roleId !== null);

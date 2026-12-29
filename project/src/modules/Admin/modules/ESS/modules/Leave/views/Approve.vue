@@ -85,7 +85,8 @@ onMounted(() => {
           <span class="leave-approval__state">
             <template v-if="row.status === 'pending'">待审批</template>
             <template v-else-if="row.status === 'approved'">已通过 · {{ row.reviewedAt ? formatDateTime(row.reviewedAt) : "—" }}</template>
-            <template v-else>已驳回 · {{ row.reviewedAt ? formatDateTime(row.reviewedAt) : "—" }}</template>
+            <template v-else-if="row.status === 'rejected'">已驳回 · {{ row.reviewedAt ? formatDateTime(row.reviewedAt) : "—" }}</template>
+            <template v-else>已失效（直属领导变更或领导离职，请重新申请）</template>
           </span>
         </div>
         <p v-if="row.status === 'pending' && !canApprove" class="leave-hint leave-hint--warn">

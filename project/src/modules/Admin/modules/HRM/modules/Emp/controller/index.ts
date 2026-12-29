@@ -31,7 +31,7 @@ import Model from "./model";
 /** 客户端预检与服务端同一格式（D17 手机号） */
 const PHONE_PATTERN = /^1[3-9]\d{9}$/;
 
-/** 职位档位 → 文案（rank 1 基层 / 2 主任 / 3 管理员，H1 用户裁决三档） */
+/** 职位档位 → 文案（rank 1 基层 / 2 主任 / 3 管理员 / 4 超管） */
 export const RANK_TEXT: Readonly<Record<number, string>> = { 1: "基层", 2: "主任", 3: "管理员", 4: "超管" };
 
 /** 审批权限点（D10 职责分离）：待审批队列的装载与展示条件 */
@@ -175,6 +175,53 @@ class Controller {
     return this.Positions.filter((p) => p.deptId === deptId);
   }
 
+  /** 候选人是否在当前员工的直属领导链上（含本人；带环路防护） */
+  private LeadsTo(candidate: EmployeeRow, targetId: string): boolean {
+    const byId = new Map(this.Employees.map((e) => [e.id, e]));
+    const visited = new Set<string>();
+    let cur: EmployeeRow | undefined = candidate;
+    while (cur) {
+      if (cur.id === targetId) return true;
+      if (visited.has(cur.id)) return false;
+      visited.add(cur.id);
+      cur = cur.leaderId ? byId.get(cur.leaderId) : undefined;
+    }
+    return false;
+  }
+
+  /** 直属领导候选（D12 修订）：必须先选部门；本部门或直属上级部门 rank>=2 的在职有账户员工；排除本人与下级防环路 */
+  LeaderCandidatesOf(deptId: string, selfId: string): EmployeeRow[] {
+    if (deptId === "") return [];
+    const dept = this.Departments.find((d) => d.id === deptId);
+    if (!dept) return [];
+    const parentId = dept.parentId;
+    return this.Employees.filter((e) => {
+      if (e.id === selfId || e.userId === null || e.workStatus === "resigned") return false;
+      const pos = this.Positions.find((p) => p.id === e.positionId);
+      if (!pos || pos.rank < 2) return false;
+      if (pos.deptId !== deptId && (parentId === null || pos.deptId !== parentId)) return false;
+      if (selfId !== "" && this.LeadsTo(e, selfId)) return false;
+      return true;
+    });
+  }
+
+  /** 直属领导客户端预检（服务端为最终防线；leave:approve 权限由服务端校验）：返回 "" 合法 */
+  LeaderProblemOf(leaderId: string, deptId: string, selfId: string): string {
+    if (leaderId === "") return "";
+    const leader = this.Employees.find((e) => e.id === leaderId);
+    if (!leader) return "直属领导不存在";
+    if (leader.id === selfId) return "直属领导不能是本人";
+    if (leader.userId === null || leader.workStatus === "resigned") return "直属领导须为在职且已开通账户的员工";
+    const pos = this.Positions.find((p) => p.id === leader.positionId);
+    const dept = this.Departments.find((d) => d.id === deptId);
+    if (!pos || pos.rank < 2 || !dept) return "直属领导不在候选范围内";
+    if (pos.deptId !== dept.id && (dept.parentId === null || pos.deptId !== dept.parentId)) {
+      return "直属领导不在候选范围内（须为所选部门或直属上级部门的非基层职位员工）";
+    }
+    if (selfId !== "" && this.LeadsTo(leader, selfId)) return "不能选择自己的下级作为直属领导（会形成环路）";
+    return "";
+  }
+
   /** 录入/编辑共用表单预检并收集档案字段（失败返回 error，成功返回 args；H2 修订：全字段人工填写） */
   private collectForm(): { error: string; args: EmpCreateArgs | null } {
     if (this.Name.trim() === "") return { error: "请填写姓名", args: null };
@@ -183,6 +230,12 @@ class Controller {
     if (!PHONE_PATTERN.test(this.Phone)) return { error: "手机号格式不正确", args: null };
     if (this.DeptId === "") return { error: "请选择部门", args: null };
     if (this.PositionId === "") return { error: "请选择职位", args: null };
+    const selectedPosition = this.Positions.find((p) => p.id === this.PositionId);
+    if (selectedPosition && selectedPosition.rank !== 4 && this.LeaderId === "") {
+      return { error: "请选择直属领导（厂长级除外）", args: null };
+    }
+    const leaderProblem = this.LeaderProblemOf(this.LeaderId, this.DeptId, this.EditId);
+    if (leaderProblem) return { error: leaderProblem, args: null };
     const address = this.Address.trim();
     if (address === "") return { error: "请填写住址", args: null };
     const age = Number(this.Age);

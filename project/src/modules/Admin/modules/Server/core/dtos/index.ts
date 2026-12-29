@@ -4,7 +4,6 @@ import type { BusinessErrorCode } from "../domain/error-codes";
 import type { DataScope, EmployeeEducation, EmployeeGender, PositionRank, SessionUser,
   LeaveHalf,
   LeaveType,
-  WorkStatus,
 } from "../domain/types";
 
 export type { SessionUser } from "../domain/types";

@@ -23,6 +23,8 @@ type IModelProps = {
   pendingLinks: AccountLinkRow[];
   /** 新建账户页已选待关联员工 id（"" = 不关联） */
   linkedEmployeeId: string;
+  /** 编辑页：目标账户已关联员工档案（姓名/手机号以员工档案为准，只读） */
+  linkedProfile: boolean;
   // ── 新建/编辑表单 ──
   username: string;
   displayName: string;
@@ -55,6 +57,7 @@ class Model {
       roles: [],
       pendingLinks: [],
       linkedEmployeeId: "",
+      linkedProfile: false,
       username: "",
       displayName: "",
       phone: "",

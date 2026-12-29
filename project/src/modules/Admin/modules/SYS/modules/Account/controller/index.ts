@@ -48,6 +48,7 @@ class Controller {
   Roles = Model.Inst.Roles;
   PendingLinks = Model.Inst.PendingLinks;
   LinkedEmployeeId = Model.Inst.LinkedEmployeeId;
+  LinkedProfile = Model.Inst.LinkedProfile;
   Username = Model.Inst.Username;
   DisplayName = Model.Inst.DisplayName;
   Phone = Model.Inst.Phone;
@@ -83,6 +84,7 @@ class Controller {
     this.Roles = [];;
     this.PendingLinks = [];;
     this.LinkedEmployeeId = "";;
+    this.LinkedProfile = false;;
     this.Username = "";;
     this.DisplayName = "";;
     this.Phone = "";;
@@ -163,6 +165,7 @@ class Controller {
     this.RoleIds = [];
     this.PendingLinks = [];
     this.LinkedEmployeeId = "";
+    this.LinkedProfile = false;
     this.CreateError = "";
   }
 
@@ -190,6 +193,7 @@ class Controller {
     this.DisplayName = account.displayName;
     this.Phone = account.phone;
     this.RoleIds = [...account.roleIds];
+    this.LinkedProfile = !!account.linkedEmployeeId;
     return true;
   }
 

@@ -196,7 +196,7 @@ describe("人事审批流（D10）", () => {
   const UPDATE_ARGS = {
     id: "EE-0018", name: "郑小红", pinyin: "zhengxiaohong", phone: "13600002007", deptId: "DEP-07", positionId: "POS-12",
     address: "庐州市庐阳区工业南路 45 号", age: 25, gender: "female", salary: 6600,
-    certificates: [], education: "本科", leaderId: "EE-0004", // D11：直属领导可提案（在岗状态不可编辑）
+    certificates: [], education: "本科", leaderId: "EE-0001", // D11/D12：直属领导须为直属上级部门非基层职位员工（DEP-07 上级 DEP-01 厂长）
   };
 
   it("create 即待审批：员工表空壳行 + 查询投影以提案数据展示（pendingOp=create）；通过才落档，驳回真删除", async () => {
@@ -309,10 +309,73 @@ describe("人事审批流（D10）", () => {
     await h.clock.advance(61_000);
     await loginAs(h.core, SEED_ACCOUNTS.opsManager);
     expect((await call(h.core, "emp.audit", { id: "EE-0018", pass: true })).body?.code).toBe(0);
-    expect(employeesOf(h).find((e) => e.id === "EE-0018")).toMatchObject({ age: 25, workStatus: "on_duty", leaderId: "EE-0004", approvalId: null });
+    expect(employeesOf(h).find((e) => e.id === "EE-0018")).toMatchObject({ age: 25, workStatus: "on_duty", leaderId: "EE-0001", approvalId: null });
     await h.clock.advance(61_000);
     await loginAs(h.core, SEED_ACCOUNTS.hrAdmin);
     const notifs = (await call(h.core, "query.list", { resource: "notifications" })).body!.data as Array<{ title: string }>;
     expect(notifs.some((n) => n.title.includes("郑小红 档案编辑审批通过"))).toBe(true);
+  });
+});
+
+describe("D12 修订：直属领导必选/候选范围/环路 + 档案主数据同步 + 离职停用账户", () => {
+  it("非厂长必须选直属领导；候选限同部门或直属上级部门 rank>=2 在职有账户员工；厂长可空", async () => {
+    const h = createTestCore();
+    await loginAdmin(h.core);
+    expect((await call(h.core, "emp.create", { ...HR_ARGS, leaderId: null })).body?.code).toBe(8030);
+    expect((await call(h.core, "emp.create", { ...HR_ARGS, leaderId: "EE-0003" })).body?.code).toBe(8030); // 采购部（非本部门/上级）
+    expect((await call(h.core, "emp.create", { ...HR_ARGS, leaderId: "EE-0012" })).body?.code).toBe(8030); // 无账户工人
+    expect((await call(h.core, "emp.create", { ...HR_ARGS, leaderId: "EE-0001" })).body?.code).toBe(0); // 直属上级 DEP-01 厂长
+    expect((await call(h.core, "emp.create", {
+      ...HR_ARGS, name: "测试二", pinyin: "ceshier", phone: "13900002222", leaderId: "EE-0006",
+    })).body?.code).toBe(0); // 同部门主任
+    expect((await call(h.core, "emp.create", {
+      ...HR_ARGS, name: "新厂长", pinyin: "xinchangzhang", phone: "13900003333",
+      deptId: "DEP-01", positionId: "POS-01", leaderId: null,
+    })).body?.code).toBe(0); // 厂长 rank4 可空
+  });
+
+  it("编辑拦截直属领导环路：孙七不能选择自己的下级张三", async () => {
+    const h = createTestCore();
+    await loginAdmin(h.core);
+    const upd = await call(h.core, "emp.update", {
+      id: "EE-0003", name: "孙七", pinyin: "sunqi", phone: "18500000002", deptId: "DEP-03", positionId: "POS-03",
+      address: "上海市宝山区铁力路 58 号", age: 41, gender: "male", salary: 15200,
+      certificates: ["注册安全工程师证书"], education: "本科", leaderId: "EE-0007",
+    });
+    expect(upd.body?.code).toBe(8030); // 张三 leaderId=孙七 → 成环
+    expect(employeesOf(h).find((e) => e.id === "EE-0003")?.approvalId).toBeNull();
+  });
+
+  it("编辑通过后同步关联账户姓名/手机号；用户名/密码/角色不变", async () => {
+    const h = createTestCore();
+    await loginAdmin(h.core);
+    const before = (readDataDb(h.storage) as unknown as { users: Array<Record<string, unknown>> }).users.find((u) => u.id === "U-007")!;
+    expect((await call(h.core, "emp.update", {
+      id: "EE-0007", name: "张三丰", pinyin: "zhangsanfeng", phone: "13900007777", deptId: "DEP-03", positionId: "POS-04",
+      address: "无锡市新吴区长江路 21 号", age: 33, gender: "male", salary: 9900,
+      certificates: [], education: "本科", leaderId: "EE-0003",
+    })).body?.code).toBe(0);
+    expect((await call(h.core, "emp.audit", { id: "EE-0007", pass: true })).body?.code).toBe(0);
+    const after = (readDataDb(h.storage) as unknown as { users: Array<Record<string, unknown>> }).users.find((u) => u.id === "U-007")!;
+    expect(after).toMatchObject({
+      displayName: "张三丰", phone: "13900007777",
+      username: before.username, passwordHash: before.passwordHash, passwordCipher: before.passwordCipher, roleIds: before.roleIds,
+    });
+    expect(employeesOf(h).find((e) => e.id === "EE-0007")).toMatchObject({ name: "张三丰", phone: "13900007777", pinyin: "zhangsanfeng" });
+  });
+
+  it("辞退通过停用普通关联账户（清 userId）；超管账户永不停用", async () => {
+    const h = createTestCore();
+    await loginAdmin(h.core);
+    await call(h.core, "emp.dismiss", { id: "EE-0007" });
+    expect((await call(h.core, "emp.audit", { id: "EE-0007", pass: true })).body?.code).toBe(0);
+    let db = readDataDb(h.storage) as unknown as { users: Array<Record<string, unknown>>; employees: Employee[] };
+    expect(db.users.find((u) => u.id === "U-007")?.deleted).toBe(true);
+    expect(db.employees.find((e) => e.id === "EE-0007")).toMatchObject({ workStatus: "resigned", userId: null });
+    await call(h.core, "emp.dismiss", { id: "EE-0001" });
+    expect((await call(h.core, "emp.audit", { id: "EE-0001", pass: true })).body?.code).toBe(0);
+    db = readDataDb(h.storage) as unknown as { users: Array<Record<string, unknown>>; employees: Employee[] };
+    expect(db.users.find((u) => u.id === "U-001")?.deleted).toBe(false);
+    expect(db.employees.find((e) => e.id === "EE-0001")).toMatchObject({ workStatus: "resigned", userId: "U-001" });
   });
 });

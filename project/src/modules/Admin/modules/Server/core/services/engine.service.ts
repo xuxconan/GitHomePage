@@ -24,8 +24,6 @@ import {
   type EcoStatus,
   type Employee,
   type EmployeeDraft,
-  type EmployeeEducation,
-  type EmployeeGender,
   type FactoryDb,
   type MaterialType,
   type ProductionOrderStatus,
@@ -36,8 +34,14 @@ import {
 } from "../domain/types";
 import type { InventoryServiceApi } from "./inventory.service";
 import { completeShipmentsForPo, upsertShipmentForPo } from "./shipment.service";
-import { applyLeave, auditLeave } from "./leave.service";
+import {
+  applyLeave,
+  auditLeave,
+  invalidatePendingLeavesAwaitingLeader,
+  invalidatePendingLeavesOfEmployee,
+} from "./leave.service";
 import { SUPERADMIN_ROLE_ID } from "../domain/org";
+import { leaderCandidateProblem } from "../domain/leader";
 import {
   bindPositionRole,
   bindRolePosition,
@@ -53,6 +57,7 @@ import {
   appendAccountLinkRequest,
   completeAccountLink,
   createAutoAccount,
+  reassignAccountLinkRequests,
   resolveAccountLinkLeaderUserId,
 } from "./account-link.service";
 import type { RoadGraph } from "./roadnet";
@@ -191,16 +196,19 @@ export function createEngineService(
       age, gender, salary, certificates, education,
     };
   };
-  /** 直属领导读取与校验（D11）：null/空串允许；非空须命中员工表、非本人、非已离职、且关联账户（否则无法登录审批） */
-  const readLeaderId = (db: FactoryDb, args: unknown, selfId: string): string | null => {
+  /** 直属领导读取与校验（D11；D12 修订）：厂长（rank4）可空，其余必填；非空须通过统一候选校验
+   *  （在职/有效账户/leave:approve/本部门或直属上级部门 rank>=2 职位/非本人/不成环） */
+  const readLeaderId = (db: FactoryDb, args: unknown, selfId: string, deptId: string, positionRank: number): string | null => {
     const raw = (args as { leaderId?: unknown } | undefined)?.leaderId;
-    if (raw === null || raw === undefined || raw === "") return null;
+    if (raw === null || raw === undefined || raw === "") {
+      if (positionRank !== 4) fail(ERROR_CODE.LEAVE_LEADER_INVALID, "leader required for non-superadmin-rank position");
+      return null;
+    }
     if (typeof raw !== "string") fail(ERROR_CODE.LEAVE_LEADER_INVALID, "leaderId must be string|null");
-    if (raw === selfId) fail(ERROR_CODE.LEAVE_LEADER_INVALID, "leader cannot be self");
     const leader = db.employees.find((e) => e.id === raw);
     if (!leader) fail(ERROR_CODE.LEAVE_LEADER_INVALID, `leader not found: ${raw}`);
-    if (leader.workStatus === "resigned") fail(ERROR_CODE.LEAVE_LEADER_INVALID, `leader resigned: ${raw}`);
-    if (leader.userId === null) fail(ERROR_CODE.LEAVE_LEADER_INVALID, `leader has no account: ${raw}`);
+    const problem = leaderCandidateProblem(db, leader, deptId, selfId);
+    if (problem) fail(ERROR_CODE.LEAVE_LEADER_INVALID, problem);
     return leader.id;
   };
   const cloneDraft = (d: EmployeeDraft): EmployeeDraft =>
@@ -957,23 +965,12 @@ export function createEngineService(
       // 散列前置（D36）：明文密码经认证控制器散列后才进总线（密码策略也在散列前校验），这里只收 passwordHash 与密码密文 passwordCipher（D39）
       const a = (args ?? {}) as { username?: unknown; passwordHash?: unknown; passwordCipher?: unknown; displayName?: unknown; phone?: unknown; roleIds?: unknown; employeeId?: unknown };
       const username = a.username;
-      if (
-        typeof username !== "string" || !USERNAME_PATTERN.test(username) ||
-        typeof a.displayName !== "string" || a.displayName.trim() === ""
-      ) {
-        fail(ERROR_CODE.USER_FIELDS_INVALID, "username must be 3~20 [A-Za-z0-9_], displayName required");
+      if (typeof username !== "string" || !USERNAME_PATTERN.test(username)) {
+        fail(ERROR_CODE.USER_FIELDS_INVALID, "username must be 3~20 [A-Za-z0-9_]");
       }
       if (typeof a.passwordHash !== "string" || a.passwordHash === "") fail(ERROR_CODE.PASSWORD_POLICY, "passwordHash required");
       if (typeof a.passwordCipher !== "string" || a.passwordCipher === "") fail(ERROR_CODE.PASSWORD_POLICY, "passwordCipher required"); // 与散列成对注入（D39）
-      const phone = readPhone(a.phone);
-      if (liveUsers(db).some((u) => u.username === username)) fail(ERROR_CODE.USER_USERNAME_TAKEN, `username taken: ${username}`);
-      if (liveUsers(db).some((u) => u.phone === phone)) fail(ERROR_CODE.USER_PHONE_TAKEN, `phone taken: ${phone}`);
-      // D12 修订：不可创建新超管账号（超管角色仅种子账户持有，只能由超管切换职位关联）——先于可分配角色校验给出明确 8043
-      if (Array.isArray(a.roleIds) && a.roleIds.includes(SUPERADMIN_ROLE_ID)) {
-        fail(ERROR_CODE.SUPERADMIN_POLICY_VIOLATION, "cannot create superadmin account");
-      }
-      const roleIds = readAssignableRoles(ctx.user, db, a.roleIds);
-      // D12：可选关联待办员工（领导在账户新建页从 accountLinkRequests 下拉选择）
+      // D12：可选关联待办员工（领导在账户新建页从 accountLinkRequests 下拉选择）——先解析，员工档案为主决定姓名/手机号
       let linkedEmployee: Employee | undefined;
       const rawEmployeeId = a.employeeId;
       if (rawEmployeeId !== undefined && rawEmployeeId !== null && rawEmployeeId !== "") {
@@ -993,6 +990,19 @@ export function createEngineService(
         }
         linkedEmployee = emp;
       }
+      // D12 修订：员工档案为主——关联待办员工时账户姓名/手机号强制取员工档案（用户名/密码保持表单值）
+      const displayName = linkedEmployee
+        ? linkedEmployee.name
+        : (typeof a.displayName === "string" ? a.displayName.trim() : "");
+      if (displayName === "") fail(ERROR_CODE.USER_FIELDS_INVALID, "displayName required");
+      const phone = linkedEmployee ? linkedEmployee.phone : readPhone(a.phone);
+      if (liveUsers(db).some((u) => u.username === username)) fail(ERROR_CODE.USER_USERNAME_TAKEN, `username taken: ${username}`);
+      if (liveUsers(db).some((u) => u.phone === phone)) fail(ERROR_CODE.USER_PHONE_TAKEN, `phone taken: ${phone}`);
+      // D12 修订：不可创建新超管账号（超管角色仅种子账户持有，只能由超管切换职位关联）——先于可分配角色校验给出明确 8043
+      if (Array.isArray(a.roleIds) && a.roleIds.includes(SUPERADMIN_ROLE_ID)) {
+        fail(ERROR_CODE.SUPERADMIN_POLICY_VIOLATION, "cannot create superadmin account");
+      }
+      const roleIds = readAssignableRoles(ctx.user, db, a.roleIds);
       db.seq.u += 1;
       const id = `U-${String(db.seq.u).padStart(3, "0")}`;
       const at = now();
@@ -1002,7 +1012,7 @@ export function createEngineService(
         passwordHash: a.passwordHash,
         passwordCipher: a.passwordCipher, // 密码密文（D39）：仅供超管查看密码，不参与登录比对
         phone,
-        displayName: a.displayName.trim(),
+        displayName,
         roleIds,
         deleted: false,
         createdAt: at,
@@ -1023,7 +1033,7 @@ export function createEngineService(
       const eeId = `EE-${String(db.seq.emp).padStart(4, "0")}`;
       db.employees.push({
         id: eeId,
-        name: a.displayName.trim(),
+        name: displayName,
         pinyin: typeof a.username === "string" ? a.username.trim().toLowerCase() : "", // D12：待分配行占位（人事编辑时补正；账号用户名即拼音风格默认）
         phone,
         photo: "",
@@ -1051,8 +1061,14 @@ export function createEngineService(
       const a = (args ?? {}) as { id?: unknown; displayName?: unknown; phone?: unknown; roleIds?: unknown };
       const user = findOr404(db.users, targetIdOf(a), "user"); // 目标定位 + 管理范围校验已在 dispatch 完成
       if (typeof a.displayName !== "string" || a.displayName.trim() === "") fail(ERROR_CODE.USER_FIELDS_INVALID, "displayName required");
+      const displayName = a.displayName.trim();
       const phone = readPhone(a.phone);
       if (liveUsers(db).some((u) => u.id !== user.id && u.phone === phone)) fail(ERROR_CODE.USER_PHONE_TAKEN, `phone taken: ${phone}`);
+      // D12 修订：已关联员工的账户——姓名/手机号以员工档案为准，账户页不可修改
+      const linkedEmployee = db.employees.find((e) => e.userId === user.id);
+      if (linkedEmployee && (displayName !== linkedEmployee.name || phone !== linkedEmployee.phone)) {
+        fail(ERROR_CODE.ACCOUNT_PROFILE_MASTERED, "linked employee profile is master", user.id);
+      }
       const roleIds = readAssignableRoles(ctx.user, db, a.roleIds);
       // D12 修订：超管角色不可转授给其他账户，也不可从现有超管账户移除（保持唯一超管账户稳定）
       const hadSuper = user.roleIds.includes(SUPERADMIN_ROLE_ID);
@@ -1060,7 +1076,7 @@ export function createEngineService(
       if (hadSuper !== hasSuper) {
         fail(ERROR_CODE.SUPERADMIN_POLICY_VIOLATION, hadSuper ? "cannot remove superadmin role" : "cannot grant superadmin role", user.id);
       }
-      user.displayName = a.displayName.trim();
+      user.displayName = displayName;
       user.phone = phone;
       user.roleIds = roleIds;
       bump(user);
@@ -1080,10 +1096,24 @@ export function createEngineService(
     },
     "user.delete": (ctx, args, db) => {
       const user = findOr404(db.users, targetIdOf(args), "user");
+      if (user.roleIds.includes(SUPERADMIN_ROLE_ID)) {
+        fail(ERROR_CODE.SUPERADMIN_POLICY_VIOLATION, "cannot delete superadmin account", user.id);
+      }
+      const at = now();
       user.deleted = true; // 软删除（D33，口径同 D25）：不可登录、不可被管理；名下单据与审计字段保留
-      bump(user);
+      user.updatedAt = at;
       hooks.revokeUserTokens(user.id);
-      return { id: user.id };
+      // D12 修订：清理关联员工指向；其作为直属领导的待审批请假单失效并通知申请人；名下账户待办改派兜底超管
+      const invalidatedLeaderLeaves: Array<{ employeeId: string; leaveIds: string[] }> = [];
+      for (const emp of db.employees) {
+        if (emp.userId !== user.id) continue;
+        emp.userId = null;
+        emp.updatedAt = at;
+        invalidatedLeaderLeaves.push(...invalidatePendingLeavesAwaitingLeader(db, emp.id, at));
+        invalidatePendingLeavesOfEmployee(db, emp.id, at);
+      }
+      reassignAccountLinkRequests(db, user.id);
+      return { id: user.id, invalidatedLeaderLeaves };
     },
     "user.revealPassword": (ctx, args, db) => {
       // 查看密码（D39，仅演示环境）：只读。权限点与管理范围校验由 dispatch 统一完成，这里只取回密文——
@@ -1141,7 +1171,9 @@ export function createEngineService(
     // **空壳行**（仅 id + 关联待审批 id，其余字段占位空值）——查询投影对 create 行以提案数据
     // 覆盖展示（"显示时候显示待审核表的数据"）；审批通过把提案覆盖到员工行，驳回真删空壳行 ──
     "emp.create": (ctx, args, db) => {
-      const draft: EmployeeDraft = { ...readEmployeeCore(db, args), leaderId: readLeaderId(db, args, "") }; // 入职恒在岗（在岗↔请假由请假系统驱动）
+      const core = readEmployeeCore(db, args);
+      const positionRank = db.positions.find((p) => p.id === core.positionId)!.rank;
+      const draft: EmployeeDraft = { ...core, leaderId: readLeaderId(db, args, "", core.deptId, positionRank) }; // 入职恒在岗（在岗↔请假由请假系统驱动）
       // D12：员工手机号将被自动建号用作登录手机号 → 不得与未删除账户冲突（前置校验，避免入职审批时失败）
       if (liveUsers(db).some((u) => u.phone === draft.phone)) fail(ERROR_CODE.USER_PHONE_TAKEN, `employee phone taken: ${draft.phone}`);
       db.seq.emp += 1;
@@ -1173,7 +1205,9 @@ export function createEngineService(
       const emp = findOr404(db.employees, targetIdOf(a), "employee");
       if (emp.approvalId !== null) fail(ERROR_CODE.EMP_PENDING_EXISTS, `pending audit exists: ${emp.id}`, emp.id);
       if (emp.workStatus === "resigned") fail(ERROR_CODE.EMP_RESIGNED, `resigned readonly: ${emp.id}`, emp.id);
-      const draft = cloneDraft({ ...readEmployeeCore(db, args), leaderId: readLeaderId(db, args, emp.id) }); // 校验先行（失败零副作用）
+      const core = readEmployeeCore(db, args);
+      const positionRank = db.positions.find((p) => p.id === core.positionId)!.rank;
+      const draft = cloneDraft({ ...core, leaderId: readLeaderId(db, args, emp.id, core.deptId, positionRank) }); // 校验先行（失败零副作用）
       if (liveUsers(db).some((u) => u.phone === draft.phone && u.id !== emp.userId)) {
         fail(ERROR_CODE.USER_PHONE_TAKEN, `employee phone taken: ${draft.phone}`);
       }
@@ -1226,6 +1260,8 @@ export function createEngineService(
         employeeName: string;
         autoAccount?: { userId: string; username: string };
         needAccountLink?: { leaderUserId: string; employeeId: string };
+        invalidatedLeaveIds?: string[];
+        invalidatedLeaderLeaves?: Array<{ employeeId: string; leaveIds: string[] }>;
       } = {
         id: emp.id, op: audit.op, pass: a.pass, submittedBy: audit.submittedBy,
         // D12 修正：crate 空壳行 name 为空——通知取提案姓名（驳回真删后 db 无从读取，也须靠结果转出）
@@ -1242,11 +1278,53 @@ export function createEngineService(
           fail(ERROR_CODE.USER_PHONE_TAKEN, `phone taken when auto-creating account: ${createDraft.phone}`);
         }
       }
+      const previousLeaderId = emp.leaderId;
+      const updateDraft = audit.op === "update" && a.pass ? audit.data : null;
+      if (updateDraft && emp.userId !== null) {
+        const linkedUser = liveUsers(db).find((u) => u.id === emp.userId);
+        if (linkedUser && liveUsers(db).some((u) => u.id !== linkedUser.id && u.phone === updateDraft.phone)) {
+          fail(ERROR_CODE.USER_PHONE_TAKEN, `phone taken when updating linked account: ${updateDraft.phone}`);
+        }
+      }
       if (a.pass) {
         if (audit.op === "dismiss") {
           emp.workStatus = "resigned"; // 归档假删除：行保留
+          // D12 修订：离职即停用关联账户（超管账户永不停止），并让相关 pending 请假单失效
+          invalidatePendingLeavesOfEmployee(db, emp.id, at);
+          const leaderGroups = invalidatePendingLeavesAwaitingLeader(db, emp.id, at);
+          if (leaderGroups.length > 0) result.invalidatedLeaderLeaves = leaderGroups;
+          if (emp.userId !== null) {
+            const linkedUser = db.users.find((u) => u.id === emp.userId);
+            if (linkedUser && linkedUser.roleIds.includes(SUPERADMIN_ROLE_ID)) {
+              // 超管账户永远不停用：保留 userId 与账户
+            } else {
+              if (linkedUser && !linkedUser.deleted) {
+                linkedUser.deleted = true;
+                linkedUser.updatedAt = at;
+                hooks.revokeUserTokens(linkedUser.id);
+              }
+              emp.userId = null;
+              if (linkedUser) reassignAccountLinkRequests(db, linkedUser.id);
+            }
+          }
         } else if (audit.data) {
           applyEmployeeDraft(emp, audit.data); // create/update：提案覆盖员工行
+          if (audit.op === "update") {
+            // D12 修订：员工档案为主——同步关联未删除账户的姓名/手机号（用户名/密码/角色不同步）
+            if (emp.userId !== null) {
+              const linkedUser = liveUsers(db).find((u) => u.id === emp.userId);
+              if (linkedUser) {
+                linkedUser.displayName = emp.name;
+                linkedUser.phone = emp.phone;
+                linkedUser.updatedAt = at;
+              }
+            }
+            // D12 修订：直属领导变更 → 该员工 pending 请假单失效（approved 保持有效）
+            if (audit.data.leaderId !== previousLeaderId) {
+              const invalidated = invalidatePendingLeavesOfEmployee(db, emp.id, at);
+              if (invalidated.length > 0) result.invalidatedLeaveIds = invalidated;
+            }
+          }
         }
       } else if (audit.op === "create") {
         const idx = db.employees.indexOf(emp);

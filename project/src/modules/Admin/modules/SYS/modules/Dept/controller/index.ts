@@ -2,7 +2,8 @@
 // 命令统一"成功后整体重查"（pull 同步）；范围规则以服务端 org.service 为准，本层只提供 UI 判定辅助。
 import AdminController from "../../../../../controller";
 
-import type { BusinessResult, Department, DeptScope, Position, Role } from "../../../../Server/core";
+import type { BusinessResult, Department, DeptScope, Position } from "../../../../Server/core";
+import type { RoleNameRow } from "../apis";
 
 import {
   BindPositionRole,
@@ -13,7 +14,7 @@ import {
   QueryDepartments,
   QueryDeptScopes,
   QueryPositions,
-  QueryRoles,
+  QueryRoleNames,
   UpdateDepartment,
   UpdatePosition,
 } from "../apis";
@@ -83,7 +84,7 @@ class Controller {
       const [departments, positions, roles, scopes] = await Promise.all([
         QueryDepartments(),
         QueryPositions(),
-        QueryRoles(),
+        QueryRoleNames(),
         QueryDeptScopes(),
       ]);
       if (seq !== this.reqSeq) return;
@@ -94,7 +95,7 @@ class Controller {
       }
       this.Departments = departments.data as Department[];
       this.Positions = positions.data as Position[];
-      this.Roles = roles.data as Role[];
+      this.Roles = roles.data as RoleNameRow[];
       const scopeRows = scopes.data as DeptScope[];
       this.Scope = scopeRows[0] ?? null;
     } finally {

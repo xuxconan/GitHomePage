@@ -3,6 +3,7 @@
 // 完全通过时若 type === "年假" || useAnnualFirst 扣减年假（max(0, …) 不为负）。
 import { ERROR_CODE, fail } from "../domain/error-codes";
 import { isLeaveWorkday, isLeaveActiveAt, leaveNextBoundary, leaveOccupiedKeys, leaveRangeOf, leaveSlots } from "../domain/leave";
+import { leaderCandidateProblem } from "../domain/leader";
 import type { CommandContext } from "../dtos";
 import type { Employee, FactoryDb, LeaveHalf, LeaveRequest, LeaveStatus, LeaveType } from "../domain/types";
 import { LEAVE_TYPES } from "../domain/types";
@@ -41,9 +42,9 @@ export function applyLeave(db: FactoryDb, ctx: CommandContext, args: unknown, no
   if (me.workStatus === "resigned") fail(ERROR_CODE.LEAVE_LEADER_INVALID, `resigned employee: ${me.id}`, me.id);
   if (me.leaderId === null) fail(ERROR_CODE.LEAVE_LEADER_INVALID, "leader not configured", me.id);
   const leader = db.employees.find((e) => e.id === me.leaderId);
-  if (!leader || leader.id === me.id || leader.workStatus === "resigned" || leader.userId === null) {
-    fail(ERROR_CODE.LEAVE_LEADER_INVALID, `invalid leader: ${String(me.leaderId)}`, me.id);
-  }
+  if (!leader) fail(ERROR_CODE.LEAVE_LEADER_INVALID, `leader not found: ${String(me.leaderId)}`, me.id);
+  const leaderProblem = leaderCandidateProblem(db, leader, me.deptId, me.id);
+  if (leaderProblem) fail(ERROR_CODE.LEAVE_LEADER_INVALID, leaderProblem, me.id);
 
   // 重叠判定（D11）：本人 pending/approved 请假单的半天格集合有交集即拒绝（rejected 不参与）
   const occupied = new Set<string>();
@@ -93,7 +94,9 @@ export function auditLeave(db: FactoryDb, ctx: CommandContext, args: unknown, no
   if (!row) fail(ERROR_CODE.NOT_FOUND, `leave not found: ${id}`, id);
   if (row.status !== "pending") fail(ERROR_CODE.LEAVE_APPROVAL_FORBIDDEN, `leave not pending: ${row.id}`, row.id);
   const me = actorEmployeeOf(db, ctx);
-  if (!me || me.id !== row.leaderId) fail(ERROR_CODE.LEAVE_APPROVAL_FORBIDDEN, "not the request's direct leader", row.id);
+  if (!me || me.id !== row.leaderId || me.workStatus === "resigned") {
+    fail(ERROR_CODE.LEAVE_APPROVAL_FORBIDDEN, "not the request's direct leader", row.id);
+  }
 
   row.status = a.pass ? "approved" : "rejected";
   row.reviewedAt = nowMs;
@@ -123,4 +126,34 @@ export function syncLeaveWorkStatuses(db: FactoryDb, nowMs: number): { changed: 
     }
   }
   return { changed, nextBoundaryAt: leaveNextBoundary(db.leaveRequests, nowMs) };
+}
+
+/** 直属领导变更/离职：把某员工作为申请人的全部 pending 请假单置为 invalidated，返回失效单号 */
+export function invalidatePendingLeavesOfEmployee(db: FactoryDb, employeeId: string, nowMs: number): string[] {
+  const ids: string[] = [];
+  for (const row of db.leaveRequests) {
+    if (row.employeeId !== employeeId || row.status !== "pending") continue;
+    row.status = "invalidated";
+    row.updatedAt = nowMs;
+    ids.push(row.id);
+  }
+  return ids;
+}
+
+/** 领导离职/账户停用：把「等待该领导审批」的 pending 请假单置为 invalidated，按申请人分组返回单号 */
+export function invalidatePendingLeavesAwaitingLeader(
+  db: FactoryDb,
+  leaderEmployeeId: string,
+  nowMs: number,
+): Array<{ employeeId: string; leaveIds: string[] }> {
+  const groups = new Map<string, string[]>();
+  for (const row of db.leaveRequests) {
+    if (row.leaderId !== leaderEmployeeId || row.status !== "pending") continue;
+    row.status = "invalidated";
+    row.updatedAt = nowMs;
+    const arr = groups.get(row.employeeId) ?? [];
+    arr.push(row.id);
+    groups.set(row.employeeId, arr);
+  }
+  return [...groups.entries()].map(([employeeId, leaveIds]) => ({ employeeId, leaveIds }));
 }

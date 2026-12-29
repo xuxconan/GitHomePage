@@ -11,10 +11,11 @@ import { startLeaveSync, stopLeaveSync } from "../sync";
 import Model from "./model";
 
 /** 请假状态 → 徽标映射（受控 StatusBadge 约定：映射由使用方传入） */
-export const LEAVE_STATUS_META: Readonly<Record<LeaveStatus, { label: string; type: "warning" | "success" | "danger" }>> = {
+export const LEAVE_STATUS_META: Readonly<Record<LeaveStatus, { label: string; type: "warning" | "success" | "danger" | "info" }>> = {
   pending: { label: "待审批", type: "warning" },
   approved: { label: "已通过", type: "success" },
   rejected: { label: "已驳回", type: "danger" },
+  invalidated: { label: "已失效", type: "info" }, // D12 修订：直属领导变更/领导离职时 pending 单失效
 };
 
 /** 半天时段文案（与服务端 LEAVE_HALF_TEXT 同口径） */

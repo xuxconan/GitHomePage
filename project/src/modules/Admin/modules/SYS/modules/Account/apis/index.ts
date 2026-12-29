@@ -5,7 +5,7 @@ import { transportStub } from "../../../../../stub";
 
 /** 账户列表行（query.list("accounts")，D35）：User 去掉 passwordHash 与 passwordCipher（凭据脱敏，C13/D39——
  *  密码明文只能经超管专属命令 user.revealPassword 单条取回）+ 派生的账户层级（不落库，无角色为 0） */
-export type AccountRow = Omit<User, "passwordHash" | "passwordCipher"> & { level: number };
+export type AccountRow = Omit<User, "passwordHash" | "passwordCipher"> & { level: number; linkedEmployeeId?: string | null };
 export type { AccountLinkRow } from "../../../../Server/core";
 
 /** 账户列表（需 user:list；创建时间服务端排序，D24） */

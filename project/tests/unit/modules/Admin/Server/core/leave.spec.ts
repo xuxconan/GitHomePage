@@ -15,7 +15,7 @@ import {
 } from "@/modules/Admin/modules/Server/core/domain/leave";
 import { applyLeave, syncLeaveWorkStatuses } from "@/modules/Admin/modules/Server/core/services/leave.service";
 import type { Employee, LeaveRequest } from "@/modules/Admin/modules/Server/core";
-import { callAs, createTestCore, loginAdmin, loginAs, readDataDb, SEED_ACCOUNTS, type TestHarness } from "./harness";
+import { callAs, createTestCore, loginAs, readDataDb, SEED_ACCOUNTS, type TestHarness } from "./harness";
 
 /** 本地时区时刻 */
 const t = (y: number, mo: number, d: number, h = 0, mi = 0): number => new Date(y, mo - 1, d, h, mi, 0, 0).getTime();
@@ -102,13 +102,14 @@ describe("半天格纯函数（D11）", () => {
 
   it("subordinateIdsOf：按 leaderId 链递归全部间接下级（带环路防护、不含本人）", () => {
     const db = buildSeedDb();
-    const subs = subordinateIdsOf(db.employees, "EE-0002"); // 赵六
-    expect(subs.has("EE-0003")).toBe(true); // 孙七（直属）
-    expect(subs.has("EE-0007")).toBe(true); // 张三（孙七的下级 → 间接）
-    expect(subs.has("EE-0011")).toBe(true); // 苏晓（何敏的下级 → 间接）
-    expect(subs.has("EE-0002")).toBe(false); // 不含本人
-    const wujiu = subordinateIdsOf(db.employees, "EE-0005"); // 吴九
-    expect([...wujiu].sort()).toEqual(["EE-0009"]); // 仅王五
+    // D12 修订种子：厂长 EE-0001 为根，全部其余员工均在其下级树中
+    const root = subordinateIdsOf(db.employees, "EE-0001");
+    expect(root.size).toBe(17);
+    expect(root.has("EE-0001")).toBe(false);
+    const sun = subordinateIdsOf(db.employees, "EE-0003"); // 孙七 → 张三
+    expect([...sun]).toEqual(["EE-0007"]);
+    const wujiu = subordinateIdsOf(db.employees, "EE-0005"); // 吴九 → 王五
+    expect([...wujiu]).toEqual(["EE-0009"]);
     expect(wujiu.has("EE-0011")).toBe(false);
   });
 });
@@ -271,8 +272,8 @@ describe("leave.audit 单级直属领导审批与查询可见性（D11）", () =
         .body!.data as LeaveRequest[];
     expect((await listOf(su)).map((r) => r.id)).toEqual(["LV-0001"]); // 本人
     expect((await listOf(he)).map((r) => r.id)).toEqual(["LV-0001"]); // 直属领导
-    expect((await listOf(zhao)).map((r) => r.id)).toEqual(["LV-0001"]); // 间接上级（递归下级）
-    expect((await listOf(admin)).map((r) => r.id)).toEqual(["LV-0001"]); // 更上层（递归）
+    expect(await listOf(zhao)).toEqual([]); // D12 修订种子：赵六不再在人事链上
+    expect((await listOf(admin)).map((r) => r.id)).toEqual(["LV-0001"]); // 更上层（何敏→厂长，递归）
     expect(await listOf(wu)).toEqual([]); // 无关员工看不到
 
     // leaveProfiles：当前员工剩余年假 + 直属领导姓名 + 部门名
@@ -389,5 +390,60 @@ describe("leave.sync 在岗状态同步与 nextBoundaryAt（D11）", () => {
     const res = syncLeaveWorkStatuses(db, t(2026, 12, 28, 10));
     expect(res.changed).toBe(0);
     expect(emp.workStatus).toBe("resigned");
+  });
+});
+
+describe("D12 修订：直属领导变更/离职 → pending 请假单失效与通知", () => {
+  it("领导变更：仅 pending 失效并通知重新申请，approved 保持有效；失效后可立即重新申请", async () => {
+    const h = createTestCore();
+    const zhang = await loginAs(h.core, SEED_ACCOUNTS.erpClerk); // 张三 EE-0007 → 直属领导 孙七 EE-0003
+    const sun = await loginAs(h.core, SEED_ACCOUNTS.erpAdmin); // 孙七
+    expect((await callAs(h.core, zhang, "leave.apply", LEAVE_ARGS)).body?.code).toBe(0); // LV-0001 pending
+    expect((await callAs(h.core, zhang, "leave.apply", {
+      ...LEAVE_ARGS, startDate: "2027-01-04", startHalf: "am", days: 1,
+    })).body?.code).toBe(0); // LV-0002 pending
+    expect((await callAs(h.core, sun, "leave.audit", { id: "LV-0002", pass: true })).body?.code).toBe(0); // 已通过
+
+    // HR 提案把张三的直属领导改为 EE-0001 厂长，审批通过
+    const admin = await loginAs(h.core, SEED_ACCOUNTS.admin);
+    expect((await callAs(h.core, admin, "emp.update", {
+      id: "EE-0007", name: "张三", pinyin: "zhangsan", phone: "18500000006", deptId: "DEP-03", positionId: "POS-04",
+      address: "无锡市新吴区长江路 21 号", age: 32, gender: "male", salary: 9800,
+      certificates: [], education: "本科", leaderId: "EE-0001",
+    })).body?.code).toBe(0);
+    const audit = await callAs(h.core, admin, "emp.audit", { id: "EE-0007", pass: true });
+    expect(audit.body?.code).toBe(0);
+    expect(audit.body?.data).toMatchObject({ invalidatedLeaveIds: ["LV-0001"] });
+
+    const rows = (readDataDb(h.storage) as unknown as { leaveRequests: LeaveRequest[] }).leaveRequests;
+    expect(rows.find((r) => r.id === "LV-0001")?.status).toBe("invalidated");
+    expect(rows.find((r) => r.id === "LV-0002")?.status).toBe("approved"); // approved 不失效
+    const notifs = (await callAs(h.core, zhang, "query.list", { resource: "notifications" })).body!.data as Array<{ title: string }>;
+    expect(notifs.some((n) => n.title.includes("直属领导已变更为 超级管理员") && n.title.includes("LV-0001") && n.title.includes("已失效"))).toBe(true);
+
+    // 失效单不再占重叠格：可立即按原时间重新申请（新领导快照 EE-0001）
+    expect((await callAs(h.core, zhang, "leave.apply", LEAVE_ARGS)).body?.code).toBe(0);
+    const latest = (readDataDb(h.storage) as unknown as { leaveRequests: LeaveRequest[] }).leaveRequests.at(-1)!;
+    expect(latest).toMatchObject({ id: "LV-0003", status: "pending", leaderId: "EE-0001", leaderName: "超级管理员" });
+  });
+
+  it("领导被辞退：其待审批请假单失效并通知申请人；领导账户停用；申请人重新申请因领导离职被拒 8030", async () => {
+    const h = createTestCore();
+    const zhang = await loginAs(h.core, SEED_ACCOUNTS.erpClerk); // 张三 → 孙七 EE-0003
+    expect((await callAs(h.core, zhang, "leave.apply", LEAVE_ARGS)).body?.code).toBe(0); // LV-0001 pending 给孙七
+    const admin = await loginAs(h.core, SEED_ACCOUNTS.admin);
+    expect((await callAs(h.core, admin, "emp.dismiss", { id: "EE-0003" })).body?.code).toBe(0);
+    const audit = await callAs(h.core, admin, "emp.audit", { id: "EE-0003", pass: true });
+    expect(audit.body?.code).toBe(0);
+    const db = readDataDb(h.storage) as unknown as {
+      leaveRequests: LeaveRequest[]; users: Array<{ id: string; deleted: boolean }>; employees: Employee[];
+    };
+    expect(db.leaveRequests[0]!.status).toBe("invalidated");
+    expect(db.users.find((u) => u.id === "U-003")?.deleted).toBe(true);
+    expect(db.employees.find((e) => e.id === "EE-0003")).toMatchObject({ workStatus: "resigned", userId: null });
+    const notifs = (await callAs(h.core, zhang, "query.list", { resource: "notifications" })).body!.data as Array<{ title: string }>;
+    expect(notifs.some((n) => n.title.includes("直属领导已离职") && n.title.includes("LV-0001"))).toBe(true);
+    // 张三 leaderId 仍指向已离职的孙七 → 重新申请被 8030 拦截（需人事调整直属领导）
+    expect((await callAs(h.core, zhang, "leave.apply", { ...LEAVE_ARGS, startDate: "2027-01-04" })).body?.code).toBe(8030);
   });
 });

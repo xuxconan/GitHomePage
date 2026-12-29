@@ -24,12 +24,10 @@ import { locate as locateNode, setSubtreeOpacity, setSubtreeVisible } from "../e
 import { TwinWorld } from "../engine/world";
 import { Animator } from "../engine/animator";
 
+import { WORK_STATUS_META } from "../../../../../controller/status-meta";
 import { QueryDepartments, QueryEmployees, QueryPositions, QueryEquipments, QueryInventoryItems, QueryMaterials, QueryWorkOrders } from "../apis";
 import { ModelState } from "./model";
 import type { EquipmentCardState, LeftPanelState } from "./model";
-
-/** 工作状态文案（D11 三态：on_duty 在岗 / leave 请假（请假系统驱动）/ resigned 已离职（归档态）） */
-const WORK_STATUS_TEXT: Readonly<Record<string, string>> = { on_duty: "在岗", leave: "请假", resigned: "已离职" };
 
 const POLL_INTERVAL_MS = 10000;
 /** 进层相机自动取景的距离系数(盒对角半径 × 系数;目视校准——0.55 略空,0.7 贴近满屏) */
@@ -211,7 +209,7 @@ class Controller {
         positionName: data ? this.positionNameOf(data.positionId) : "—",
         genderAge: data ? `${data.gender === "male" ? "男" : "女"} · ${data.age} 岁` : "—",
         education: data?.education ?? "—",
-        workStatusText: WORK_STATUS_TEXT[data?.workStatus ?? ""] ?? "—", // D10：三态（在岗/休息/已离职）
+        workStatusText: WORK_STATUS_META[data?.workStatus ?? ""]?.label ?? "—", // D11 三态：在岗/请假/已离职
       };
     },
 

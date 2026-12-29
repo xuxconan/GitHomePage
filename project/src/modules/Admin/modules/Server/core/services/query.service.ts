@@ -12,7 +12,7 @@ import {
 } from "../domain/permissions";
 import { ok, type BusinessResult, type QueryListArgs } from "../dtos";
 import { subordinateIdsOf } from "../domain/leave";
-import { deptScopeOf } from "../domain/org";
+import { SUPERADMIN_ROLE_ID, deptScopeOf } from "../domain/org";
 import type { AccountLinkRow, FactoryDb, LeaveProfile, Role, SessionUser, User } from "../domain/types";
 
 const QUERY_RESOURCES = [
@@ -33,6 +33,7 @@ const QUERY_RESOURCES = [
   "leaveProfiles", // 请假上下文（D11，登录态 self-scope）：当前员工的剩余年假 + 直属领导（申请页/审批页用）
   "deptScopes", // 部门管理范围（D12，登录态 self-scope）：未关联职位只读；已关联=部门子树+严格小于档位职位
   "accountLinkRequests", // 领导待关联员工待办（D12，登录态 self-scope）：账户新建页关联员工下拉
+  "roleNames", // 角色名字典（D12 修订，登录态）：部门管理页展示关联角色名（不受角色管理范围过滤，不依赖 role:list）
   "purchaseOrders",
   "shipments",
   "salesOrders",
@@ -47,7 +48,7 @@ const QUERY_RESOURCES = [
 
 type QueryResource = (typeof QUERY_RESOURCES)[number];
 /** 直接对应 db 集合的资源 */
-type DbResource = Exclude<QueryResource, "users" | "accounts" | "roles" | "permissions" | "employees" | "leaveProfiles" | "deptScopes" | "accountLinkRequests">;
+type DbResource = Exclude<QueryResource, "users" | "accounts" | "roles" | "permissions" | "employees" | "leaveProfiles" | "deptScopes" | "accountLinkRequests" | "roleNames">;
 
 /** 要求页面访问点的资源（未标注的仅需登录态）。permissions 的权限点 permission:list 对管理层开放——
  *  角色权限的显示与选择都要查目录；权限查询页只对超管可见，靠的是页面所在的菜单组超管专属（D35）。
@@ -90,6 +91,10 @@ export function createQueryService() {
     // 是软删除过滤（D25）的成文例外：包含已删除账户，历史单据的责任人仍能显示姓名
     if (name === "users") {
       return ok(db.users.map((u) => ({ id: u.id, displayName: u.displayName })));
+    }
+    // 角色名字典（D12 修订）：部门管理页展示关联角色名——登录态可读，不受角色管理范围过滤（管理列表仍走 roles）
+    if (name === "roleNames") {
+      return ok(db.roles.filter((r) => !r.deleted).map((r) => ({ id: r.id, name: r.name })));
     }
     // 员工列表（H1 切换真实体，d8 §6.1 预告的"接口随迁"）：全字段投影（HR 档案页消费）并附
     // displayName 兼容字段（DTWIN 宿舍零改动）。不做管理范围过滤（HR 全局视图，同审计先例）；
@@ -178,7 +183,12 @@ export function createQueryService() {
     // 管理范围（D32 全覆盖规则）：账户/角色列表只返回操作者可管理的对象（上面的权限点校验已保证 user 存在）
     const operator = user!;
     if (name === "roles") {
-      rows = rows.filter((row) => canManageRole(operator, row as unknown as Role));
+      // D12 修订：超管需在角色页看到 role-superadmin 以切换其关联职位（仅通配超管可见；编辑/删除仍由服务端拒绝）
+      const wildcard = operator.permissions.includes("*");
+      rows = rows.filter((row) => {
+        const role = row as unknown as Role;
+        return canManageRole(operator, role) || (wildcard && role.id === SUPERADMIN_ROLE_ID);
+      });
     }
     if (name === "accounts") {
       // 账户管理列表：凭据脱敏（C13/D39）恒剔除 passwordHash 与 passwordCipher——密码明文只能经 user.revealPassword 单条取回；
@@ -189,7 +199,8 @@ export function createQueryService() {
           const rest: Record<string, unknown> = { ...row };
           delete rest["passwordHash"];
           delete rest["passwordCipher"];
-          return { ...rest, level: accountLevelOf(row as unknown as User, db.roles) };
+          const linkedEmployeeId = db.employees.find((e) => e.userId === row.id)?.id ?? null;
+          return { ...rest, level: accountLevelOf(row as unknown as User, db.roles), linkedEmployeeId };
         });
     }
     const scope = user?.dataScope ?? "all";

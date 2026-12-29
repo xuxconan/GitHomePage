@@ -96,6 +96,25 @@ export const NOTIFICATION_RULES: Partial<Record<CommandType, NotificationRule>> 
     if (!doc || doc.deleted) return null;
     return { recipientId: doc.id, kind: "account", title: "您的密码已被管理员重置，请及时登录并修改", refType: "user", refId: doc.id };
   },
+  // D12 修订：删除账户 → 若其作为直属领导有 pending 请假单被失效，通知各申请人重新申请
+  "user.delete": (_db, _id, _actor, _args, result) => {
+    const d = (result?.data ?? {}) as {
+      invalidatedLeaderLeaves?: Array<{ employeeId: string; leaveIds: string[] }>;
+    };
+    const drafts: NotifyDraft[] = [];
+    for (const g of d.invalidatedLeaderLeaves ?? []) {
+      const emp = docOf(_db.employees, g.employeeId);
+      if (!emp?.userId) continue;
+      drafts.push({
+        recipientId: emp.userId,
+        kind: "state",
+        title: `您的直属领导账户已停用，原待审批请假单 ${g.leaveIds.join("、")} 已失效，请联系人事调整直属领导后重新提交申请`,
+        refType: "leave",
+        refId: g.leaveIds[0]!,
+      });
+    }
+    return drafts.length > 0 ? drafts : null;
+  },
   // D11 请假（2026-12-27）：提交 → 通知直属领导；审批裁决 → 通知申请人（通过/驳回）
   "leave.apply": (db, _id, _actor, _args, result) => {
     const leaveId = ((result?.data ?? {}) as { id?: string }).id ?? "";
@@ -131,6 +150,8 @@ export const NOTIFICATION_RULES: Partial<Record<CommandType, NotificationRule>> 
     const d = (result?.data ?? {}) as {
       op?: string; submittedBy?: string; employeeName?: string; id?: string;
       needAccountLink?: { leaderUserId?: string; employeeId?: string };
+      invalidatedLeaveIds?: string[];
+      invalidatedLeaderLeaves?: Array<{ employeeId: string; leaveIds: string[] }>;
     };
     if (!d.submittedBy) return null;
     const opText = d.op === "create" ? "入职" : d.op === "dismiss" ? "辞退" : d.op === "update" ? "档案编辑" : "人事变动";
@@ -152,6 +173,32 @@ export const NOTIFICATION_RULES: Partial<Record<CommandType, NotificationRule>> 
         title: `新员工 ${emp?.name ?? d.employeeName ?? ""} 的职位「${pos?.name ?? "未分配"}」尚未关联角色，请创建角色并在账户管理中为其创建账号并关联员工`,
         refType: "employeeAccount",
         refId: link.employeeId,
+      });
+    }
+    // D12 修订：直属领导变更 → 通知员工 pending 请假单失效并重新申请（approved 不失效）
+    if (d.invalidatedLeaveIds?.length) {
+      const emp = d.id ? docOf(db.employees, d.id) : undefined;
+      if (emp?.userId) {
+        const leader = emp.leaderId !== null ? docOf(db.employees, emp.leaderId) : undefined;
+        drafts.push({
+          recipientId: emp.userId,
+          kind: "state",
+          title: `您的直属领导已变更为 ${leader?.name ?? "未设置"}，原待审批请假单 ${d.invalidatedLeaveIds.join("、")} 已失效，请重新提交请假申请`,
+          refType: "leave",
+          refId: d.invalidatedLeaveIds[0]!,
+        });
+      }
+    }
+    // D12 修订：领导离职 → 通知被失效 pending 请假单的申请人
+    for (const g of d.invalidatedLeaderLeaves ?? []) {
+      const employee = docOf(db.employees, g.employeeId);
+      if (!employee?.userId) continue;
+      drafts.push({
+        recipientId: employee.userId,
+        kind: "state",
+        title: `您的直属领导已离职，原待审批请假单 ${g.leaveIds.join("、")} 已失效，请联系人事调整直属领导后重新提交申请`,
+        refType: "leave",
+        refId: g.leaveIds[0]!,
       });
     }
     return drafts;

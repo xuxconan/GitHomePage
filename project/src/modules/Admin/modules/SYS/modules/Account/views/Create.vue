@@ -92,6 +92,7 @@ watch(editId, (id, prev) => {
           v-model="controller.DisplayName"
           class="doc-create__input"
           type="text"
+          :readonly="(isEdit && controller.LinkedProfile) || (!isEdit && controller.LinkedEmployeeId !== '')"
           placeholder="姓名（必填）"
           aria-label="姓名"
         />
@@ -103,6 +104,7 @@ watch(editId, (id, prev) => {
           v-model="controller.Phone"
           class="doc-create__input"
           type="tel"
+          :readonly="(isEdit && controller.LinkedProfile) || (!isEdit && controller.LinkedEmployeeId !== '')"
           placeholder="短信登录标识，未删除账户内唯一"
           aria-label="手机号"
         />
@@ -124,7 +126,10 @@ watch(editId, (id, prev) => {
         </select>
       </label>
       <p v-if="!isEdit && controller.PendingLinks.length > 0" class="doc-create__hint">
-        待关联员工来自发给您的通知待办；关联成功后该待办移除，并回写员工档案的账户关联。
+        待关联员工来自发给您的通知待办；关联成功后该待办移除，并回写员工档案的账户关联。姓名与手机号以员工档案为准，不可在此修改。
+      </p>
+      <p v-if="isEdit && controller.LinkedProfile" class="doc-create__hint">
+        该账户已关联员工档案：姓名与手机号以员工档案为准，请到 HRM 员工档案中修改；账号、密码与角色可在此维护。
       </p>
 
       <!-- 初始密码仅新建：编辑模式不提供改密（改密走列表页"重置密码"） -->

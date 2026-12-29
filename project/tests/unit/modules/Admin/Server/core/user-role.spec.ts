@@ -62,7 +62,12 @@ describe("查询资源 accounts / roles / permissions（D32 全覆盖规则 / D3
     ]); // 管不了超管与自己；D10 决议 #2：缺 emp:edit/emp:dismiss → 人事管理员（U-010）归超管直管
     expect(await list(s, s.ops, "roles")).toHaveLength(8); // 同上：role-hr-admin 不再可管
     expect(await list(s, s.admin, "accounts")).toHaveLength(10);
-    expect(await list(s, s.admin, "roles")).toHaveLength(10); // 11 角色 - 自己（canManageRole 严格低于）
+    expect(ids(await list(s, s.admin, "roles"))).toContain("role-superadmin"); // D12 修订：超管可见自身角色（用于切换关联职位）
+    expect(await list(s, s.admin, "roles")).toHaveLength(11);
+    // roleNames 登录态名字字典（不依赖 role:list）：任意登录账号可取全部未删除角色名
+    const roleNames = await list(s, s.erp, "roleNames") as Array<{ id: string; name: string }>;
+    expect(roleNames).toHaveLength(11);
+    expect(roleNames.find((r) => r.id === "role-superadmin")?.name).toBe("超级管理员");
   });
 
   it("账户行不带 passwordHash 与 passwordCipher（密码只能经 user.revealPassword 取回）、带派生的账户层级；permissions 返回目录扁平数组（带 parent 与依赖权限）", async () => {
@@ -117,12 +122,15 @@ describe("user.* 账户管理命令（§3.9）", () => {
     expect(readDataDb(s.h.storage).users).toHaveLength(12); // 11 种子账户 + 测试首段成功创建 1 个
   });
 
-  it("user.update：改姓名与角色；配不上别的系统的角色 8010、手机号被占用 8008、姓名必填 8006", async () => {
+  it("user.update：改角色；已关联员工姓名/手机号不可改 8045；配不上别的系统的角色 8010、手机号被占用 8008、姓名必填 8006", async () => {
     const s = await openSession();
     const okUpdate = await callAs(s.h.core, s.erp, "user.update", {
-      id: "U-007", displayName: "张三丰", phone: "18500000006", roleIds: ["role-erp-clerk"],
+      id: "U-007", displayName: "张三", phone: "18500000006", roleIds: ["role-erp-clerk"],
     });
     expect(okUpdate.body).toMatchObject({ code: OK, data: { id: "U-007" } });
+    expect(code(await callAs(s.h.core, s.erp, "user.update", {
+      id: "U-007", displayName: "张三丰", phone: "18500000006", roleIds: ["role-erp-clerk"],
+    }))).toBe(ERROR_CODE.ACCOUNT_PROFILE_MASTERED); // D12 修订：员工档案为主
     expect(code(await callAs(s.h.core, s.erp, "user.update", {
       id: "U-007", displayName: "张三", phone: "18500000006", roleIds: ["role-plm-engineer"],
     }))).toBe(ERROR_CODE.USER_ROLE_NOT_ASSIGNABLE);

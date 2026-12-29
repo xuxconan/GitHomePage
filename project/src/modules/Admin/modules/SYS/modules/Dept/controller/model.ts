@@ -1,12 +1,13 @@
 // 部门管理域 Model（MVC，D12）：reactive 状态 + defineProperty 按大写键暴露。
 import { reactive } from "vue";
 
-import type { Department, DeptScope, Position, Role } from "../../../../Server/core";
+import type { Department, DeptScope, Position } from "../../../../Server/core";
+import type { RoleNameRow } from "../apis";
 
 type IModelProps = {
   departments: Department[];
   positions: Position[];
-  roles: Role[];
+  roles: RoleNameRow[];
   /** 当前账号操作范围（deptScopes self-scope；未关联职位 hasPosition=false 只读） */
   scope: DeptScope | null;
   loading: boolean;

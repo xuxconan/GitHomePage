@@ -142,12 +142,15 @@ describe("职位未关联角色 → 领导链查找 + 待办 + 通知（D12）",
     expect(again.body?.code).toBe(8042);
   });
 
-  it("领导链无合格人选 → 兜底超管；无效 employeeId → 8042", async () => {
+  it("领导链上无 SYS 管理员 → 继续向上命中超管（兜底）；无效 employeeId → 8042", async () => {
     const h = createTestCore();
     const admin = await loginAs(h.core, SEED_ACCOUNTS.admin);
+    // DEP-08 新建未关联角色职位；何敏（人事管理员，无 SYS 建号权限）→ 其上级 EE-0001 超管命中（兜底）
+    const pos = await callAs(h.core, admin, "pos.create", { name: "实习岗", deptId: "DEP-08", rank: 1 });
+    expect(pos.body?.code).toBe(0);
     await callAs(h.core, admin, "emp.create", {
-      ...baseArgs, name: "无领导员工", pinyin: "noleader", phone: "13900006666",
-      deptId: "DEP-04", positionId: "POS-08", leaderId: null,
+      ...baseArgs, name: "新实习生", pinyin: "xinshixi", phone: "13900006666",
+      deptId: "DEP-08", positionId: "POS-15", leaderId: "EE-0010",
     });
     const audit = await callAs(h.core, admin, "emp.audit", { id: "EE-0019", pass: true });
     expect(audit.body!.data).toMatchObject({ needAccountLink: { leaderUserId: "U-001", employeeId: "EE-0019" } });
@@ -205,9 +208,61 @@ describe("员工手机号占用前置校验（D12）", () => {
     const upd = await callAs(h.core, admin, "emp.update", {
       id: "EE-0018", name: "郑小红", pinyin: "zhengxiaohong", phone: "18500000000",
       deptId: "DEP-07", positionId: "POS-12", address: "庐州市庐阳区工业南路 45 号",
-      age: 25, gender: "female", salary: 6600, certificates: [], education: "本科", leaderId: "EE-0002",
+      age: 25, gender: "female", salary: 6600, certificates: [], education: "本科", leaderId: "EE-0001",
     });
     expect(upd.body?.code).toBe(8008);
     expect(employeeOf(h, "EE-0018")?.approvalId).toBeNull();
+  });
+});
+
+describe("D12 修订：user.delete 清理与待办改派", () => {
+  it("删除领导账户：清理关联员工 userId、待审批请假单失效并通知、名下待办改派兜底超管", async () => {
+    const h = createTestCore();
+    const admin = await loginAs(h.core, SEED_ACCOUNTS.admin);
+    const zhang = await loginAs(h.core, SEED_ACCOUNTS.erpClerk);
+    // 张三 pending 请假（直属领导 EE-0003 孙七 / U-003）
+    expect((await callAs(h.core, zhang, "leave.apply", {
+      type: "事假", startDate: "2026-12-28", startHalf: "am", days: 1, reason: "办事", useAnnualFirst: false,
+    })).body?.code).toBe(0);
+    // 新员工挂在孙七名下（新职位 DEP-03 未关联角色）→ accountLinkRequests 归属 U-003
+    expect((await callAs(h.core, admin, "pos.create", { name: "采购助理", deptId: "DEP-03", rank: 1 })).body?.code).toBe(0);
+    await callAs(h.core, admin, "emp.create", {
+      ...baseArgs, name: "采购助理", pinyin: "caigouzhuli", phone: "13900006666",
+      deptId: "DEP-03", positionId: "POS-15", leaderId: "EE-0003",
+    });
+    expect((await callAs(h.core, admin, "emp.audit", { id: "EE-0019", pass: true })).body?.code).toBe(0);
+    expect(snapshot(h).accountLinkRequests[0]).toMatchObject({ leaderUserId: "U-003", employeeId: "EE-0019" });
+
+    const del = await callAs(h.core, admin, "user.delete", { id: "U-003" });
+    expect(del.body?.code).toBe(0);
+    expect(employeeOf(h, "EE-0003")?.userId).toBeNull(); // 关联员工清理
+    expect(snapshot(h).accountLinkRequests[0]).toMatchObject({ leaderUserId: "U-001" }); // 待办改派超管
+    expect((snapshot(h) as unknown as { leaveRequests: Array<{ status: string }> }).leaveRequests[0]!.status).toBe("invalidated");
+    const notifs = (await callAs(h.core, zhang, "query.list", { resource: "notifications" })).body!.data as Array<{ title: string }>;
+    expect(notifs.some((n) => n.title.includes("直属领导账户已停用"))).toBe(true);
+    // 已失效账户员工不可再作为直属领导/审批人
+    expect((await callAs(h.core, zhang, "leave.apply", {
+      type: "事假", startDate: "2027-01-04", startHalf: "am", days: 1, reason: "再请", useAnnualFirst: false,
+    })).body?.code).toBe(8030);
+  });
+
+  it("user.create(employeeId) 以员工档案为主：表单改过的姓名/手机号被员工档案覆盖", async () => {
+    const h = createTestCore();
+    const hr = await loginAs(h.core, SEED_ACCOUNTS.hrAdmin);
+    const ops = await loginAs(h.core, SEED_ACCOUNTS.opsManager);
+    const zhou = await loginAs(h.core, SEED_ACCOUNTS.mesAdmin);
+    await callAs(h.core, hr, "emp.create", {
+      ...baseArgs, name: "新工人", pinyin: "xinren", phone: "13900003333",
+      deptId: "DEP-04", positionId: "POS-08", leaderId: "EE-0006",
+    });
+    await callAs(h.core, ops, "emp.audit", { id: "EE-0019", pass: true });
+    const linkRes = await callAs(h.core, zhou, "user.create", {
+      username: "xinren", password: "123456", displayName: "被改姓名", phone: "13900008888",
+      roleIds: ["role-mes-operator"], employeeId: "EE-0019",
+    });
+    expect(linkRes.body).toMatchObject({ code: 0, data: { id: "U-012" } });
+    const user = snapshot(h).users.find((u) => u.id === "U-012")!;
+    expect(user).toMatchObject({ displayName: "新工人", phone: "13900003333", roleIds: ["role-mes-operator"] });
+    expect(employeeOf(h, "EE-0019")?.userId).toBe("U-012");
   });
 });

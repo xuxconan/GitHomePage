@@ -8,7 +8,6 @@ import type {
   PosCreateArgs,
   Position,
   PosUpdateArgs,
-  Role,
 } from "../../../../Server/core";
 import { transportStub } from "../../../../../stub";
 
@@ -20,8 +19,13 @@ export function QueryPositions() {
   return transportStub.request<Position[]>("query.list", { resource: "positions" });
 }
 
-export function QueryRoles() {
-  return transportStub.request<Role[]>("query.list", { resource: "roles" });
+/** 角色名字典（D12 修订：登录态可读，不依赖 role:list，不受角色管理范围过滤） */
+export interface RoleNameRow {
+  id: string;
+  name: string;
+}
+export function QueryRoleNames() {
+  return transportStub.request<RoleNameRow[]>("query.list", { resource: "roleNames" });
 }
 
 /** 当前账号的部门管理操作范围（self-scope；未关联职位 hasPosition=false 只读） */
