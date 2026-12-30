@@ -20,6 +20,12 @@
     gap: 16px;
   }
 
+  // 移动档专属（≤768px，样式在分档文件 index@max_width_768.scss 启用）：
+  // 桌面档 display:none——按钮 DOM 常驻（jsdom 可测开关逻辑），桌面永远不可见不可点
+  &__menu-btn {
+    display: none;
+  }
+
   &__sys {
     margin: 0;
     font-size: 12px;

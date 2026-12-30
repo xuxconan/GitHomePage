@@ -140,8 +140,34 @@ describe("ModuleLayout 模块布局（侧边栏）", () => {
     });
     await flushPromises();
     expect(wrapper.find(".module-layout__sidebar").exists()).toBe(false);
+    expect(wrapper.find(".module-layout__menu-btn").exists()).toBe(false); // 无侧边栏也无需菜单按钮
     expect(wrapper.classes()).toContain("is-single");
     expect(wrapper.text()).toContain("大屏页"); // RouterView 正常渲染
+    wrapper.unmount();
+  });
+
+  // 移动档抽屉（2026-12-30）：按钮/遮罩 DOM 逻辑；CSS 断点显隐（桌面档 display:none）不在 jsdom 断言范围
+  it("移动档抽屉：点汉堡开抽屉（侧边栏 is-open + 遮罩出现），点遮罩收起", async () => {
+    const { wrapper } = await mountLayout("erp");
+    expect(wrapper.find(".module-layout__menu-btn").exists()).toBe(true);
+    expect(wrapper.find(".module-layout__mask").exists()).toBe(false); // 初始收起
+    await wrapper.find(".module-layout__menu-btn").trigger("click");
+    expect(wrapper.find(".module-layout__mask").exists()).toBe(true);
+    expect(wrapper.find(".module-layout__sidebar").classes()).toContain("is-open");
+    await wrapper.find(".module-layout__mask").trigger("click");
+    expect(wrapper.find(".module-layout__mask").exists()).toBe(false);
+    expect(wrapper.find(".module-layout__sidebar").classes()).not.toContain("is-open");
+    wrapper.unmount();
+  });
+
+  it("移动档抽屉：路由跳转（选中菜单项）后自动收起，遮罩不残留", async () => {
+    const { wrapper, router } = await mountLayout("erp");
+    await wrapper.find(".module-layout__menu-btn").trigger("click");
+    expect(wrapper.find(".module-layout__mask").exists()).toBe(true);
+    await router.push("/admin/erp/inventory/list");
+    await flushPromises();
+    expect(wrapper.find(".module-layout__mask").exists()).toBe(false);
+    expect(wrapper.find(".module-layout__sidebar").classes()).not.toContain("is-open");
     wrapper.unmount();
   });
 });
