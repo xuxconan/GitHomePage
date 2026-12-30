@@ -41,18 +41,20 @@ const FILTERS: FilterField[] = [
 ];
 
 /** "密码"列（决议 16 / 领域 D39，仅超管）：标注直接显示在表头，不做悬停提示 */
-const PASSWORD_COLUMN: DataTableColumn = { key: "password", label: "密码（密码查看功能仅用于测试员工账号）", width: 256 };
+const PASSWORD_COLUMN: DataTableColumn = { key: "password", label: "密码（密码查看功能仅用于测试员工账号）" };
 
 /** 列定义：会话持有查看密码权限（超管专属 user:reveal）时，"密码"列出现在手机号之后；不持有时没有这一列。
  *  H3b（2026-12-26）：工号/工作状态两列随雇员实体化迁往 HRM 员工档案页（字段归 Employee，账号侧过渡列删除） */
 const COLUMNS = computed<DataTableColumn[]>(() => [
-  { key: "username", label: "账号", width: 110 },
-  { key: "displayName", label: "姓名", width: 100 },
-  { key: "phone", label: "手机号", width: 124 },
+  { key: "username", label: "账号" },
+  { key: "displayName", label: "姓名" },
+  { key: "phone", label: "手机号" },
   ...(controller.CanRevealPassword() ? [PASSWORD_COLUMN] : []),
   { key: "rolesText", label: "角色" },
+  // 层级列保留钉宽：单元格 = 徽标 + 级别文本两个 inline-block（天然折行点），
+  // 自适应按内容分配会卡在临界宽使"1 级"折行——结构性组合列定宽避开（2026-12-30）
   { key: "levelGroup", label: "层级", width: 140 },
-  { key: "createdAtText", label: "创建时间", width: 150, sortable: true, sortField: "createdAt" },
+  { key: "createdAtText", label: "创建时间", sortable: true, sortField: "createdAt" },
 ]);
 
 // 展示行：原始快照 + 派生展示字段（呈现层映射，不改业务数据）
@@ -189,6 +191,7 @@ onMounted(() => {
       row-key="id"
       :filters="FILTERS"
       :loading="controller.Loading"
+      fit-content
       empty-text="当前没有可管理的账户"
       @row-click="openDrawer"
       @sort-change="onSortChange"

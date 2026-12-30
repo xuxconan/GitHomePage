@@ -46,15 +46,15 @@ const FILTERS: FilterField[] = [
 ];
 
 const COLUMNS: DataTableColumn[] = [
-  { key: "id", label: "单号", width: 110 },
-  { key: "productCode", label: "成品", width: 100 },
-  { key: "qty", label: "批量", width: 90, align: "right" },
-  { key: "completedQty", label: "合格", width: 90, align: "right" },
-  { key: "scrappedQty", label: "报废", width: 80, align: "right" },
-  { key: "equipmentText", label: "设备", width: 100 },
-  { key: "status", label: "状态", width: 96 },
-  { key: "createdByName", label: "创建人", width: 104 },
-  { key: "createdAtText", label: "创建时间", width: 150, sortable: true, sortField: "createdAt" },
+  { key: "id", label: "单号" },
+  { key: "productCode", label: "成品" },
+  { key: "qty", label: "批量", align: "right" },
+  { key: "completedQty", label: "合格", align: "right" },
+  { key: "scrappedQty", label: "报废", align: "right" },
+  { key: "equipmentText", label: "设备" },
+  { key: "status", label: "状态" },
+  { key: "createdByName", label: "创建人" },
+  { key: "createdAtText", label: "创建时间", sortable: true, sortField: "createdAt" },
 ];
 
 // 展示行：原始快照 + 派生展示字段（呈现层映射，不改业务数据）

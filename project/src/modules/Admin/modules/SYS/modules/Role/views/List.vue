@@ -40,11 +40,11 @@ const FILTERS: FilterField[] = [
 
 const COLUMNS: DataTableColumn[] = [
   { key: "name", label: "角色名称" },
-  { key: "levelGroup", label: "层级", width: 140 },
-  { key: "dataScopeText", label: "数据范围", width: 100 },
-  { key: "positionText", label: "关联职位", width: 140 }, // D12：职位↔角色 1:1
-  { key: "permissionCount", label: "权限数", width: 90, align: "right" },
-  { key: "createdAtText", label: "创建时间", width: 150, sortable: true, sortField: "createdAt" },
+  { key: "levelGroup", label: "层级" },
+  { key: "dataScopeText", label: "数据范围" },
+  { key: "positionText", label: "关联职位" }, // D12：职位↔角色 1:1
+  { key: "permissionCount", label: "权限数", align: "right" },
+  { key: "createdAtText", label: "创建时间", sortable: true, sortField: "createdAt" },
 ];
 
 // 展示行：原始快照 + 派生展示字段（呈现层映射，不改业务数据）

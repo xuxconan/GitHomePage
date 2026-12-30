@@ -41,10 +41,10 @@ const filters = computed<FilterField[]>(() => [
 
 const COLUMNS: DataTableColumn[] = [
   { key: "label", label: "权限点" },
-  { key: "kind", label: "类别", width: 104 },
-  { key: "parentText", label: "上级", width: 110 },
+  { key: "kind", label: "类别" },
+  { key: "parentText", label: "上级" },
   { key: "dependsOn", label: "依赖权限" },
-  { key: "flagText", label: "标记", width: 120 },
+  { key: "flagText", label: "标记" },
 ];
 
 /** 筛选变化（FilterBar v-model 整体回传）→ 写入 Model 筛选态 */

@@ -28,6 +28,44 @@ select {
   color-scheme: dark;
 }
 
+// 全局细滚动条（2026-12-30 用户裁决，Apple 风格近似）：细滑块半透明、轨道全透明、隐藏箭头按钮，
+// 竖向/横向一并生效。双轨实现：标准属性（scrollbar-*，Firefox 与 Chrome 121+）挂 :root 靠继承
+// 覆盖全部元素；WebKit 伪元素覆盖其余 Chromium 版本——同一元素两套都命中时伪元素优先，观感一致。
+// 滑块取文本色半透明白（深色主题通用，与换肤无关——主题只变色相背景，文本恒亮）。
+// 局部已有规则（NavBar 刻意隐藏、ButtonLayout/SYS Role thin）更具体，优先级高于全局，不受影响。
+:root {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(230, 237, 243, 0.3) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(230, 237, 243, 0.3);
+
+  &:hover {
+    background: rgba(230, 237, 243, 0.5);
+  }
+}
+
+// 上下/左右箭头按钮隐藏（Windows Chrome 默认渲染箭头块）
+::-webkit-scrollbar-button {
+  display: none;
+}
+
+// 横竖滚动条交汇角
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
 body {
   margin: 0;
   font-family:

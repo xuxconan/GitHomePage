@@ -30,12 +30,12 @@ const REF_TYPE_META: Record<string, BadgeMeta> = {
 };
 
 const ITEM_COLUMNS: DataTableColumn[] = [
-  { key: "materialCode", label: "物料编码", width: 110 },
+  { key: "materialCode", label: "物料编码" },
   { key: "name", label: "名称" },
-  { key: "typeText", label: "类型", width: 90 },
-  { key: "qty", label: "现存量", width: 100, align: "right" },
-  { key: "safetyStock", label: "安全库存", width: 100, align: "right" },
-  { key: "gapText", label: "缺口", width: 90, align: "right" },
+  { key: "typeText", label: "类型" },
+  { key: "qty", label: "现存量", align: "right" },
+  { key: "safetyStock", label: "安全库存", align: "right" },
+  { key: "gapText", label: "缺口", align: "right" },
 ];
 
 // 现存量行 + 低安全库存标记（qty < safetyStock 整行标红，语义色 CSS 类承载）
@@ -49,12 +49,12 @@ const itemRows = computed(() =>
 );
 
 const MOVEMENT_COLUMNS: DataTableColumn[] = [
-  { key: "atText", label: "时间", width: 150 },
-  { key: "materialCode", label: "物料", width: 100 },
-  { key: "direction", label: "方向", width: 90 },
-  { key: "qty", label: "数量", width: 90, align: "right" },
-  { key: "refType", label: "来源", width: 110 },
-  { key: "refId", label: "单据号", width: 110 },
+  { key: "atText", label: "时间" },
+  { key: "materialCode", label: "物料" },
+  { key: "direction", label: "方向" },
+  { key: "qty", label: "数量", align: "right" },
+  { key: "refType", label: "来源" },
+  { key: "refId", label: "单据号" },
 ];
 
 const movementRows = computed(() =>

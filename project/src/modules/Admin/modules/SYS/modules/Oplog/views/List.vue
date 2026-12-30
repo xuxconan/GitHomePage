@@ -25,11 +25,11 @@ const RESULT_META: Record<string, BadgeMeta> = {
 };
 
 const COLUMNS: DataTableColumn[] = [
-  { key: "atText", label: "时间", width: 150, sortable: true, sortField: "at" },
-  { key: "displayName", label: "操作人", width: 110 },
-  { key: "methodLabel", label: "操作", width: 140 },
-  { key: "targetId", label: "目标单号/对象", width: 130 },
-  { key: "resultText", label: "结果", width: 90 },
+  { key: "atText", label: "时间", sortable: true, sortField: "at" },
+  { key: "displayName", label: "操作人" },
+  { key: "methodLabel", label: "操作" },
+  { key: "targetId", label: "目标单号/对象" },
+  { key: "resultText", label: "结果" },
 ];
 
 // 展示行：原始快照 + 派生展示字段（呈现层映射，不改业务数据）；kind/result 为筛选键（ListView 精确匹配）

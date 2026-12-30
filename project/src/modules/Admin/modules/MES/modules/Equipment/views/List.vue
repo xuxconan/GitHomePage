@@ -32,11 +32,11 @@ const FILTERS: FilterField[] = [
 ];
 
 const COLUMNS: DataTableColumn[] = [
-  { key: "id", label: "设备", width: 110 },
-  { key: "name", label: "名称", width: 140 },
-  { key: "status", label: "状态", width: 110 },
+  { key: "id", label: "设备" },
+  { key: "name", label: "名称" },
+  { key: "status", label: "状态" },
   { key: "workOrderText", label: "当前工单" },
-  { key: "ops", label: "操作", width: 120 },
+  { key: "ops", label: "操作" },
 ];
 
 const stats = computed(() => [

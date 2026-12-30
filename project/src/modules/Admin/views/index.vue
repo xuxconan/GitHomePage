@@ -25,6 +25,10 @@ onUnmounted(() => {
 // （子模块页面 = 模块布局：左侧菜单侧边栏 + 右侧业务页，路由由菜单表驱动动态注册）
 const isRoot = computed(() => route.name === "admin");
 
+// 独立卡片页（登录页）不参与业务页的 content 拉伸：admin__content 的 flex:1 会把登录
+// 卡片根元素拉满整页高度留出大段空白——登录卡片需自适应高度并在页面居中（2026-12-30 用户报）
+const isStandalone = computed(() => route.name === "login");
+
 // 子模块入口（r25/D40 配套）：按会话权限过滤——持有该系统的菜单点才显示入口，
 // ERP 管理员不再看到点开 404 的 MES/PLM 入口；超管经通配全部可见。
 // S0（2026-12-24）用户裁决：HRM 的账户/角色/权限管理本质是系统管理——整系统更名 SYS 并移至末位；
@@ -53,7 +57,7 @@ const routes = computed(() => {
 <template>
   <main class="admin">
     <ButtonLayout v-if="isRoot" :routes="routes" aria-label="子模块入口" />
-    <RouterView v-else class="admin__content" />
+    <RouterView v-else :class="{ 'admin__content': !isStandalone }" />
   </main>
 </template>
 

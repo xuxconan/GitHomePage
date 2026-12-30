@@ -1,7 +1,9 @@
 // 登录页样式（默认档）：居中卡片式表单，配色跟随全局主色。
 .login {
   max-width: 360px;
-  margin: 48px auto;
+  // 页面内居中：卡片是 .admin（min-height 撑满视口的 flex column）的直接子项，
+  // auto 外边距吸收剩余空间实现垂直+水平居中；窗口过矮时归零靠 .admin 的 padding 兜底
+  margin: auto;
   padding: 24px;
   display: flex;
   flex-direction: column;

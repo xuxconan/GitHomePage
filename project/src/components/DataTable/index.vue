@@ -3,6 +3,8 @@
 // 单元格可通过 `cell-<key>` 插槽自定义（如嵌入 StatusBadge），未提供插槽时渲染 String(value)；
 // rowClass 可选注入整行 class（如库存低于安全库存标红——映射规则由使用方决定，v1.2-r12）。
 // 加载态 = Loading 组件（v1.2-r13：useId 生成容器锚点，Teleport 挂载节点 + absolute 遮罩覆盖表格区）。
+// frozenFirstColumn 冻结首列（2026-12-30）：超多列表格（如员工档案）开启——首列 sticky 钉住，
+// 表格按内容撑开 + 容器横向滚动，不再挤压换行。
 import { useId } from "vue";
 
 import Loading from "@/components/Loading/index.vue";
@@ -31,6 +33,11 @@ const props = withDefaults(
     rowClass?: (row: Record<string, unknown>) => string;
     /** 当前排序（受控，v1.2-r14） */
     sort?: DataTableSort;
+    /** 按内容撑开（2026-12-30）：表格 min-width:max-content——总内容超出容器时横向滚动兜底，
+     *  而非挤压可折行列（如日期时间折成两行）；frozenFirstColumn 隐含本能力 */
+    fitContent?: boolean;
+    /** 冻结首列（2026-12-30）：超多列表格开启——表格按内容撑开 + 容器横向滚动，首列 sticky 钉住 */
+    frozenFirstColumn?: boolean;
   }>(),
   { sort: null },
 );
@@ -54,7 +61,7 @@ const alignClass = (col: DataTableColumn) => (col.align ? `is-${col.align}` : ""
 </script>
 
 <template>
-  <div :id="containerId" class="data-table">
+  <div :id="containerId" class="data-table" :class="{ 'is-fit': fitContent || frozenFirstColumn, 'is-frozen': frozenFirstColumn }">
     <table class="data-table__table">
       <thead>
         <tr>

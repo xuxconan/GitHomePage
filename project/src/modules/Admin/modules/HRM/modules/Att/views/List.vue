@@ -23,8 +23,8 @@ const FILTERS = computed<FilterField[]>(() => [
 ]);
 
 const COLUMNS: DataTableColumn[] = [
-  { key: "employeeNo", label: "员工编号", width: 170 },
-  { key: "name", label: "姓名", width: 150 },
+  { key: "employeeNo", label: "员工编号" },
+  { key: "name", label: "姓名" },
   { key: "timeText", label: "打卡时间" },
 ];
 

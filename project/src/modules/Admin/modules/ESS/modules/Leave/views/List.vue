@@ -21,13 +21,13 @@ const controller = LeaveController.Inst;
 const STATUS_META: Record<string, BadgeMeta> = LEAVE_STATUS_META;
 
 const COLUMNS: DataTableColumn[] = [
-  { key: "id", label: "单号", width: 96 },
-  { key: "applicant", label: "申请人", width: 190 },
-  { key: "type", label: "类型", width: 80 },
-  { key: "startText", label: "开始时间", width: 150 },
-  { key: "daysText", label: "时长", width: 80 },
-  { key: "status", label: "状态", width: 96 },
-  { key: "submittedText", label: "提交时间", width: 150 },
+  { key: "id", label: "单号" },
+  { key: "applicant", label: "申请人" },
+  { key: "type", label: "类型" },
+  { key: "startText", label: "开始时间" },
+  { key: "daysText", label: "时长" },
+  { key: "status", label: "状态" },
+  { key: "submittedText", label: "提交时间" },
   { key: "reason", label: "事由" },
 ];
 

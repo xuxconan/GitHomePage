@@ -22,6 +22,10 @@ const props = withDefaults(
     filters?: FilterField[];
     /** 筛选初始值（缺省全 "" = 全部；如归档筛选默认选"未归档"，v1.2-r13） */
     filterInitial?: Record<string, string>;
+    /** 按内容撑开（透传 DataTable，2026-12-30）：总内容超容器宽时横向滚动兜底 */
+    fitContent?: boolean;
+    /** 冻结首列（透传 DataTable，2026-12-30）：超多列表格开启 */
+    frozenFirstColumn?: boolean;
     pageSize?: number;
   }>(),
   { pageSize: 10, filters: () => [], filterInitial: () => ({}) },
@@ -104,6 +108,8 @@ watch([filteredRows, totalPages], () => {
       :loading="loading"
       :empty-text="emptyText"
       :sort="sort"
+      :fit-content="fitContent"
+      :frozen-first-column="frozenFirstColumn"
       @row-click="emit('row-click', $event)"
       @sort-change="onSortChange"
     >

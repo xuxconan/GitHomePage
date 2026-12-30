@@ -55,16 +55,16 @@ const FILTERS: FilterField[] = [
 const FILTER_INITIAL = { archivedText: "未归档" };
 
 const COLUMNS: DataTableColumn[] = [
-  { key: "id", label: "单号", width: 110 },
-  { key: "productCode", label: "成品", width: 100 },
-  { key: "qty", label: "数量", width: 90, align: "right" },
-  { key: "completedQty", label: "已完成", width: 90, align: "right" },
-  { key: "scrappedQty", label: "报废", width: 80, align: "right" },
-  { key: "status", label: "状态", width: 96 },
-  { key: "createdByName", label: "创建人", width: 104 },
-  { key: "reviewedByName", label: "审核人", width: 104 },
-  { key: "createdAtText", label: "创建时间", width: 150, sortable: true, sortField: "createdAt" },
-  { key: "approvedAtText", label: "审核通过时间", width: 150, sortable: true, sortField: "approvedAt" },
+  { key: "id", label: "单号" },
+  { key: "productCode", label: "成品" },
+  { key: "qty", label: "数量", align: "right" },
+  { key: "completedQty", label: "已完成", align: "right" },
+  { key: "scrappedQty", label: "报废", align: "right" },
+  { key: "status", label: "状态" },
+  { key: "createdByName", label: "创建人" },
+  { key: "reviewedByName", label: "审核人" },
+  { key: "createdAtText", label: "创建时间", sortable: true, sortField: "createdAt" },
+  { key: "approvedAtText", label: "审核通过时间", sortable: true, sortField: "approvedAt" },
 ];
 
 const tableRows = computed(() =>

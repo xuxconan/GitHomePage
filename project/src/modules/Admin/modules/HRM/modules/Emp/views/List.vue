@@ -80,16 +80,18 @@ const FILTERS = computed<FilterField[]>(() => [
   ] },
 ]);
 
+// 列宽不钉死（2026-12-30）：列宽交原生自适应按内容分配——超多列总宽超出容器时由
+// 冻结首列 + 容器横向滚动兜底，不再挤压换行（此前工号/证书列被压成一字一行）
 const COLUMNS: DataTableColumn[] = [
-  { key: "name", label: "员工", width: 150 },
-  { key: "deptText", label: "部门", width: 110 },
-  { key: "positionText", label: "职位", width: 120 },
-  { key: "rankText", label: "档位", width: 88 },
-  { key: "statusText", label: "状态", width: 88 },
-  { key: "annualText", label: "年假", width: 80 }, // D11：剩余年假（天）
-  { key: "phone", label: "联系电话", width: 130 },
-  { key: "education", label: "学历", width: 80 },
-  { key: "salaryText", label: "月薪", width: 100 },
+  { key: "name", label: "员工", width: 150 }, // 首列冻结列：定宽保证头像+姓名+工号的行内布局稳定
+  { key: "deptText", label: "部门" },
+  { key: "positionText", label: "职位" },
+  { key: "rankText", label: "档位" },
+  { key: "statusText", label: "状态" },
+  { key: "annualText", label: "年假" }, // D11：剩余年假（天）
+  { key: "phone", label: "联系电话" },
+  { key: "education", label: "学历" },
+  { key: "salaryText", label: "月薪" },
   { key: "certText", label: "证书" },
 ];
 
@@ -322,6 +324,7 @@ onMounted(() => {
       row-key="id"
       :filters="FILTERS"
       :loading="controller.Loading"
+      frozen-first-column
       empty-text="暂无员工档案——通过「录入员工」登记，或重新登录生成演示数据"
       @row-click="openDrawer"
     >
