@@ -25,10 +25,10 @@ const RESULT_META: Record<string, BadgeMeta> = {
 };
 
 const COLUMNS: DataTableColumn[] = [
-  { key: "atText", label: "时间", sortable: true, sortField: "at" },
+  { key: "atText", label: "时间", sortable: true, sortField: "at", minWidth: 140 },
   { key: "displayName", label: "操作人" },
   { key: "methodLabel", label: "操作" },
-  { key: "targetId", label: "目标单号/对象" },
+  { key: "targetId", label: "目标单号/对象", minWidth: 100 },
   { key: "resultText", label: "结果" },
 ];
 

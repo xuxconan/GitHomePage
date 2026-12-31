@@ -44,7 +44,7 @@ const COLUMNS: DataTableColumn[] = [
   { key: "dataScopeText", label: "数据范围" },
   { key: "positionText", label: "关联职位" }, // D12：职位↔角色 1:1
   { key: "permissionCount", label: "权限数", align: "right" },
-  { key: "createdAtText", label: "创建时间", sortable: true, sortField: "createdAt" },
+  { key: "createdAtText", label: "创建时间", sortable: true, sortField: "createdAt", minWidth: 140 },
 ];
 
 // 展示行：原始快照 + 派生展示字段（呈现层映射，不改业务数据）

@@ -37,14 +37,14 @@ const FILTERS: FilterField[] = [
 const FILTER_INITIAL: Record<string, string> = { status: "" };
 
 const COLUMNS: DataTableColumn[] = [
-  { key: "id", label: "运货单号" },
-  { key: "poId", label: "采购单" },
+  { key: "id", label: "运货单号", minWidth: 210 },
+  { key: "poId", label: "采购单", minWidth: 90 },
   { key: "supplier", label: "供应商" },
   { key: "status", label: "状态" },
-  { key: "progressPctText", label: "进度" },
-  { key: "progressKmText", label: "里程" },
-  { key: "departedAtText", label: "发运时间", sortable: true, sortField: "createdAt" },
-  { key: "updatedAtText", label: "最近推进" },
+  { key: "progressPctText", label: "进度", minWidth: 70 },
+  { key: "progressKmText", label: "里程", minWidth: 100 },
+  { key: "departedAtText", label: "发运时间", sortable: true, sortField: "createdAt", minWidth: 140 },
+  { key: "updatedAtText", label: "最近推进", minWidth: 140 },
 ];
 
 // 展示行：原始快照 + 派生展示字段（呈现层映射，不改业务数据）

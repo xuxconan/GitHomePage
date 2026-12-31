@@ -24,10 +24,10 @@ const COLUMNS: DataTableColumn[] = [
   { key: "id", label: "单号" },
   { key: "applicant", label: "申请人" },
   { key: "type", label: "类型" },
-  { key: "startText", label: "开始时间" },
+  { key: "startText", label: "开始时间", minWidth: 140 },
   { key: "daysText", label: "时长" },
   { key: "status", label: "状态" },
-  { key: "submittedText", label: "提交时间" },
+  { key: "submittedText", label: "提交时间", minWidth: 140 },
   { key: "reason", label: "事由" },
 ];
 

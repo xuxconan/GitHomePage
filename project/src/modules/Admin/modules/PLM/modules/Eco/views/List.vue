@@ -50,14 +50,14 @@ const FILTERS: FilterField[] = [
 ];
 
 const COLUMNS: DataTableColumn[] = [
-  { key: "id", label: "单号" },
+  { key: "id", label: "单号", minWidth: 90 },
   { key: "productCode", label: "产品" },
   { key: "linesSummary", label: "变更后明细" },
-  { key: "baseBomText", label: "基线版本" },
-  { key: "newBomText", label: "新版本" },
+  { key: "baseBomText", label: "基线版本", minWidth: 100 },
+  { key: "newBomText", label: "新版本", minWidth: 100 },
   { key: "status", label: "状态" },
   { key: "createdByName", label: "创建人" },
-  { key: "createdAtText", label: "创建时间", sortable: true, sortField: "createdAt" },
+  { key: "createdAtText", label: "创建时间", sortable: true, sortField: "createdAt", minWidth: 140 },
 ];
 
 // 展示行：原始快照 + 派生展示字段（呈现层映射，不改业务数据）

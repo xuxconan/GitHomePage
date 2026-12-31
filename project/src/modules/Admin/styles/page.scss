@@ -8,14 +8,18 @@
   &__stats {
     display: flex;
     gap: 16px;
-    flex-wrap: wrap;
+    // 窄屏不换行、整行横向滚动（2026-12-30 用户裁决：卡片标最小宽度）——
+    // 换行会把 StatCard 标签挤压成省略号，滚动保持每张卡片完整可读
+    flex-wrap: nowrap;
+    overflow-x: auto;
     padding-bottom: 16px;
 
-    // 统计块等宽分栏 + 最大宽度封顶（溢出由 StatCard 内部省略，v1.2-r13 用户裁决）
+    // 统计块等宽分栏 + 宽度上下限（上限封顶大屏均分；下限保证最长标签完整——
+    // 「近 30 天我发起」7 字 13px + 卡片内边距 ≈ 123px）
     :deep(.stat-card),
     > .stat-card {
       flex: 1 1 0;
-      min-width: 0;
+      min-width: 130px;
       max-width: 240px;
     }
   }
@@ -261,6 +265,9 @@
 
   &__input {
     flex: 1;
+    // 允许收缩到容器内（2026-12-30）：flex 项默认 min-width:auto——select 被最长 option
+    // 撑出容器、number 输入框超宽溢出屏幕，都源于此
+    min-width: 0;
     height: 32px;
     padding: 0 10px;
     border: 1px solid var(--color-border);
@@ -371,4 +378,23 @@
   margin: 0;
   font-size: 12px;
   color: var(--color-text-dim);
+}
+
+// 移动档（≤768px，2026-12-30 用户裁决）：新建表单标签与控件改上下布局——
+// 左右布局下 label 定宽吃掉近三成宽度，控件（select 最长 option / 输入框）挤压溢出屏幕
+@media (max-width: 768px) {
+  .doc-create__field {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+
+    .doc-create__label {
+      flex: none; // 解除 96px 定宽
+    }
+
+    .doc-create__input {
+      flex: none; // column 方向下 flex:1 是高度语义，收回改整行宽
+      width: 100%;
+    }
+  }
 }

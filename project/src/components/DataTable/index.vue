@@ -13,6 +13,9 @@ export interface DataTableColumn {
   key: string;
   label: string;
   width?: number | string;
+  /** 最小列宽（2026-12-30）：固定格式内容（单号/时间/手机号等可推算宽度）标注下限——
+   *  自适应布局收缩时不低于此宽（不折行），仍不够由容器横向滚动兜底 */
+  minWidth?: number | string;
   align?: "left" | "center" | "right";
   /** 可排序（v1.2-r14）：点击 th 循环 desc → asc → 取消；排序由使用方（服务端）执行 */
   sortable?: boolean;
@@ -58,6 +61,14 @@ function toggleSort(col: DataTableColumn): void {
 }
 
 const alignClass = (col: DataTableColumn) => (col.align ? `is-${col.align}` : "");
+
+/** th 尺寸注入：width 钉死列 + minWidth 下限列（px 数值自动带单位，字符串透传） */
+const colStyle = (col: DataTableColumn): Record<string, string> | undefined => {
+  const style: Record<string, string> = {};
+  if (col.width != null) style.width = typeof col.width === "number" ? `${col.width}px` : col.width;
+  if (col.minWidth != null) style.minWidth = typeof col.minWidth === "number" ? `${col.minWidth}px` : col.minWidth;
+  return Object.keys(style).length > 0 ? style : undefined;
+};
 </script>
 
 <template>
@@ -70,7 +81,7 @@ const alignClass = (col: DataTableColumn) => (col.align ? `is-${col.align}` : ""
             :key="col.key"
             class="data-table__th"
             :class="[alignClass(col), { 'is-sortable': col.sortable }]"
-            :style="col.width ? { width: typeof col.width === 'number' ? `${col.width}px` : col.width } : undefined"
+            :style="colStyle(col)"
             :aria-sort="sort && sort.key === (col.sortField ?? col.key) ? (sort.order === 'asc' ? 'ascending' : 'descending') : undefined"
             @click="toggleSort(col)"
           >

@@ -51,18 +51,20 @@ const stats = computed(() => {
  *  以 reactive 快照为依赖，装载/清理链触发重算时读到的都是当次会话， NavBar 的昵称残留问题在此不成立） */
 const currentUserId = (): string => CurrentUser()?.id ?? "";
 
+// 列宽（2026-12-30）：类别/单号/创建时间为固定格式内容，标 minWidth 下限（不折行，超宽横向滚动）；
+// 状态徽标列内容不可折，交由自适应按内容分配
 const TODO_COLUMNS: DataTableColumn[] = [
-  { key: "kindLabel", label: "类别", width: 90 },
-  { key: "id", label: "单号", width: 110 },
-  { key: "creatorName", label: "创建人", width: 110 },
-  { key: "createdAtText", label: "创建时间", width: 150 },
+  { key: "kindLabel", label: "类别", minWidth: 80 },
+  { key: "id", label: "单号", minWidth: 100 },
+  { key: "creatorName", label: "创建人", minWidth: 100 },
+  { key: "createdAtText", label: "创建时间", minWidth: 140 },
 ];
 
 const MINE_COLUMNS: DataTableColumn[] = [
-  { key: "kindLabel", label: "类别", width: 90 },
-  { key: "id", label: "单号", width: 110 },
-  { key: "status", label: "状态", width: 96 },
-  { key: "createdAtText", label: "创建时间", width: 150 },
+  { key: "kindLabel", label: "类别", minWidth: 80 },
+  { key: "id", label: "单号", minWidth: 100 },
+  { key: "status", label: "状态" },
+  { key: "createdAtText", label: "创建时间", minWidth: 140 },
 ];
 
 // 待办行（仅持审核权限的类别进入分段；无任一审核权限则整段隐藏）

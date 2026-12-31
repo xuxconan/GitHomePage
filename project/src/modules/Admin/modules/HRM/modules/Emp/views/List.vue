@@ -89,7 +89,7 @@ const COLUMNS: DataTableColumn[] = [
   { key: "rankText", label: "档位" },
   { key: "statusText", label: "状态" },
   { key: "annualText", label: "年假" }, // D11：剩余年假（天）
-  { key: "phone", label: "联系电话" },
+  { key: "phone", label: "联系电话", minWidth: 120 },
   { key: "education", label: "学历" },
   { key: "salaryText", label: "月薪" },
   { key: "certText", label: "证书" },

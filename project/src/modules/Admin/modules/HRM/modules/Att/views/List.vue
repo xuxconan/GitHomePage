@@ -23,9 +23,9 @@ const FILTERS = computed<FilterField[]>(() => [
 ]);
 
 const COLUMNS: DataTableColumn[] = [
-  { key: "employeeNo", label: "员工编号" },
+  { key: "employeeNo", label: "员工编号", minWidth: 140 },
   { key: "name", label: "姓名" },
-  { key: "timeText", label: "打卡时间" },
+  { key: "timeText", label: "打卡时间", minWidth: 140 },
 ];
 
 /** 筛选编辑中（点「筛选」写入 controller.Applied 生效，点「重置」还原并立即生效） */

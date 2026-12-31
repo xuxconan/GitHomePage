@@ -48,13 +48,13 @@ const PASSWORD_COLUMN: DataTableColumn = { key: "password", label: "密码（密
 const COLUMNS = computed<DataTableColumn[]>(() => [
   { key: "username", label: "账号" },
   { key: "displayName", label: "姓名" },
-  { key: "phone", label: "手机号" },
+  { key: "phone", label: "手机号", minWidth: 120 },
   ...(controller.CanRevealPassword() ? [PASSWORD_COLUMN] : []),
   { key: "rolesText", label: "角色" },
   // 层级列保留钉宽：单元格 = 徽标 + 级别文本两个 inline-block（天然折行点），
   // 自适应按内容分配会卡在临界宽使"1 级"折行——结构性组合列定宽避开（2026-12-30）
   { key: "levelGroup", label: "层级", width: 140 },
-  { key: "createdAtText", label: "创建时间", sortable: true, sortField: "createdAt" },
+  { key: "createdAtText", label: "创建时间", sortable: true, sortField: "createdAt", minWidth: 140 },
 ]);
 
 // 展示行：原始快照 + 派生展示字段（呈现层映射，不改业务数据）

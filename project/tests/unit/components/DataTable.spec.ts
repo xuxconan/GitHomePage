@@ -22,6 +22,24 @@ describe("DataTable", () => {
     expect(firstRow.text()).not.toContain("undefined");
   });
 
+  // minWidth 下限（2026-12-30）：固定格式列（单号/时间等）注入 th min-width，收缩时不折行
+  it("列 minWidth 注入 th style；无 width/minWidth 的列不注入", () => {
+    const wrapper = mount(DataTable, {
+      props: {
+        columns: [
+          { key: "code", label: "单号", minWidth: 90 },
+          { key: "at", label: "创建时间", minWidth: 140, sortable: true, sortField: "at" },
+          { key: "qty", label: "数量" },
+        ],
+        rows: [{ code: "PO-0001", at: 1, qty: 1 }],
+      },
+    });
+    const ths = wrapper.findAll("thead th");
+    expect(ths[0]!.attributes("style")).toContain("min-width: 90px");
+    expect(ths[1]!.attributes("style")).toContain("min-width: 140px");
+    expect(ths[2]!.attributes("style")).toBeUndefined();
+  });
+
   it("cell-<key> 插槽自定义单元格", () => {
     const wrapper = mount(DataTable, {
       props: { columns, rows: [{ code: "PO-0001", qty: 3 }] },

@@ -55,7 +55,7 @@ const FILTERS: FilterField[] = [
 const FILTER_INITIAL = { archivedText: "未归档" };
 
 const COLUMNS: DataTableColumn[] = [
-  { key: "id", label: "单号" },
+  { key: "id", label: "单号", minWidth: 90 },
   { key: "productCode", label: "成品" },
   { key: "qty", label: "数量", align: "right" },
   { key: "completedQty", label: "已完成", align: "right" },
@@ -63,8 +63,8 @@ const COLUMNS: DataTableColumn[] = [
   { key: "status", label: "状态" },
   { key: "createdByName", label: "创建人" },
   { key: "reviewedByName", label: "审核人" },
-  { key: "createdAtText", label: "创建时间", sortable: true, sortField: "createdAt" },
-  { key: "approvedAtText", label: "审核通过时间", sortable: true, sortField: "approvedAt" },
+  { key: "createdAtText", label: "创建时间", sortable: true, sortField: "createdAt", minWidth: 140 },
+  { key: "approvedAtText", label: "审核通过时间", sortable: true, sortField: "approvedAt", minWidth: 140 },
 ];
 
 const tableRows = computed(() =>

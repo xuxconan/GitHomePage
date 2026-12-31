@@ -47,14 +47,14 @@ const FILTERS: FilterField[] = [
 const FILTER_INITIAL = { archivedText: "未归档" };
 
 const COLUMNS: DataTableColumn[] = [
-  { key: "id", label: "单号" },
+  { key: "id", label: "单号", minWidth: 90 },
   { key: "customer", label: "客户" },
   { key: "linesSummary", label: "行项目" },
   { key: "status", label: "状态" },
   { key: "createdByName", label: "创建人" },
   { key: "reviewedByName", label: "审核人" },
-  { key: "createdAtText", label: "创建时间", sortable: true, sortField: "createdAt" },
-  { key: "approvedAtText", label: "审核通过时间", sortable: true, sortField: "approvedAt" },
+  { key: "createdAtText", label: "创建时间", sortable: true, sortField: "createdAt", minWidth: 140 },
+  { key: "approvedAtText", label: "审核通过时间", sortable: true, sortField: "approvedAt", minWidth: 140 },
 ];
 
 // 展示行：原始快照 + 派生展示字段（呈现层映射，不改业务数据）

@@ -46,7 +46,7 @@ const FILTERS: FilterField[] = [
 ];
 
 const COLUMNS: DataTableColumn[] = [
-  { key: "id", label: "单号" },
+  { key: "id", label: "单号", minWidth: 90 },
   { key: "productCode", label: "成品" },
   { key: "qty", label: "批量", align: "right" },
   { key: "completedQty", label: "合格", align: "right" },
@@ -54,7 +54,7 @@ const COLUMNS: DataTableColumn[] = [
   { key: "equipmentText", label: "设备" },
   { key: "status", label: "状态" },
   { key: "createdByName", label: "创建人" },
-  { key: "createdAtText", label: "创建时间", sortable: true, sortField: "createdAt" },
+  { key: "createdAtText", label: "创建时间", sortable: true, sortField: "createdAt", minWidth: 140 },
 ];
 
 // 展示行：原始快照 + 派生展示字段（呈现层映射，不改业务数据）

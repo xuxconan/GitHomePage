@@ -49,7 +49,7 @@ const itemRows = computed(() =>
 );
 
 const MOVEMENT_COLUMNS: DataTableColumn[] = [
-  { key: "atText", label: "时间" },
+  { key: "atText", label: "时间", minWidth: 140 },
   { key: "materialCode", label: "物料" },
   { key: "direction", label: "方向" },
   { key: "qty", label: "数量", align: "right" },
