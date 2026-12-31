@@ -1,5 +1,7 @@
 // 左侧窗口列表容器样式:fixed 于页面左侧(顶栏下沿、与返回按钮左对齐),flex 自动排列;
 // 容器 pointer-events 穿透(3D 交互不被空容器挡住),直接子窗口恢复 pointer-events。
+// 移动档（≤768px，2026-12-31 用户裁决）：面板区默认收起（开关按钮在顶栏下方），
+// 展开时改纵向单列占满屏宽、内部滚动；桌面档按钮隐藏且 is-collapsed 不生效。
 .panel-list {
   position: fixed;
   top: 132px;
@@ -14,5 +16,41 @@
 
   & > * {
     pointer-events: auto;
+  }
+}
+
+// 移动档开关按钮：桌面档隐藏（面板常态显示，is-collapsed 不参与桌面样式）
+.panel-list__toggle {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .panel-list__toggle {
+    display: inline-block; // 恢复显示（基础规则 display:none）
+    position: fixed;
+    // 顶栏（按钮行 + 面包屑行换行后）下沿：navbar 48 + topbar 12 + 两行 ~80
+    top: 148px;
+    left: 12px;
+    z-index: 1100;
+    padding: 6px 12px;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    background: var(--color-bg-soft);
+    color: var(--color-text);
+    font-size: 13px;
+    cursor: pointer;
+  }
+
+  .panel-list.is-collapsed {
+    display: none;
+  }
+
+  .panel-list:not(.is-collapsed) {
+    top: 188px;
+    left: 12px;
+    right: 12px;
+    flex-direction: column;
+    max-height: calc(100dvh - 200px);
+    overflow-y: auto;
   }
 }

@@ -3,20 +3,28 @@
 @use "../../../../../../styles/page.scss";
 
 .txmon {
+  // 8 卡布局：min-width 130 与 doc-list__stats 共享规则一致（此前 0 会把共享下限覆盖没，
+  // 窄屏统计卡被压成零宽竖条，2026-12-31 用户报）；max 200 保持 8 卡紧凑
   &__stats {
     :deep(.stat-card),
     > .stat-card {
-      min-width: 0;
+      min-width: 130px;
       max-width: 200px;
     }
   }
 
+  // 趋势卡：窄屏容器横向滚动查看完整图表（BaseChart 内建 ResizeObserver，容器变宽即重绘）
   &__chart-card {
     margin-bottom: 16px;
     padding: 16px;
     border: 1px solid var(--color-border);
     border-radius: 6px;
     background: var(--color-card);
+    overflow-x: auto;
+
+    :deep(.base-chart) {
+      min-width: 340px;
+    }
   }
 
   &__card-header {

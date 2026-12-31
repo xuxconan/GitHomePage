@@ -99,3 +99,18 @@
   border-radius: 8px;
   z-index: 6;
 }
+
+// 移动档（≤768px，2026-12-31 用户裁决）：返回/刷新同行两端对齐（文字完整不截断），
+// 面包屑换行到第二行、超宽横向滚动——比全竖排少占一行高度，3D 视区更大
+@media (max-width: 768px) {
+  .screen__topbar {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .screen__crumbs {
+    order: 3; // 换到按钮行之后
+    flex-basis: 100%;
+    overflow-x: auto;
+  }
+}

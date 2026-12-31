@@ -268,6 +268,9 @@
     // 允许收缩到容器内（2026-12-30）：flex 项默认 min-width:auto——select 被最长 option
     // 撑出容器、number 输入框超宽溢出屏幕，都源于此
     min-width: 0;
+    // UA 默认 input 为 content-box 而 select 为 border-box：width:100%（移动档上下布局）
+    // 时 input 会再叠加 padding+border 溢出卡片右缘约 21px（2026-12-31 实测）
+    box-sizing: border-box;
     height: 32px;
     padding: 0 10px;
     border: 1px solid var(--color-border);

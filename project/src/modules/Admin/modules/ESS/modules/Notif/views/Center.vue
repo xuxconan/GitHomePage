@@ -37,11 +37,15 @@ const FILTERS: FilterField[] = [
 
 const FILTER_INITIAL: Record<string, string> = { readText: "未读" }; // 默认只看未读（通知中心直觉）
 
+// 列宽（2026-12-31）：钉宽在窄屏过约束时会连同钉宽列一起被压向 min-content（时间列与
+// 状态列一样宽的根因）——改为固定格式列标 minWidth 下限，内容列自适应
 const COLUMNS: DataTableColumn[] = [
-  { key: "readText", label: "状态", width: 80 },
-  { key: "kindLabel", label: "类别", width: 80 },
-  { key: "title", label: "通知内容" },
-  { key: "createdAtText", label: "时间", width: 150 },
+  { key: "readText", label: "状态" }, // 徽标不可折，自适应即自然宽
+  { key: "kindLabel", label: "类别", minWidth: 80 },
+  // 长文本列同样标下限：四列 min 总和超出窄屏容器时表格横向滚动兜底，
+  // 内容列保持 160px 折 2~3 行可读，而不是被压成一字一行竖排
+  { key: "title", label: "通知内容", minWidth: 160 },
+  { key: "createdAtText", label: "时间", minWidth: 140 },
 ];
 
 // 展示行：原始快照 + 派生展示字段（呈现层映射）；readText/kindLabel 为筛选键（ListView 精确匹配）

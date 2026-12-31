@@ -34,12 +34,13 @@ function onDayChange(value: Record<string, string>): void {
   controller.SelectedDay = value.day ?? "";
 }
 
+// 列宽（2026-12-31）：固定格式内容标 minWidth 下限（不折行，超宽横向滚动），其余自适应
 const COLUMNS: DataTableColumn[] = [
-  { key: "employeeNo", label: "员工编号", width: 170 },
-  { key: "name", label: "姓名", width: 150 },
-  { key: "inText", label: "上班卡时间", width: 110 },
-  { key: "outText", label: "下班卡时间", width: 110 },
-  { key: "minutesText", label: "上班时长（分钟）", width: 150 },
+  { key: "employeeNo", label: "员工编号", minWidth: 140 },
+  { key: "name", label: "姓名" },
+  { key: "inText", label: "上班卡时间", minWidth: 70 }, // HH:mm 短格式
+  { key: "outText", label: "下班卡时间", minWidth: 70 },
+  { key: "minutesText", label: "上班时长（分钟）", minWidth: 90 },
   { key: "statusList", label: "状态" },
 ];
 

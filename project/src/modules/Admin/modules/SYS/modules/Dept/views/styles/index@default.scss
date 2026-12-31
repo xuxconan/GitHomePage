@@ -27,6 +27,8 @@
   border: 1px solid var(--color-border);
   border-radius: 6px;
   background: var(--color-card);
+  // 树行节点不折行（2026-12-31 用户裁决）：窄屏整卡横向滚动查看，节点不再错乱竖排
+  overflow-x: auto;
 
   &__head {
     display: flex;
@@ -64,7 +66,8 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    min-width: 0;
+    // 节点不折行（2026-12-31 用户裁决）：名称段不收缩，窄屏随整卡横向滚动
+    flex-shrink: 0;
     font-size: 13px;
     color: var(--color-text);
   }
@@ -107,11 +110,13 @@
   }
 
   &__id {
+    white-space: nowrap;
     font-size: 12px;
     color: var(--color-text-dim);
   }
 
   &__meta {
+    white-space: nowrap;
     padding: 1px 6px;
     border: 1px solid var(--color-border);
     border-radius: 3px;
@@ -123,6 +128,7 @@
     display: flex;
     gap: 8px;
     flex-shrink: 0;
+    white-space: nowrap; // 操作按钮文字不折行（继承进按钮）
   }
 }
 

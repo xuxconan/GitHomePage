@@ -39,11 +39,12 @@ const EXCEPTION_META: Record<string, BadgeMeta> = {
   info: { label: "低", type: "info" },
 };
 
+// 列宽（2026-12-31）：固定格式内容标 minWidth 下限，其余自适应（级别徽标不可折即自然宽）
 const EXCEPTION_COLUMNS: DataTableColumn[] = [
-  { key: "severity", label: "级别", width: 72 },
-  { key: "kind", label: "类型", width: 96 },
+  { key: "severity", label: "级别" },
+  { key: "kind", label: "类型", minWidth: 80 },
   { key: "text", label: "内容" },
-  { key: "refId", label: "关联对象", width: 120 },
+  { key: "refId", label: "关联对象", minWidth: 100 },
 ];
 
 onMounted(() => {
