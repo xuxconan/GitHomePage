@@ -8,7 +8,7 @@ const home = useHomeStore();
 // 封面入口按钮：后续新增演示页在这里追加即可
 const routes = [
   {
-    label: "管理后台",
+    label: "管理后台Demo",
     desc: "Admin Demo",
     to: "/admin",
   },
