@@ -1,1 +1,0 @@
-(function(){System.register([`./index-legacy-DjWWL7sv.js`],function(e,t){var n,r;function i(e,t){return`401`}return{setters:[function(e){n=e.Y}],execute:function(){r={},e(`default`,n(r,[[`render`,i]]))}}})})();

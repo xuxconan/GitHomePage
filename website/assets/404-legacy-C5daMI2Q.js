@@ -1,0 +1,1 @@
+(function(){System.register([`./index-legacy-BDEarMaU.js`],function(e,t){var n,r;function i(e,t){return`404`}return{setters:[function(e){n=e.Y}],execute:function(){r={},e(`default`,n(r,[[`render`,i]]))}}})})();
