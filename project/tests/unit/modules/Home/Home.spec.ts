@@ -23,8 +23,8 @@ function mountHome() {
 describe("Home", () => {
   it("渲染主页标题和副标题", () => {
     const wrapper = mountHome();
-    expect(wrapper.text()).toContain("XUX的Github主页");
-    expect(wrapper.text()).toContain("2026-11");
+    expect(wrapper.text()).toContain("XUX主页");
+    expect(wrapper.text()).toContain("作品演示");
   });
 
   it("包含跳转管理后台的入口按钮", () => {
@@ -32,6 +32,6 @@ describe("Home", () => {
     const link = wrapper.findComponent(RouterLink);
     expect(link.exists()).toBe(true);
     expect(link.props("to")).toBe("/admin");
-    expect(link.text()).toContain("管理后台");
+    expect(link.text()).toContain("管理后台Demo");
   });
 });
