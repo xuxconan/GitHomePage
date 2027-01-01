@@ -12,6 +12,24 @@
     margin: 0 0 8px;
     font-size: 14px;
     font-weight: 600;
+    cursor: pointer; // 手风琴：标题栏点击收起/展开（2026-12-31 用户裁决）
+    user-select: none;
+  }
+
+  &__fold {
+    display: inline-block;
+    width: 14px;
+    font-size: 12px;
+    color: var(--color-text-dim);
+  }
+
+  // 收起态：只留标题条（2026-12-31 手风琴）
+  &.is-collapsed > :not(.side-panel__title) {
+    display: none;
+  }
+
+  &.is-collapsed &__title {
+    margin: 0;
   }
 
   &__rows {

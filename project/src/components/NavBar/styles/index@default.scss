@@ -1,8 +1,10 @@
 // 全局导航栏：面包屑层级导航，高度用全局--navbar-h（页面ButtonLayout公式同源引用）
 // position+z-index（用户报：用户下拉菜单被页面内容盖住）——导航栏整体压在页面内容之上，
-// 低于模态类（DetailDrawer/FormDialog/Loading/Toast 的 1000），遮罩仍可覆盖导航栏
+// 低于模态类（DetailDrawer/FormDialog/Loading/Toast 的 1000），遮罩仍可覆盖导航栏。
+// sticky 钉顶（2026-12-31 用户裁决：宽窄屏统一固定到顶部，滚动后仍可返回）——不脱流零布局影响
 .navbar {
-  position: relative;
+  position: sticky;
+  top: 0;
   z-index: 100;
   display: flex;
   align-items: center;
@@ -20,8 +22,10 @@
   }
 }
 
-// 返回按钮：位于面包屑左侧，后退上一页
-.navbar__back {
+// 后退按钮（← 浏览器历史）：位于面包屑左侧
+// 向上按钮（↑ 层级上溯，2026-12-31 与"后退"分离）：紧随其后——两钮共用一套外观
+.navbar__back,
+.navbar__up {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -50,6 +54,10 @@
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;
   }
+}
+
+.navbar__up {
+  margin-left: 0; // 双按钮并排：只有最左的后退按钮吃负外边距
 }
 
 .navbar__separator {

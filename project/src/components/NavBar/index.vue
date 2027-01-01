@@ -36,9 +36,10 @@ function isReachable(crumb: Crumb): boolean {
   return crumb.isPage && (PUBLIC_PATHS.includes(crumb.path) || LoginController.Inst.HasSession());
 }
 
-// 返回上级（v1.2-r10/r11）：沿面包屑向上找最近的"可达页面"——跳过非页面框架层级
-// （如子系统布局路由：其 redirect 落到首个页面会吞掉返回语义）与不可达页面
-function goBack() {
+// 向上（v1.2-r10/r11 沿革；2026-12-31 用户裁决与"后退"分离）：沿面包屑向上找最近的
+// "可达页面"——跳过非页面框架层级（如子系统布局路由：其 redirect 落到首个页面会吞掉
+// 返回语义）与不可达页面。场景：通知跳到别的系统后，走层级回到通知所在的域。
+function goUp() {
   for (let i = crumbs.value.length - 2; i >= 0; i -= 1) {
     const crumb = crumbs.value[i]!;
     if (isReachable(crumb)) {
@@ -47,6 +48,11 @@ function goBack() {
     }
   }
   router.push({ name: "home" });
+}
+
+// 后退（2026-12-31 用户裁决）：浏览器历史回退——与"向上"区分（见上）；无历史时为空操作
+function goBackHistory() {
+  router.back();
 }
 
 /** 用户区显隐（原登出按钮位置，决议 23）：登录页与未登录（首页等公共页）不显示 */
@@ -134,7 +140,9 @@ onUnmounted(() => {
 
 <template>
   <nav class="navbar" aria-label="面包屑导航">
-    <button class="navbar__back" type="button" aria-label="返回上一页" @click="goBack">←</button>
+    <!-- 双按钮分离（2026-12-31 用户裁决）：← 后退（浏览器历史）；↑ 向上（面包屑层级上溯） -->
+    <button class="navbar__back" type="button" aria-label="后退" @click="goBackHistory">←</button>
+    <button class="navbar__up" type="button" aria-label="向上" @click="goUp">↑</button>
     <template v-for="(crumb, i) in crumbs" :key="String(crumb.name)">
       <span v-if="i > 0" class="navbar__separator" aria-hidden="true">›</span>
       <!-- 可达页面层级可点击跳转；非页面/不可达层级与当前项为纯文本（v1.2-r10/r11） -->

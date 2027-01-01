@@ -304,8 +304,14 @@
       flex: 1;
     }
 
+    // 物料 select 下限（2026-12-31 用户报）：窄屏行内配额会把它挤到只剩箭头——
+    // 选项文本与弹出列表都不可读；130px 为 option 可读最小宽
+    select.doc-create__input {
+      min-width: 130px;
+    }
+
     .doc-create__qty {
-      flex: 0 0 120px;
+      flex: 0 1 120px; // 允许收缩：极窄屏优先让数量框收缩，保住 select 可读宽
     }
   }
 

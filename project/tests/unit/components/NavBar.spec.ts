@@ -1,6 +1,7 @@
-// NavBar（面包屑 + 返回）：面包屑按路由匹配链 meta.label 渲染，可达页面层级可点击；
-// 返回（v1.2-r10/r11）沿面包屑向上跳过非页面框架层级（isPage）与不可达页面
-// （可达 = isPage &&（公共页 || 已登录）——未登录时登录页返回跳过管理后台落首页）。
+// NavBar（面包屑 + 向上/后退双按钮）：面包屑按路由匹配链 meta.label 渲染，可达页面层级可点击；
+// 向上（v1.2-r10/r11 沿革）沿面包屑向上跳过非页面框架层级（isPage）与不可达页面
+// （可达 = isPage &&（公共页 || 已登录）——未登录时登录页向上跳过管理后台落首页）；
+// 后退（2026-12-31 与向上分离）走浏览器历史回退。
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createMemoryHistory, createRouter } from "vue-router";
@@ -122,13 +123,13 @@ describe("NavBar（已登录）", () => {
     expect(wrapper.findAll("a")).toHaveLength(2);
   });
 
-  it("点击返回按钮跳转面包屑上一级", async () => {
+  it("点击向上按钮跳转面包屑上一级", async () => {
     mockSession(true);
     const router = await createTestRouter();
     await router.push("/admin/erp");
     await router.isReady();
     const wrapper = mount(NavBar, { global: { plugins: [router] } });
-    const backBtn = wrapper.find(".navbar__back");
+    const backBtn = wrapper.find(".navbar__up");
     expect(backBtn.exists()).toBe(true);
     // /admin/erp的上一级是/admin（而非浏览器历史后退）
     await backBtn.trigger("click");
@@ -140,7 +141,21 @@ describe("NavBar（已登录）", () => {
     expect(router.currentRoute.value.path).toBe("/");
   });
 
-  it("返回跳过非页面框架层级（v1.2-r10）：业务页返回落到管理后台而非布局路由", async () => {
+  it("点击后退按钮（←）走浏览器历史回退（2026-12-31 与向上分离）", async () => {
+    mockSession(true);
+    const router = await createTestRouter();
+    await router.push("/admin/erp");
+    await router.isReady();
+    const wrapper = mount(NavBar, { global: { plugins: [router] } });
+    // 历史里有上一条（/admin/erp）时，从 /admin/password 后退应回到它（而非面包屑层级）
+    await router.push("/admin/password");
+    await flushPromises();
+    await wrapper.find(".navbar__back").trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.path).toBe("/admin/erp");
+  });
+
+  it("向上跳过非页面框架层级（v1.2-r10）：业务页向上落到管理后台而非布局路由", async () => {
     mockSession(true);
     const router = await createTestRouter();
     await router.push("/admin/sys/account/list");
@@ -151,7 +166,7 @@ describe("NavBar（已登录）", () => {
     const linkTexts = wrapper.findAll("a").map((a) => a.text());
     expect(linkTexts).not.toContain("SYS");
     // 返回：最近的 isPage 是管理后台（布局路由 redirect 会吞返回语义，必须跳过）
-    await wrapper.find(".navbar__back").trigger("click");
+    await wrapper.find(".navbar__up").trigger("click");
     await flushPromises();
     expect(router.currentRoute.value.name).toBe("admin");
   });
@@ -215,19 +230,19 @@ describe("NavBar（已登录）", () => {
 });
 
 describe("NavBar（未登录，v1.2-r11 可达性）", () => {
-  it("登录页点返回 → 跳过不可达的管理后台落首页（修返回原地打转 bug）", async () => {
+  it("登录页点向上 → 跳过不可达的管理后台落首页（修返回原地打转 bug）", async () => {
     mockSession(false);
     const router = await createTestRouter();
     await router.push("/admin/login");
     await router.isReady();
     const wrapper = mount(NavBar, { global: { plugins: [router] } });
-    await wrapper.find(".navbar__back").trigger("click");
+    await wrapper.find(".navbar__up").trigger("click");
     await flushPromises();
     expect(router.currentRoute.value.name).toBe("home");
     wrapper.unmount();
   });
 
-  it("未登录业务页点返回 → 落首页；管理后台面包屑降级纯文本不可点", async () => {
+  it("未登录业务页点向上 → 落首页；管理后台面包屑降级纯文本不可点", async () => {
     mockSession(false);
     const router = await createTestRouter();
     await router.push("/admin/sys/account/list");
@@ -235,7 +250,7 @@ describe("NavBar（未登录，v1.2-r11 可达性）", () => {
     const wrapper = mount(NavBar, { global: { plugins: [router] } });
     const linkTexts = wrapper.findAll("a").map((a) => a.text());
     expect(linkTexts).toEqual(["首页"]); // 管理后台需登录不可达，不渲染为链接
-    await wrapper.find(".navbar__back").trigger("click");
+    await wrapper.find(".navbar__up").trigger("click");
     await flushPromises();
     expect(router.currentRoute.value.name).toBe("home");
     wrapper.unmount();

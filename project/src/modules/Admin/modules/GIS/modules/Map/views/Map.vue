@@ -164,7 +164,8 @@ function openShipmentCard(view: ShipmentView, latlng: L.LatLng): void {
     `<p class='gis-map__card-line'>发运 ${formatDateTime(view.departedAt)} · 推进 ${formatDateTime(view.updatedAt)}</p>`,
     `<div class='gis-map__card-section'><p class='gis-map__card-section-title'>采购单 ${view.poId}</p>${poSectionHtml(po)}</div>`,
   ].join("");
-  L.popup({ className: "gis-map__popup", maxWidth: 340 }).setLatLng(latlng).setContent(html).openOn(map!);
+  // maxWidth 收窄（原 340）：窄屏信息卡超宽被裁（2026-12-31 用户报）
+  L.popup({ className: "gis-map__popup", maxWidth: 260 }).setLatLng(latlng).setContent(html).openOn(map!);
 }
 
 /** 计划线信息卡（pending PO 专卡：只有采购单部分） */
@@ -174,7 +175,7 @@ function openPlanCard(route: RouteView, latlng: L.LatLng): void {
     `<p class='gis-map__card-title'>📋 采购单 ${route.id}（计划线）</p>`,
     poSectionHtml(po),
   ].join("");
-  L.popup({ className: "gis-map__popup", maxWidth: 340 }).setLatLng(latlng).setContent(html).openOn(map!);
+  L.popup({ className: "gis-map__popup", maxWidth: 260 }).setLatLng(latlng).setContent(html).openOn(map!);
 }
 
 /** 运货单图层整体重画（每秒随进度快照）：未走段暗色 + 已走过段亮色 + 货车 */
@@ -477,6 +478,19 @@ onBeforeUnmount(() => {
   font-size: 12px;
   color: var(--color-text);
   pointer-events: none;
+}
+
+/* 移动档（≤768px，2026-12-31 用户报）：图例挪到缩放控件右侧并收窄——
+   原贴右上会覆盖放大缩小控件；桌面贴右上不变 */
+@media (max-width: 768px) {
+  .gis-map__legend {
+    left: 52px; // Leaflet zoom 控件（左上）右侧
+    right: auto;
+    max-width: 46vw;
+    padding: 8px 10px;
+    font-size: 11px;
+    line-height: 1.5;
+  }
 }
 
 .gis-map__legend-title {
