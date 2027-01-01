@@ -1,6 +1,11 @@
 // 登录页样式（默认档）：居中卡片式表单，配色跟随全局主色。
 .login {
-  max-width: 360px;
+  // border-box（2027-01-01）：缺省 content-box 时 max-width 只约束内容区，
+  // 卡片总宽 = 278 + 自身 padding 48 + border 2 仍溢出屏幕
+  box-sizing: border-box;
+  // min(360px, 100%)（2027-01-01 用户报）：仅钉绝对值时 flex 交叉轴按 fit-content 取宽
+  // （约 347px），极窄视口（容器 < 347）下溢出屏幕——100% 绑定壳内容宽
+  max-width: min(360px, 100%);
   // 页面内居中：卡片是 .admin（min-height 撑满视口的 flex column）的直接子项，
   // auto 外边距吸收剩余空间实现垂直+水平居中；窗口过矮时归零靠 .admin 的 padding 兜底
   margin: auto;

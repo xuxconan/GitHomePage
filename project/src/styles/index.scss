@@ -66,6 +66,24 @@ select {
   background: transparent;
 }
 
+// 视口级滚动条隐藏（2027-01-01 用户报：窄屏导航栏右端露滚动条占位的色差竖条）：
+// 视口纵向滚动条占据布局宽，sticky 导航栏等 width:100% 元素永远短一截、右侧露出页面底色。
+// 隐藏后视口内容铺满，滚动仍由滚轮/触摸完成——与全局"苹果风细滚动条"取向一致。
+// 只作用于视口级：标准属性会向下继承，body 显式恢复 thin 接续内部滚动容器的继承链；
+// 选择器用 :root（与上方 thin 同特异性、靠书写顺序覆盖）——html 的 (0,0,1) 压不过 :root 的 (0,1,0)。
+:root::-webkit-scrollbar {
+  display: none;
+}
+
+:root {
+  scrollbar-width: none;
+}
+
+body {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(230, 237, 243, 0.3) transparent;
+}
+
 body {
   margin: 0;
   font-family:
