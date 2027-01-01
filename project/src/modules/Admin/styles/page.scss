@@ -98,6 +98,7 @@
     color: var(--color-accent);
     font-size: 12px;
     cursor: pointer;
+    white-space: nowrap; // 窄屏表格挤压不再把按钮文字压成竖排（2027-01-01 用户报）
 
     &:hover {
       background: var(--color-accent-soft);
@@ -117,13 +118,15 @@
 
   &__ops {
     display: flex;
+    flex-wrap: wrap; // 窄屏按钮放不下自然换行（2027-01-01 用户裁决：文字不折行、排列满自然分行）
     gap: 10px;
     padding-top: 8px;
   }
 
   &__op {
-    flex: 1;
-    padding: 8px 0;
+    flex: 1 1 auto;
+    white-space: nowrap;
+    padding: 8px 12px;
     border: 1px solid var(--color-border);
     border-radius: 4px;
     background: transparent;
@@ -305,13 +308,15 @@
     }
 
     // 物料 select 下限（2026-12-31 用户报）：窄屏行内配额会把它挤到只剩箭头——
-    // 选项文本与弹出列表都不可读；130px 为 option 可读最小宽
+    // 选项文本与弹出列表都不可读；110px 足以区分不同选项（不必完整显示，
+    // 2027-01-01 用户裁决与数量框平衡宽度）
     select.doc-create__input {
-      min-width: 130px;
+      min-width: 110px;
     }
 
     .doc-create__qty {
       flex: 0 1 120px; // 允许收缩：极窄屏优先让数量框收缩，保住 select 可读宽
+      min-width: 60px; // 数量保底：数字永不被压没（2027-01-01 用户报 qty 显示不完整）
     }
   }
 

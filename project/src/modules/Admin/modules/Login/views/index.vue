@@ -12,6 +12,7 @@ import { useRouter } from "vue-router";
 import type { SmsSendData } from "../../../modules/Server/core";
 
 import AdminController, { type BusinessErrorCode } from "../../../controller";
+import { showToast } from "../../../components/Toast/toast";
 import LoginController from "../controller";
 
 const router = useRouter();
@@ -43,7 +44,8 @@ const countdownText = computed(() => (
     : "发送验证码"
 ));
 
-const smsHint = ref(""); // 验证码提示：显示在验证码输入框上方，登录失败时清空
+const smsHint = ref(false); // 验证码已发送标志：显示提示段（含可点击复制的验证码），登录提交时清空
+const sentSmsCode = ref(""); // 本次发送的验证码（hint 内超链接展示，点击复制；与下方输入框绑定 smsCode 区分）
 const errorText = ref("");
 const busy = ref(false);
 
@@ -64,6 +66,16 @@ function fillDemo(): void {
   LoginController.Inst.FillDemoAccount();
 }
 
+/** 复制验证码到剪切板（2027-01-01 用户裁决）：hint 中的验证码为超链接，点击即复制并 toast 提示 */
+async function copySmsCode(): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(sentSmsCode.value);
+    showToast("验证码已复制到剪切板");
+  } catch {
+    showToast("复制失败，请手动复制", "error");
+  }
+}
+
 async function sendSms(): Promise<void> {
   if (busy.value || countdown.value > 0) return;
   errorText.value = LoginController.Inst.ValidatePhone();
@@ -76,8 +88,9 @@ async function sendSms(): Promise<void> {
     const result = await LoginController.Inst.SendSmsCode();
     if (result.code === 0) {
       const data = result.data as SmsSendData;
-      // 模拟短信通道：服务端直接回显验证码（领域文档 D17）
-      smsHint.value = `验证码已发送（模拟短信，未接入真实通道）：${data.smsCode}，5 分钟内有效`;
+      // 模拟短信通道：服务端直接回显验证码（领域文档 D17）——hint 段渲染超链接，点击复制
+      sentSmsCode.value = data.smsCode;
+      smsHint.value = true;
       LoginController.Inst.CooldownSms(data.cooldownSeconds);
     } else {
       showCodeError(result.code);
@@ -93,7 +106,7 @@ async function submit(): Promise<void> {
   if (busy.value) return;
   busy.value = true;
   errorText.value = "";
-  smsHint.value = ""; // 登录失败/提交开始即清掉验证码提示，避免误导下次输入
+  smsHint.value = false; // 登录失败/提交开始即清掉验证码提示，避免误导下次输入
   try {
     const result = await LoginController.Inst.Login();
     if (result.code === 0) {
@@ -130,7 +143,14 @@ async function submit(): Promise<void> {
         </button>
       </div>
       <!-- key 阻断 Vue 相邻 v-if 的元素复用：错误提示不得复用验证码提示的 DOM（否则残留旧文案） -->
-      <p v-if="smsHint" key="sms-hint" class="login__sms-hint">{{ smsHint }}</p>
+      <p v-if="smsHint" key="sms-hint" class="login__sms-hint">
+        验证码已发送（模拟短信，未接入真实通道）：<a
+          class="login__sms-code"
+          href="#"
+          :title="'点击复制验证码'"
+          @click.prevent="copySmsCode"
+        >{{ sentSmsCode }}</a>，5 分钟内有效
+      </p>
       <input v-model="smsCode" class="login__input" type="text" autocomplete="one-time-code" placeholder="短信验证码" aria-label="短信验证码" />
 
       <label class="login__remember">

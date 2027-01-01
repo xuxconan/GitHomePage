@@ -53,6 +53,10 @@
 
   &__input {
     flex: 1;
+    // 窄屏收缩（2027-01-01）：UA 默认 min-width:auto + content-box——input 约 190px 不可收缩，
+    // 撑爆 sms-row 使发送按钮被挤成文字竖排、卡片超出屏幕
+    min-width: 0;
+    box-sizing: border-box;
     padding: 8px 10px;
     border: 1px solid #dcdfe6;
     border-radius: 4px;
@@ -60,6 +64,7 @@
   }
 
   &__send {
+    white-space: nowrap; // 冷却文案单行：窄屏不再被挤成竖排拉高（2027-01-01 用户报）
     padding: 8px 12px;
     border: 1px solid var(--color-accent);
     border-radius: 4px;
@@ -81,6 +86,18 @@
     color: #b8860b;
     font-size: 13px;
     word-break: break-all;
+  }
+
+  // 验证码超链接（2027-01-01 用户裁决）：点击复制验证码到剪切板
+  &__sms-code {
+    color: var(--color-accent);
+    font-weight: 600;
+    text-decoration: underline;
+    cursor: pointer;
+
+    &:hover {
+      color: var(--color-accent-strong);
+    }
   }
 
   &__error {
